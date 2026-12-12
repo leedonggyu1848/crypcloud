@@ -599,3 +599,6 @@ b {
     justify-content: start;
   }
 }
+button.filename[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--mint);
+}

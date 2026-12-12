@@ -36,7 +36,8 @@ select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_by
        o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id, e.favorite
 from entry e join original o on o.id=e.current_id and o.owner_id=e.owner_id
 left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
-where e.owner_id=? and o.state='ACTIVE' order by e.modified desc, e.id
+left join folder f on f.id=e.folder_id
+where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modified desc, e.id
 """,
                         owner)
                 .map(

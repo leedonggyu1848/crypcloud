@@ -34,9 +34,9 @@ class Library {
         this.limit = limit;
     }
 
-    record Directory(UUID id, UUID parentId, String name, long revision) {
+    record Directory(UUID id, UUID parentId, String name, long revision, boolean trashed) {
         Directory(Folder f) {
-            this(f.id, f.parentId, f.name, f.revision);
+            this(f.id, f.parentId, f.name, f.revision, f.trashRoot != null);
         }
     }
 
@@ -55,7 +55,10 @@ class Library {
                 v.keyCheck,
                 queries.used(v.ownerId),
                 limit,
-                folders.findByOwnerId(v.ownerId).stream().map(Directory::new).toList(),
+                folders.findByOwnerId(v.ownerId).stream()
+                        .filter(f -> f.trashRoot == null || f.id.equals(f.trashRoot))
+                        .map(Directory::new)
+                        .toList(),
                 queries.browse(v.ownerId));
     }
 
@@ -78,7 +81,9 @@ class Library {
     }
 
     Folder folder(UUID id) {
-        return folders.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
+        return folders.findByIdAndOwnerId(id, vaults.owner())
+                .filter(f -> f.trashRoot == null)
+                .orElseThrow(Library::missing);
     }
 
     Entry entry(UUID id) {
@@ -99,25 +104,16 @@ class Library {
         require(f.revision == revision);
         require(
                 folders.findByOwnerIdAndParentId(v.ownerId, parent).stream()
-                        .noneMatch(other -> other.name.equals(name) && !other.id.equals(id)));
+                        .noneMatch(
+                                other ->
+                                        other.trashRoot == null
+                                                && other.name.equals(name)
+                                                && !other.id.equals(id)));
         if (id == null) f.id = UUID.randomUUID();
         f.ownerId = v.ownerId;
         f.parentId = parent;
         f.name = name;
         return new Directory(folders.saveAndFlush(f));
-    }
-
-    public void removeFolder(UUID id, long revision) {
-        var v = vaults.lock();
-        var f = folder(id);
-        require(
-                f.revision == revision
-                        && folders.findByOwnerIdAndParentId(v.ownerId, id).isEmpty());
-        for (var item : entries.findByFolderId(id)) {
-            require(item.trashed != null);
-            item.folderId = null;
-        }
-        folders.delete(f);
     }
 
     public void change(UUID id, long revision, UUID folderId, String name) {
@@ -144,6 +140,7 @@ class Library {
                 item.revision == revision
                         && item.currentId != null
                         && (item.trashed != null) == restore);
+        if (restore && item.folderId != null) folder(item.folderId);
         item.trashed = restore ? null : Instant.now();
     }
 }

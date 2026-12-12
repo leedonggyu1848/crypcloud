@@ -13,6 +13,7 @@ class Cleanup {
     private final Vaults vaults;
     private final VaultRepository owners;
     private final TransactionTemplate tx;
+    private final Folders folders;
     private final Entries entries;
     private final Originals originals;
     private final Parts parts;
@@ -23,6 +24,7 @@ class Cleanup {
             TransactionTemplate tx,
             Vaults vaults,
             Entries entries,
+            Folders folders,
             Originals originals,
             Parts parts,
             ObjectStore store) {
@@ -30,6 +32,7 @@ class Cleanup {
         this.tx = tx;
         this.vaults = vaults;
         this.entries = entries;
+        this.folders = folders;
         this.originals = originals;
         this.parts = parts;
         this.store = store;
@@ -53,9 +56,14 @@ class Cleanup {
                 o.state = Original.State.RETIRED;
                 o.expires = now;
             }
+            item.folderId = null;
             item.currentId = null;
             item.trashed = null;
         }
+        var expired = folders.findByOwnerIdAndTrashedBefore(owner, now.minus(Duration.ofDays(30)));
+        for (var folder : expired) folder.parentId = null;
+        folders.flush();
+        folders.deleteAll(expired);
         for (var o : originals.findByOwnerIdAndExpiresBefore(owner, now)) {
 
             var objects = parts.findByOriginalIdOrderByOrdinal(o.id);

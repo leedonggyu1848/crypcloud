@@ -20,6 +20,7 @@ export interface Directory {
   parentId?: string;
   name?: string;
   revision?: number;
+  trashed?: boolean;
 }
 
 export interface FileChange {
@@ -153,6 +154,10 @@ export type FavoriteParams = {
 
 export type BeginPlaybackParams = {
   count: number;
+};
+
+export type RestoreFolderParams = {
+  revision: number;
 };
 
 export type RestoreParams = {
@@ -507,6 +512,36 @@ export const createFolder = async (directoryChange: DirectoryChange, options?: P
   {
     ...options,
     ...jsonRequestOptions('POST', directoryChange, options?.headers)
+  }
+);}
+
+
+
+export const getRestoreFolderUrl = (id: string,
+    params: RestoreFolderParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/folders/${id}/restore?${stringifiedParams}` : `/api/folders/${id}/restore`
+}
+
+export const restoreFolder = async (id: string,
+    params: RestoreFolderParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getRestoreFolderUrl(id,params),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

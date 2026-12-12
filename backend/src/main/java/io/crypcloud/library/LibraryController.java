@@ -18,7 +18,10 @@ class LibraryController {
 
     private final Library library;
 
-    LibraryController(Library library) {
+    private final FolderTrash trash;
+
+    LibraryController(Library library, FolderTrash trash) {
+        this.trash = trash;
         this.library = library;
     }
 
@@ -45,7 +48,12 @@ class LibraryController {
 
     @DeleteMapping("/folders/{id}")
     void deleteFolder(@PathVariable UUID id, @RequestParam long revision) {
-        library.removeFolder(id, revision);
+        trash.trash(id, revision);
+    }
+
+    @PostMapping("/folders/{id}/restore")
+    void restoreFolder(@PathVariable UUID id, @RequestParam long revision) {
+        trash.restore(id, revision);
     }
 
     @PutMapping("/files/{id}")

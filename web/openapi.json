@@ -465,6 +465,39 @@
         }
       }
     },
+    "/api/folders/{id}/restore": {
+      "post": {
+        "tags": [
+          "library-controller"
+        ],
+        "operationId": "restoreFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/files/{id}/restore": {
       "post": {
         "tags": [
@@ -714,6 +747,9 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "trashed": {
+            "type": "boolean"
           }
         }
       },

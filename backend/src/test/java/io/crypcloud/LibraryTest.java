@@ -19,6 +19,47 @@ class LibraryTest {
     @Autowired ObjectMapper json;
 
     @Test
+    void restoringParentRecoversNestedFoldersAndRejectsNewChildrenWhileTrashed() throws Exception {
+        var me = "tree";
+        var created =
+                mvc.perform(
+                                post("/api/folders")
+                                        .with(user(me))
+                                        .with(csrf())
+                                        .contentType("application/json")
+                                        .content("{\"name\":\"top\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        String id = json.readTree(created.getContentAsString()).get("id").asText();
+        var body = json.writeValueAsString(java.util.Map.of("name", "child", "parentId", id));
+        mvc.perform(
+                        post("/api/folders")
+                                .with(user(me))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(body))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/folders/" + id + "?revision=0").with(user(me)).with(csrf()))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/library").with(user(me)))
+                .andExpect(jsonPath("$.folders.length()").value(1))
+                .andExpect(jsonPath("$.folders[0].trashed").value(true));
+        mvc.perform(
+                        post("/api/folders")
+                                .with(user(me))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(body))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/folders/" + id + "/restore?revision=1").with(user(me)).with(csrf()))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/library").with(user(me)))
+                .andExpect(jsonPath("$.folders.length()").value(2))
+                .andExpect(jsonPath("$.folders[0].trashed").value(false));
+    }
+
+    @Test
     void firstConcurrentReadsShareOneVault() throws Exception {
         try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             var tasks = new java.util.ArrayList<java.util.concurrent.Future<String>>();

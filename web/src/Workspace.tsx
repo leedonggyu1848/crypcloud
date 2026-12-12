@@ -122,7 +122,9 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
   const control = useRef(new AbortController());
   const input = useRef<HTMLInputElement>(null);
   const trash = filter === 4;
-  const folders = data?.folders || [];
+  const folders = data?.folders.filter((f) => !f.trashed) || [];
+  const [selected, mark] = useState<string[]>([]);
+  const [multi, toggle] = useState(false);
   const trail: Folder[] = [];
   for (
     let node = folders.find((f) => f.id === folder);
@@ -132,8 +134,9 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     trail.unshift(node);
   const matches = (name: string) =>
     name.toLowerCase().includes(search.trim().toLowerCase());
-  const dirs =
-    filter === 0
+  const dirs = trash
+    ? data?.folders.filter((f) => f.trashed && matches(f.name)) || []
+    : filter === 0
       ? folders.filter((f) => (f.parentId || "") === folder && matches(f.name))
       : [];
   const items = (data?.files || [])
@@ -203,6 +206,8 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     edit(undefined);
   }
   function nav(id: string, index = 0) {
+    toggle(false);
+    mark([]);
     go(id);
     choose(index);
     query("");
@@ -370,13 +375,26 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
             {trail.map((f) => (
               <div className="flex" key={f.id}>
                 <ChevronRight />
-                <button onClick={() => nav(f.id)}>{f.name}</button>
+                <button disabled={trash} onClick={() => nav(f.id)}>
+                  {f.name}
+                </button>
               </div>
             ))}
           </div>
           <div className="tools flex">
             <h2>{sections[filter]}</h2>
             <small>{items.length}개</small>
+            {!!items.length && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  toggle(!multi);
+                  mark([]);
+                }}
+              >
+                {multi ? "선택 해제" : "선택"}
+              </button>
+            )}
             <label className="search flex">
               <Search />
               <input
@@ -425,24 +443,73 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
               </>
             )}
           </div>
+          {multi && (
+            <div className="actions flex">
+              <button onClick={() => mark(items.map((f) => f.id))}>
+                전체 선택
+              </button>
+              <button
+                disabled={busy || !items.some((f) => selected.includes(f.id))}
+                onClick={() => {
+                  const batch = items.filter((f) => selected.includes(f.id));
+                  if (
+                    !trash &&
+                    !window.confirm(
+                      batch.length + "개 파일을 휴지통으로 이동할까요?",
+                    )
+                  )
+                    return;
+                  void run(async (signal) => {
+                    for (const f of batch) {
+                      signal.throwIfAborted();
+                      await (trash ? api.restore : api.trash)(
+                        f.id,
+                        { revision: f.revision },
+                        { signal },
+                      );
+                    }
+                    toggle(false);
+                    mark([]);
+                  });
+                }}
+              >
+                {items.filter((f) => selected.includes(f.id)).length}개{" "}
+                {trash ? "복원" : "휴지통 이동"}
+              </button>
+            </div>
+          )}
           {!panel && status}
           <section className="dirs">
             {dirs.map((f) => (
               <div key={f.id}>
-                <button onClick={() => nav(f.id)}>
+                <button disabled={trash} onClick={() => nav(f.id)}>
                   <FolderIcon />
                   <b>{f.name}</b>
                 </button>
-                <button
-                  title="폴더 관리"
-                  disabled={busy}
-                  onClick={() => {
-                    edit(f);
-                    show("폴더 관리");
-                  }}
-                >
-                  <Ellipsis />
-                </button>
+                {trash ? (
+                  <button
+                    title="폴더 복원"
+                    disabled={busy}
+                    onClick={() =>
+                      run(() =>
+                        api.restoreFolder(f.id, { revision: f.revision }),
+                      )
+                    }
+                  >
+                    <RotateCcw />
+                  </button>
+                ) : (
+                  <button
+                    title="폴더 관리"
+                    disabled={busy}
+                    onClick={() => {
+                      edit(f);
+                      show("폴더 관리");
+                    }}
+                  >
+                    <Ellipsis />
+                  </button>
+                )}
               </div>
             ))}
           </section>
@@ -476,9 +543,18 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                   transition={{ duration: 0.22 }}
                 >
                   <button
-                    disabled={busy || trash}
+                    disabled={busy || (trash && !multi)}
+                    aria-pressed={multi ? selected.includes(f.id) : undefined}
                     className="filename"
                     onClick={() => {
+                      if (multi) {
+                        mark(
+                          selected.includes(f.id)
+                            ? selected.filter((id) => id !== f.id)
+                            : [...selected, f.id],
+                        );
+                        return;
+                      }
                       pick(f);
                       show("파일 정보");
                     }}
@@ -782,12 +858,15 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                 <button
                   disabled={busy}
                   onClick={() =>
+                    window.confirm(
+                      "이 폴더와 하위 항목을 모두 휴지통으로 이동할까요?",
+                    ) &&
                     run(() =>
                       api.deleteFolder(dir.id, { revision: dir.revision }),
                     )
                   }
                 >
-                  빈 폴더 삭제
+                  폴더를 휴지통으로 이동
                 </button>
               )}
               {panel === "파일 정보" && item?.playback && (
