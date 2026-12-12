@@ -28,6 +28,7 @@ class SecurityConfiguration {
     @Bean
     SecurityFilterChain api(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/api/session").permitAll()
                 .requestMatchers("/api/**", "/v3/api-docs/**").hasRole("USER")
                 .anyRequest().denyAll())
