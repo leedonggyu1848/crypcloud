@@ -60,6 +60,11 @@ class TransferController {
         transfers.commit(id, body.manifest());
     }
 
+    @GetMapping("/uploads/{id}")
+    Transfers.Progress uploadProgress(@PathVariable UUID id) {
+        return transfers.progress(id);
+    }
+
     @DeleteMapping("/uploads/{id}")
     void cancel(@PathVariable UUID id) {
         transfers.cancel(id);

@@ -631,6 +631,13 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                       </select>
                     </label>
                   ))}
+                  {files.some((f) => f.size > 4194304) && (
+                    <p>
+                      전송 중 연결이 끊기면 같은 폴더에서 같은 파일과 보호
+                      방식을 선택하세요. 이 브라우저에서 24시간 동안 이어서 올릴
+                      수 있습니다.
+                    </p>
+                  )}
                   {files.some((f) => f.type === "video/mp4") && (
                     <label className="stream">
                       <input
@@ -668,6 +675,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                                 modes[i],
                                 signal,
                                 (n) => progress((i + n) / files.length),
+                                data!.vaultId,
                                 item,
                               );
                             if (stream && f.type === "video/mp4") {

@@ -2,6 +2,7 @@
 import { wrap } from "comlink";
 import type { KeyWorker } from "./crypto.worker";
 import * as api from "./generated/client";
+import { recover, withCheckpoint, type RangeKey } from "./resume";
 import { send } from "./http";
 export type Item = Required<api.Item>;
 export type Folder = Required<api.Directory>;
@@ -89,29 +90,67 @@ export async function upload(
   secure: boolean,
   signal: AbortSignal,
   progress: (n: number) => void,
+  vaultId: string,
   replace?: Item,
+) {
+  return withCheckpoint(
+    file,
+    [vaultId, folderId, secure, replace?.id, replace?.revision],
+    signal,
+    CHUNK,
+    sha,
+    (key) => sendFile(file, folderId, secure, signal, progress, replace, key),
+  );
+}
+async function sendFile(
+  file: File,
+  folderId: string | undefined,
+  secure: boolean,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  replace?: Item,
+  checkpoint?: string,
 ) {
   const mode = secure ? "ENCRYPTED" : "PLAIN";
   const mime = file.type || "application/octet-stream";
   const name = secure ? await keys().seal("name", file.name) : file.name;
-  const ticket = await api.begin(
-    {
-      folderId,
-      mode,
-      mime,
-      name,
-      size: file.size,
-      replace: replace?.id,
-      revision: replace?.revision,
-    },
-    { signal },
-  );
+  const previous = checkpoint ? await recover(checkpoint, signal) : undefined;
+  if (previous?.published) {
+    localStorage.removeItem(checkpoint!);
+    return previous.version;
+  }
+  const first = previous?.completed ?? 0;
+  const ticket = previous
+    ? { id: previous.version, count: Math.ceil(file.size / CHUNK) }
+    : await api.begin(
+        {
+          folderId,
+          mode,
+          mime,
+          name,
+          size: file.size,
+          replace: replace?.id,
+          revision: replace?.revision,
+        },
+        { signal },
+      );
   const version = ticket.id!;
   const salt = btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
   );
+  // Never re-encrypt a possibly attempted index with its former key.
+  const ranges = previous?.keys.filter((r) => r.first < first) ?? [];
+  ranges.push({ first, salt });
+  const persist = () => {
+    if (checkpoint)
+      localStorage.setItem(
+        checkpoint,
+        JSON.stringify({ version, keys: ranges, time: Date.now() }),
+      );
+  };
   try {
-    for (let i = 0; i < ticket.count!; i++) {
+    persist();
+    for (let i = first; i < ticket.count!; i++) {
       signal.throwIfAborted();
       const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
       const bytes = secure
@@ -131,17 +170,29 @@ export async function upload(
             throw e;
         }
       }
+      if (i % 32 === 0) persist();
       progress((i + 1) / ticket.count!);
     }
-    const text = JSON.stringify({ version, mode, mime, size: file.size, salt });
+    const text = JSON.stringify({
+      version,
+      mode,
+      mime,
+      size: file.size,
+      salt,
+      ranges,
+    });
     const manifest = secure
       ? await keys().seal("manifest/" + version, text)
       : text;
     await api.commit(version, { manifest }, { signal });
   } catch (e) {
-    await api.cancel(version).catch(() => {});
+    if (!checkpoint || signal.aborted || e instanceof DOMException) {
+      if (checkpoint) localStorage.removeItem(checkpoint);
+      await api.cancel(version).catch(() => {});
+    }
     throw e;
   }
+  if (checkpoint) localStorage.removeItem(checkpoint);
   return version;
 }
 
@@ -170,7 +221,14 @@ export async function reader(item: Item, signal: AbortSignal) {
       const data =
         mode === "PLAIN"
           ? bytes
-          : await keys().part("decrypt", version, meta.salt, i, bytes);
+          : await keys().part(
+              "decrypt",
+              version,
+              meta.ranges?.findLast((r: RangeKey) => r.first <= i)?.salt ??
+                meta.salt,
+              i,
+              bytes,
+            );
       if (data.byteLength !== Math.min(CHUNK, size - i * CHUNK))
         throw Error("파일 길이 불일치");
       return data;

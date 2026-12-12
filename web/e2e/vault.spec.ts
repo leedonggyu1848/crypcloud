@@ -46,6 +46,25 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   const content = Buffer.alloc(4194320, 0x61);
   content.write("original content");
   const picture = await page.screenshot();
+  let firstParts = 0;
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().endsWith("/parts/0")) firstParts++;
+  });
+  await page.route("**/parts/1", (r) => r.abort());
+  await chooser.setInputFiles({
+    name: "secret.txt",
+    mimeType: "text/plain",
+    buffer: content,
+  });
+  await click("1개 업로드");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.unroute("**/parts/1");
+  await page.reload();
+  await page.click('[title="키 관리"]');
+  await keyPassword.fill(pass);
+  await chooser.setInputFiles(key);
+  await expect(page.locator('[title="키 잠금"]')).toBeVisible();
+  await click("업로드");
   await chooser.setInputFiles([
     { name: "secret.txt", mimeType: "text/plain", buffer: content },
     { name: "picture.png", mimeType: "image/png", buffer: picture },
@@ -54,6 +73,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await click("2개 업로드");
   await page.click('[title="미리보기 보기"]');
   await expect(page.locator(".tile img")).toHaveCount(1);
+  expect(firstParts).toBe(2);
   const src = await page.locator(".tile img").getAttribute("src");
   const api = await (await page.request.get(url + "/api/library")).json();
   const original = api.files.find(

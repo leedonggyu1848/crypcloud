@@ -189,6 +189,25 @@ class Transfers {
         e.modified = Instant.now();
     }
 
+    record Progress(int completed, boolean published) {}
+
+    public Progress progress(UUID id) {
+        vaults.lock();
+        var version = reader.owned(id);
+        require(version.sourceId == null);
+        if (version.state == ACTIVE) {
+            reader.active(id);
+            return new Progress(version.count(), true);
+        }
+        open(id);
+        int next = 0;
+        for (var part : parts.findByOriginalIdOrderByOrdinal(id)) {
+            require(part.ordinal == next);
+            next++;
+        }
+        return new Progress(next, false);
+    }
+
     public void cancel(UUID id) {
         vaults.lock();
         open(id).expires = Instant.now();

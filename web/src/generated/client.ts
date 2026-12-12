@@ -89,6 +89,11 @@ export interface Description {
   digests?: string[];
 }
 
+export interface Progress {
+  completed?: number;
+  published?: boolean;
+}
+
 export interface CsrfToken {
   parameterName?: string;
   token?: string;
@@ -581,6 +586,48 @@ export const part = async (id: string,
 
 
 
+export const getUploadProgressUrl = (id: string,) => {
+
+
+
+
+  return `/api/uploads/${id}`
+}
+
+export const uploadProgress = async (id: string, options?: Parameters<typeof request>[1]): Promise<Progress> => {
+
+  return request<Progress>(getUploadProgressUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCancelUrl = (id: string,) => {
+
+
+
+
+  return `/api/uploads/${id}`
+}
+
+export const cancel = async (id: string, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getCancelUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export const getCurrentUrl = (params: CurrentParams,) => {
   const normalizedParams = new URLSearchParams();
   const formObjectParameters = new Map<string, string>([["token","flatten"]]);
@@ -641,27 +688,6 @@ export const browse = async ( options?: Parameters<typeof request>[1]): Promise<
   {
     ...options,
     method: 'GET'
-
-
-  }
-);}
-
-
-
-export const getCancelUrl = (id: string,) => {
-
-
-
-
-  return `/api/uploads/${id}`
-}
-
-export const cancel = async (id: string, options?: Parameters<typeof request>[1]): Promise<void> => {
-
-  return request<void>(getCancelUrl(id),
-  {
-    ...options,
-    method: 'DELETE'
 
 
   }
