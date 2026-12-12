@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { unlock, keyFile, type Library } from "./vault";
+import { unlock, keyFile } from "./keys";
+import type { Library } from "../api/schemas";
 export default function KeyPanel({
   busy,
   data,

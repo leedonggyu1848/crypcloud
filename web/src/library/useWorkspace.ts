@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import * as api from "./generated/client";
-import { keys, restore, lock, type Folder } from "./vault";
+import * as api from "../api/generated/client";
+import { keys, lock } from "../vault/keys";
+import { restore } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
-import { snapshotSchema } from "./schemas";
+import { snapshotSchema, type Folder } from "../api/schemas";
 function usePanelEffects(
   opened: boolean,
   data: ReturnType<typeof snapshotSchema.parse> | undefined,

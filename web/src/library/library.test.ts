@@ -1,14 +1,14 @@
 import { expect, test, vi } from "vitest";
-import { category, size, visibleEntries } from "../src/library";
-import { folderResolver } from "../src/folders";
-import { createFolder } from "../src/generated/client";
+import { category, size, visibleEntries } from "./library";
+import { folderResolver } from "./folders";
+import { createFolder } from "../api/generated/client";
 import {
   snapshotSchema,
   keySchema,
   playbackSchema,
   manifestSchema,
-} from "../src/schemas";
-vi.mock("../src/generated/client", () => ({ createFolder: vi.fn() }));
+} from "../api/schemas";
+vi.mock("../api/generated/client", () => ({ createFolder: vi.fn() }));
 const id = crypto.randomUUID(),
   child = crypto.randomUUID(),
   dead = crypto.randomUUID();

@@ -2,12 +2,12 @@ import type { WorkspaceState } from "./useWorkspace";
 import { lazy, Suspense, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Star } from "lucide-react";
-import * as api from "./generated/client";
-import KeyPanel from "./KeyPanel";
-import { keys } from "./vault";
+import * as api from "../api/generated/client";
+import KeyPanel from "../vault/KeyPanel";
+import { keys } from "../vault/keys";
 import { size } from "./library";
 import { UploadPanel } from "./UploadPanel";
-const Player = lazy(() => import("./Player"));
+const Player = lazy(() => import("../media/Player"));
 function fieldsFor({
   dir,
   item,

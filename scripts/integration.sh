@@ -39,5 +39,5 @@ for attempt in {1..60}; do
   sleep 1
 done
 npm --prefix web run api
-git diff --exit-code -- web/openapi.json web/src/generated
+git diff --exit-code -- web/openapi.json web/src/api/generated
 npm --prefix web run e2e

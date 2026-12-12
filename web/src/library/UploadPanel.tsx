@@ -1,7 +1,7 @@
 import type { WorkspaceState } from "./useWorkspace";
 import { size } from "./library";
-import { upload } from "./vault";
-import { thumbnail } from "./thumbnail";
+import { upload } from "../transfer/upload";
+import { thumbnail } from "../media/thumbnail";
 import { folderResolver } from "./folders";
 function FilePicker({
   busy,
@@ -165,7 +165,8 @@ export function UploadPanel(state: WorkspaceState) {
                 );
                 if (stream && f.type === "video/mp4") {
                   try {
-                    const { packageVideo } = await import("./packageVideo");
+                    const { packageVideo } =
+                      await import("../media/packageVideo");
                     await packageVideo(
                       f,
                       v,

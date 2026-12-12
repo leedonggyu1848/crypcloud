@@ -1,13 +1,7 @@
-import { checkpointSchema } from "./schemas";
-import { uploadProgress } from "./generated/client";
-import { ApiError } from "./http";
+import { checkpointSchema } from "../api/schemas";
+import { uploadProgress } from "../api/generated/client";
+import { ApiError } from "../api/http";
 
-export type RangeKey = { first: number; salt: string };
-export interface Checkpoint {
-  version: string;
-  keys: RangeKey[];
-  time: number;
-}
 const prefix = "crypcloud:pending:";
 const ttl = 24 * 3600 * 1000;
 

@@ -1,17 +1,17 @@
 import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
-    include: ["tests/**/*.test.ts"],
+    include: ["src/**/*.test.ts"],
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {
       provider: "v8",
       include: [
-        "src/library.ts",
-        "src/folders.ts",
-        "src/resume.ts",
-        "src/schemas.ts",
-        "src/http.ts",
+        "src/library/library.ts",
+        "src/library/folders.ts",
+        "src/transfer/resume.ts",
+        "src/api/schemas.ts",
+        "src/api/http.ts",
       ],
       reporter: ["text", "html", "lcov"],
       thresholds: {

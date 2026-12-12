@@ -1,4 +1,4 @@
-import { playbackSchema } from "./schemas";
+import { playbackSchema } from "../api/schemas";
 import { useEffect, useRef, useState } from "react";
 import HlsPlayer, {
   Events,
@@ -7,9 +7,11 @@ import HlsPlayer, {
   type LoaderConfiguration,
   type LoaderCallbacks,
 } from "hls.js";
-import { describe, getPartUrl } from "./generated/client";
-import { keys, sha, type Item } from "./vault";
-import { send } from "./http";
+import { describe, getPartUrl } from "../api/generated/client";
+import { keys } from "../vault/keys";
+import { sha } from "../shared/binary";
+import type { Item } from "../api/schemas";
+import { send } from "../api/http";
 
 async function prepare(item: Item, signal: AbortSignal) {
   if (!item.playback) throw Error("재생 사본 없음");

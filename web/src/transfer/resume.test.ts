@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { prune, recover, withCheckpoint } from "../src/resume";
-import { uploadProgress } from "../src/generated/client";
-import { ApiError } from "../src/http";
-vi.mock("../src/generated/client", () => ({ uploadProgress: vi.fn() }));
+import { prune, recover, withCheckpoint } from "./resume";
+import { uploadProgress } from "../api/generated/client";
+import { ApiError } from "../api/http";
+vi.mock("../api/generated/client", () => ({ uploadProgress: vi.fn() }));
 const signal = new AbortController().signal;
 const key = "crypcloud:pending:active";
 const record = {

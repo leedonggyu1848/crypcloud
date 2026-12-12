@@ -1,6 +1,7 @@
 import { createFile, MP4BoxBuffer, DataStream, type Sample } from "mp4box";
-import * as api from "./generated/client";
-import { keys, put } from "./vault";
+import * as api from "../api/generated/client";
+import { keys } from "../vault/keys";
+import { put } from "../transfer/parts";
 
 async function readIndex(file: File, signal: AbortSignal) {
   const movie = createFile(false);

@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { request, send, setCsrf } from "../src/http";
+import { request, send, setCsrf } from "./http";
 test("restrict authenticated requests to this origin and send CSRF for mutations", async () => {
   const fetcher = vi
     .fn()

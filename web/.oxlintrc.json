@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": [
-    "src/generated/**",
+    "src/api/generated/**",
     "playwright-report/**",
     "dist/**",
     "test-results/**",
@@ -59,11 +59,11 @@
   },
   "overrides": [
     {
-      "files": ["src/Player.tsx", "src/WorkspaceDialog.tsx"],
+      "files": ["src/media/Player.tsx", "src/library/WorkspaceDialog.tsx"],
       "rules": { "jsx-a11y/media-has-caption": "off" }
     },
     {
-      "files": ["src/Workspace.tsx"],
+      "files": ["src/library/Workspace.tsx"],
       "rules": {
         "jsx-a11y/no-noninteractive-element-interactions": [
           "error",
@@ -78,6 +78,63 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": ["src/api/**/*"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "../library/*",
+              "../media/*",
+              "../transfer/*",
+              "../vault/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**/*"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              "../api/*",
+              "../library/*",
+              "../media/*",
+              "../transfer/*",
+              "../vault/*"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/vault/**/*"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": ["../library/*", "../media/*", "../transfer/*"] }
+        ]
+      }
+    },
+    {
+      "files": ["src/transfer/**/*"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": ["../library/*", "../media/*"] }
+        ]
+      }
+    },
+    {
+      "files": ["src/media/**/*"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": ["../library/*"] }]
       }
     }
   ]

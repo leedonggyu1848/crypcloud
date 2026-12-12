@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layers } from "lucide-react";
-import { request, setCsrf, send } from "./http";
-import { lock } from "./vault";
-import Workspace from "./Workspace";
+import { request, setCsrf, send } from "./api/http";
+import { lock } from "./vault/keys";
+import Workspace from "./library/Workspace";
 
 const sessions =
   typeof BroadcastChannel !== "undefined"

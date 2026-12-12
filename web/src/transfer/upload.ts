@@ -1,0 +1,174 @@
+import * as api from "../api/generated/client";
+import { recover, withCheckpoint } from "./resume";
+import { keys } from "../vault/keys";
+import type { Item } from "../api/schemas";
+import { sha } from "../shared/binary";
+import { put, CHUNK } from "./parts";
+export async function upload(
+  file: File,
+  folderId: string | undefined,
+  secure: boolean,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  vaultId: string,
+  replace?: Item,
+) {
+  return withCheckpoint(
+    file,
+    [vaultId, folderId, secure, replace?.id, replace?.revision],
+    signal,
+    CHUNK,
+    sha,
+    (key) => sendFile(file, folderId, secure, signal, progress, replace, key),
+  );
+}
+async function cancelFailed(
+  version: string,
+  checkpoint: string | undefined,
+  signal: AbortSignal,
+  e: unknown,
+) {
+  if (!checkpoint || signal.aborted || e instanceof DOMException) {
+    if (checkpoint) localStorage.removeItem(checkpoint);
+    await api.cancel(version).catch(() => {});
+  }
+}
+function plan(
+  previous: Awaited<ReturnType<typeof recover>>,
+  version: string,
+  checkpoint?: string,
+) {
+  const first = previous?.completed ?? 0;
+  const salt = btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
+  );
+  // Never re-encrypt a possibly attempted index with its former key.
+  const ranges = previous?.keys.filter((r) => r.first < first) ?? [];
+  ranges.push({ first, salt });
+  const persist = () => {
+    if (checkpoint)
+      localStorage.setItem(
+        checkpoint,
+        JSON.stringify({ version, keys: ranges, time: Date.now() }),
+      );
+  };
+  return { salt, first, ranges, persist };
+}
+async function sendFile(
+  file: File,
+  folderId: string | undefined,
+  secure: boolean,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  replace?: Item,
+  checkpoint?: string,
+) {
+  const mode = secure ? "ENCRYPTED" : "PLAIN";
+  const mime = file.type || "application/octet-stream";
+  const previous = checkpoint ? await recover(checkpoint, signal) : undefined;
+  if (previous?.published) {
+    localStorage.removeItem(checkpoint!);
+    return previous.version;
+  }
+  const version =
+    previous?.version ??
+    (await beginUpload(
+      file,
+      { folderId, mode, mime, size: file.size },
+      signal,
+      replace,
+    ));
+  const count = Math.ceil(file.size / CHUNK);
+  const { salt, first, ranges, persist } = plan(previous, version, checkpoint);
+  try {
+    persist();
+    await sendParts({
+      first,
+      count,
+      file,
+      secure,
+      salt,
+      version,
+      signal,
+      progress,
+      persist,
+    });
+    const text = JSON.stringify({
+      version,
+      mode,
+      mime,
+      size: file.size,
+      salt,
+      ranges,
+    });
+    const manifest = secure
+      ? await keys().seal("manifest/" + version, text)
+      : text;
+    await api.commit(version, { manifest }, { signal });
+  } catch (e) {
+    await cancelFailed(version, checkpoint, signal, e);
+    throw e;
+  }
+  if (checkpoint) localStorage.removeItem(checkpoint);
+  return version;
+}
+
+async function sendPart(url: string, bytes: ArrayBuffer, signal: AbortSignal) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await put(url, bytes, "application/octet-stream", signal);
+      break;
+    } catch (e) {
+      if (signal.aborted || attempt === 2 || !(e instanceof TypeError)) throw e;
+    }
+  }
+}
+async function beginUpload(
+  file: File,
+  options: Omit<api.Begin, "name">,
+  signal: AbortSignal,
+  replace?: Item,
+) {
+  const name =
+    options.mode === "ENCRYPTED"
+      ? await keys().seal("name", file.name)
+      : file.name;
+  const { id } = await api.begin(
+    { ...options, name, replace: replace?.id, revision: replace?.revision },
+    { signal },
+  );
+  if (!id) throw Error("업로드 ID 없음");
+  return id;
+}
+async function sendParts({
+  first,
+  count,
+  file,
+  secure,
+  salt,
+  version,
+  signal,
+  progress,
+  persist,
+}: {
+  first: number;
+  count: number;
+  file: File;
+  secure: boolean;
+  salt: string;
+  version: string;
+  signal: AbortSignal;
+  progress: (n: number) => void;
+  persist: () => void;
+}) {
+  for (let i = first; i < count; i++) {
+    signal.throwIfAborted();
+    const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+    const bytes = secure
+      ? await keys().part("encrypt", version, salt, i, raw)
+      : raw;
+    await sendPart(api.getUploadUrl(version, i), bytes, signal);
+    if (i % 32 === 0) persist();
+    progress((i + 1) / count);
+  }
+}

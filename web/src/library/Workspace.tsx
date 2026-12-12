@@ -2,7 +2,7 @@ import { MotionConfig } from "motion/react";
 import { Layers, PanelLeft, Lock, KeyRound, LogOut, X } from "lucide-react";
 import { useWorkspace, type WorkspaceState } from "./useWorkspace";
 import { useLayout, sections, icons } from "./library";
-import { lock } from "./vault";
+import { lock } from "../vault/keys";
 import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";

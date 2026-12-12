@@ -1,5 +1,5 @@
-import { createFolder } from "./generated/client";
-import type { Folder } from "./vault";
+import { createFolder } from "../api/generated/client";
+import type { Folder } from "../api/schemas";
 
 export function folderResolver(root: string, folders: Folder[]) {
   const existing = new Map(

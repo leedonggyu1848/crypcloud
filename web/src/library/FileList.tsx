@@ -8,7 +8,7 @@ import {
   Download,
 } from "lucide-react";
 import { size, icons, category, type View } from "./library";
-import * as api from "./generated/client";
+import * as api from "../api/generated/client";
 function Directories({
   dirs,
   trash,

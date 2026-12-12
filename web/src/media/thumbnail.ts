@@ -1,5 +1,5 @@
-import { put } from "./vault";
-import { getThumbnailUrl } from "./generated/client";
+import { put } from "../transfer/parts";
+import { getThumbnailUrl } from "../api/generated/client";
 
 export async function thumbnail(file: File, id: string, signal: AbortSignal) {
   const video = file.type.startsWith("video/");

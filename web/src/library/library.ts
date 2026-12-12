@@ -7,7 +7,7 @@ import {
   Trash2,
   Star,
 } from "lucide-react";
-import type { Library, Folder, Item } from "./vault";
+import type { Library, Folder, Item } from "../api/schemas";
 export const useLayout = create<{ compact: boolean; grid: boolean }>(() => ({
   compact: false,
   grid: false,

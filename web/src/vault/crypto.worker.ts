@@ -1,4 +1,4 @@
-import { keySchema } from "./schemas";
+import { keySchema } from "../api/schemas";
 import { expose } from "comlink";
 
 const subtle = crypto.subtle;

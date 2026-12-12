@@ -8,7 +8,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useLayout, size, sections } from "./library";
-import * as api from "./generated/client";
+import * as api from "../api/generated/client";
 function Wave() {
   return (
     <svg
