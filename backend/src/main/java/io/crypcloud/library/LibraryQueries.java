@@ -1,35 +1,68 @@
 package io.crypcloud.library;
 
-import java.util.*;
-import java.time.OffsetDateTime;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
+
+import java.time.OffsetDateTime;
+import java.util.*;
 
 @Repository
 class LibraryQueries {
     private final DSLContext db;
-    LibraryQueries(DSLContext db) { this.db = db; }
 
-    record Item(UUID id, UUID folderId, String name, UUID version, long revision, Mode mode,
-                long size, String mime, boolean thumbnail, OffsetDateTime modified, OffsetDateTime trashed, UUID playback) {}
+    LibraryQueries(DSLContext db) {
+        this.db = db;
+    }
+
+    record Item(
+            UUID id,
+            UUID folderId,
+            String name,
+            UUID version,
+            long revision,
+            Mode mode,
+            long size,
+            String mime,
+            boolean thumbnail,
+            OffsetDateTime modified,
+            OffsetDateTime trashed,
+            UUID playback) {}
 
     List<Item> browse(String owner) {
-        return db.fetch("""
-                select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
-                       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id
-                from entry e join original o on o.id=e.current_id and o.owner_id=e.owner_id
-                left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
-                where e.owner_id=? and o.state='ACTIVE' order by e.modified desc, e.id
-                """, owner).map(r -> new Item(r.get(0,UUID.class),r.get(1,UUID.class),r.get(2,String.class),
-                r.get(3,UUID.class),r.get(4,Long.class),Mode.valueOf(r.get(5,String.class)),r.get(6,Long.class),
-                r.get(7,String.class),r.get(8,Boolean.class),r.get(9,OffsetDateTime.class),r.get(10,OffsetDateTime.class),r.get(11,UUID.class)));
+        return db.fetch(
+                        """
+select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
+       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id
+from entry e join original o on o.id=e.current_id and o.owner_id=e.owner_id
+left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
+where e.owner_id=? and o.state='ACTIVE' order by e.modified desc, e.id
+""",
+                        owner)
+                .map(
+                        r ->
+                                new Item(
+                                        r.get(0, UUID.class),
+                                        r.get(1, UUID.class),
+                                        r.get(2, String.class),
+                                        r.get(3, UUID.class),
+                                        r.get(4, Long.class),
+                                        Mode.valueOf(r.get(5, String.class)),
+                                        r.get(6, Long.class),
+                                        r.get(7, String.class),
+                                        r.get(8, Boolean.class),
+                                        r.get(9, OffsetDateTime.class),
+                                        r.get(10, OffsetDateTime.class),
+                                        r.get(11, UUID.class)));
     }
 
     long used(String owner) {
-        return db.fetchOne("""
-                select coalesce(sum(size_bytes + thumbnail_bytes +
-                    case when mode='ENCRYPTED' and source_id is null then 16 * ceil(size_bytes / 4194304.0) else 0 end),0)
-                from original where owner_id=?
-                """, owner).get(0,Long.class);
+        return db.fetchOne(
+                        """
+select coalesce(sum(size_bytes + thumbnail_bytes +
+    case when mode='ENCRYPTED' and source_id is null then 16 * ceil(size_bytes / 4194304.0) else 0 end),0)
+from original where owner_id=?
+""",
+                        owner)
+                .get(0, Long.class);
     }
 }

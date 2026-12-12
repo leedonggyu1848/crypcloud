@@ -1,14 +1,15 @@
 package io.crypcloud.storage;
 
-import java.io.*;
-import java.nio.file.*;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.io.*;
+import java.nio.file.*;
+import java.util.UUID;
+
 @Component
-@ConditionalOnProperty(name="cloud.storage", havingValue="local")
+@ConditionalOnProperty(name = "cloud.storage", havingValue = "local")
 class LocalObjectStore implements ObjectStore {
     private final Path root;
 
@@ -16,7 +17,8 @@ class LocalObjectStore implements ObjectStore {
         this.root = Files.createDirectories(root);
     }
 
-    @Override public void put(UUID id, byte[] bytes) {
+    @Override
+    public void put(UUID id, byte[] bytes) {
         try {
             Files.write(root.resolve(id.toString()), bytes, StandardOpenOption.CREATE_NEW);
         } catch (IOException e) {
@@ -24,7 +26,8 @@ class LocalObjectStore implements ObjectStore {
         }
     }
 
-    @Override public byte[] get(UUID id) {
+    @Override
+    public byte[] get(UUID id) {
         try {
             return Files.readAllBytes(root.resolve(id.toString()));
         } catch (IOException e) {
@@ -32,7 +35,8 @@ class LocalObjectStore implements ObjectStore {
         }
     }
 
-    @Override public void delete(UUID id) {
+    @Override
+    public void delete(UUID id) {
         try {
             Files.deleteIfExists(root.resolve(id.toString()));
         } catch (IOException e) {

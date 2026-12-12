@@ -1,11 +1,12 @@
 package io.crypcloud.library;
 
 import io.crypcloud.storage.ObjectStore;
-import java.time.*;
-import org.springframework.transaction.support.TransactionTemplate;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.*;
 
 @Component
 class Cleanup {
@@ -17,7 +18,14 @@ class Cleanup {
     private final Parts parts;
     private final ObjectStore store;
 
-    Cleanup(VaultRepository owners, TransactionTemplate tx, Vaults vaults, Entries entries, Originals originals, Parts parts, ObjectStore store) {
+    Cleanup(
+            VaultRepository owners,
+            TransactionTemplate tx,
+            Vaults vaults,
+            Entries entries,
+            Originals originals,
+            Parts parts,
+            ObjectStore store) {
         this.owners = owners;
         this.tx = tx;
         this.vaults = vaults;
@@ -27,7 +35,7 @@ class Cleanup {
         this.store = store;
     }
 
-    @Scheduled(fixedDelayString="PT15M", initialDelayString="PT1M")
+    @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
     public void sweep() {
         for (var owner : owners.findAll()) {
             tx.executeWithoutResult(status -> sweepOwner(owner.ownerId));
@@ -38,7 +46,8 @@ class Cleanup {
         vaults.lock(owner);
         var now = Instant.now();
         // Transition expired trash to a non-readable state before physical collection.
-        for (var item : entries.findByOwnerIdAndTrashedBefore(owner,now.minus(Duration.ofDays(30)))) {
+        for (var item :
+                entries.findByOwnerIdAndTrashedBefore(owner, now.minus(Duration.ofDays(30)))) {
 
             for (var o : originals.findByEntryId(item.id)) {
                 o.state = Original.State.RETIRED;
@@ -47,7 +56,7 @@ class Cleanup {
             item.currentId = null;
             item.trashed = null;
         }
-        for (var o : originals.findByOwnerIdAndExpiresBefore(owner,now)) {
+        for (var o : originals.findByOwnerIdAndExpiresBefore(owner, now)) {
 
             var objects = parts.findByOriginalIdOrderByOrdinal(o.id);
             for (var p : objects) store.delete(p.id);

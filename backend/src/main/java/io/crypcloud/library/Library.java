@@ -1,14 +1,15 @@
 package io.crypcloud.library;
 
-import java.text.Normalizer;
-import java.time.Instant;
-import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.text.Normalizer;
+import java.time.Instant;
+import java.util.*;
 
 @Service
 @Transactional
@@ -20,7 +21,12 @@ class Library {
     private final LibraryQueries queries;
     private final long limit;
 
-    Library(Vaults vaults, Folders folders, Entries entries, LibraryQueries queries, @Value("${cloud.limit}") long limit) {
+    Library(
+            Vaults vaults,
+            Folders folders,
+            Entries entries,
+            LibraryQueries queries,
+            @Value("${cloud.limit}") long limit) {
         this.vaults = vaults;
         this.folders = folders;
         this.entries = entries;
@@ -29,14 +35,28 @@ class Library {
     }
 
     record Directory(UUID id, UUID parentId, String name, long revision) {
-        Directory(Folder f) { this(f.id,f.parentId,f.name,f.revision); }
+        Directory(Folder f) {
+            this(f.id, f.parentId, f.name, f.revision);
+        }
     }
-    record Snapshot(UUID vaultId, String keyCheck, long used, long limit, List<Directory> folders, List<LibraryQueries.Item> files) {}
+
+    record Snapshot(
+            UUID vaultId,
+            String keyCheck,
+            long used,
+            long limit,
+            List<Directory> folders,
+            List<LibraryQueries.Item> files) {}
 
     public Snapshot browse() {
         var v = vaults.lock();
-        return new Snapshot(v.vaultId, v.keyCheck, queries.used(v.ownerId), limit,
-            folders.findByOwnerId(v.ownerId).stream().map(Directory::new).toList(), queries.browse(v.ownerId));
+        return new Snapshot(
+                v.vaultId,
+                v.keyCheck,
+                queries.used(v.ownerId),
+                limit,
+                folders.findByOwnerId(v.ownerId).stream().map(Directory::new).toList(),
+                queries.browse(v.ownerId));
     }
 
     public void registerKey(String check) {
@@ -45,31 +65,41 @@ class Library {
         vault.keyCheck = check;
     }
 
-    static ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND); }
-    static void require(boolean ok) { if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT); }
+    static ResponseStatusException missing() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    static void require(boolean ok) {
+        if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
 
     public void capacity(long bytes) {
         require(bytes >= 0 && bytes <= limit - queries.used(vaults.owner()));
     }
 
     Folder folder(UUID id) {
-        return folders.findByIdAndOwnerId(id,vaults.owner()).orElseThrow(Library::missing);
+        return folders.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
     }
 
     Entry entry(UUID id) {
-        return entries.findByIdAndOwnerId(id,vaults.owner()).orElseThrow(Library::missing);
+        return entries.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
     }
 
     public Directory saveFolder(UUID id, UUID parent, String raw, long revision) {
         var v = vaults.lock();
         var name = Normalizer.normalize(raw.strip(), Normalizer.Form.NFC);
-        require(!name.isBlank() && !Set.of(".","..").contains(name) && !name.contains("/") && !name.contains("\\"));
+        require(
+                !name.isBlank()
+                        && !Set.of(".", "..").contains(name)
+                        && !name.contains("/")
+                        && !name.contains("\\"));
         for (var ancestor = parent; ancestor != null; ancestor = folder(ancestor).parentId)
             require(!ancestor.equals(id));
         var f = id == null ? new Folder() : folder(id);
         require(f.revision == revision);
-        require(folders.findByOwnerIdAndParentId(v.ownerId,parent).stream()
-                .noneMatch(other -> other.name.equals(name) && !other.id.equals(id)));
+        require(
+                folders.findByOwnerIdAndParentId(v.ownerId, parent).stream()
+                        .noneMatch(other -> other.name.equals(name) && !other.id.equals(id)));
         if (id == null) f.id = UUID.randomUUID();
         f.ownerId = v.ownerId;
         f.parentId = parent;
@@ -80,7 +110,9 @@ class Library {
     public void removeFolder(UUID id, long revision) {
         var v = vaults.lock();
         var f = folder(id);
-        require(f.revision == revision && folders.findByOwnerIdAndParentId(v.ownerId,id).isEmpty());
+        require(
+                f.revision == revision
+                        && folders.findByOwnerIdAndParentId(v.ownerId, id).isEmpty());
         for (var item : entries.findByFolderId(id)) {
             require(item.trashed != null);
             item.folderId = null;
@@ -101,7 +133,10 @@ class Library {
     public void trash(UUID id, long revision, boolean restore) {
         vaults.lock();
         var item = entry(id);
-        require(item.revision == revision && item.currentId != null && (item.trashed != null) == restore);
+        require(
+                item.revision == revision
+                        && item.currentId != null
+                        && (item.trashed != null) == restore);
         item.trashed = restore ? null : Instant.now();
     }
 }

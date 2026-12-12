@@ -1,9 +1,11 @@
 package io.crypcloud.library;
 
 import jakarta.persistence.*;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
 import java.time.Instant;
 import java.util.*;
-import org.springframework.data.jpa.repository.JpaRepository;
 
 @Entity
 class Entry {
@@ -17,8 +19,10 @@ class Entry {
     @Version long revision;
 }
 
-interface Entries extends JpaRepository<Entry,UUID> {
+interface Entries extends JpaRepository<Entry, UUID> {
     Optional<Entry> findByIdAndOwnerId(UUID id, String ownerId);
+
     List<Entry> findByFolderId(UUID folderId);
+
     List<Entry> findByOwnerIdAndTrashedBefore(String owner, Instant cutoff);
 }
