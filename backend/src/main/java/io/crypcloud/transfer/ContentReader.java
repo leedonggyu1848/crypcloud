@@ -1,12 +1,13 @@
-package io.crypcloud.library;
+package io.crypcloud.transfer;
 
 import static io.crypcloud.library.Library.missing;
 import static io.crypcloud.library.Library.require;
-import static io.crypcloud.library.Original.State.ACTIVE;
+import static io.crypcloud.transfer.Original.State.ACTIVE;
 
+import io.crypcloud.library.Library;
 import io.crypcloud.storage.ObjectStore;
+import io.crypcloud.vault.Vaults;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -39,11 +40,8 @@ class ContentReader {
 
     Original active(UUID id) {
         var o = owned(id);
-        var e = library.entry(o.entryId);
-        if (o.state != ACTIVE
-                || e.trashed != null
-                || !Objects.equals(o.sourceId == null ? id : o.sourceId, e.currentId))
-            throw missing();
+        if (o.state != ACTIVE) throw missing();
+        library.requireCurrent(o.entryId, o.sourceId == null ? id : o.sourceId);
         return o;
     }
 

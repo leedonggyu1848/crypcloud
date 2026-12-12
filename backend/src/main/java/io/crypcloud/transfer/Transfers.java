@@ -1,11 +1,14 @@
-package io.crypcloud.library;
+package io.crypcloud.transfer;
 
 import static io.crypcloud.library.Library.require;
-import static io.crypcloud.library.Original.State.ACTIVE;
-import static io.crypcloud.library.Original.State.OPEN;
-import static io.crypcloud.library.Original.State.RETIRED;
+import static io.crypcloud.transfer.Original.State.ACTIVE;
+import static io.crypcloud.transfer.Original.State.OPEN;
+import static io.crypcloud.transfer.Original.State.RETIRED;
 
+import io.crypcloud.library.Library;
 import io.crypcloud.storage.ObjectStore;
+import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.Vaults;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,7 +24,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class Transfers {
     private final Vaults vaults;
     private final Library library;
-    private final Entries entries;
     private final Originals originals;
     private final Parts parts;
     private final ObjectStore store;
@@ -30,7 +32,6 @@ class Transfers {
     Transfers(
             Vaults vaults,
             Library library,
-            Entries entries,
             Originals originals,
             Parts parts,
             ObjectStore store,
@@ -38,7 +39,6 @@ class Transfers {
         this.reader = reader;
         this.vaults = vaults;
         this.library = library;
-        this.entries = entries;
         this.originals = originals;
         this.parts = parts;
         this.store = store;
@@ -48,26 +48,15 @@ class Transfers {
 
     public Ticket begin(Begin request) {
         var v = vaults.lock();
-        require(request.mode() == Mode.PLAIN || v.keyCheck != null);
-        Entry e;
-        if (request.replace() == null) {
-            if (request.folderId() != null) library.folder(request.folderId());
-            e = new Entry();
-            e.id = UUID.randomUUID();
-            e.ownerId = v.ownerId;
-            e.name = request.name();
-            e.folderId = request.folderId();
-            e.modified = Instant.now();
-            entries.save(e);
-        } else {
-            e = library.entry(request.replace());
-            require(e.trashed == null && e.currentId != null && e.revision == request.revision());
-        }
+        require(request.mode() == Mode.PLAIN || v.keyCheck() != null);
+        var target =
+                library.reserve(
+                        request.replace(), request.revision(), request.folderId(), request.name());
         var o = new Original();
         o.id = UUID.randomUUID();
-        o.ownerId = v.ownerId;
-        o.entryId = e.id;
-        o.expected = e.revision;
+        o.ownerId = v.ownerId();
+        o.entryId = target.id();
+        o.expected = target.revision();
         o.mode = request.mode();
         o.name = request.name();
         o.mime = o.mode == Mode.ENCRYPTED ? "application/octet-stream" : request.mime();
@@ -76,7 +65,7 @@ class Transfers {
         o.expires = Instant.now().plus(Duration.ofDays(1));
         library.capacity(o.reserved());
         originals.save(o);
-        return new Ticket(o.id, e.id, o.count());
+        return new Ticket(o.id, o.entryId, o.count());
     }
 
     public Ticket beginPlayback(UUID sourceId, int count) {
@@ -166,7 +155,6 @@ class Transfers {
             return;
         }
         open(id);
-        var e = library.entry(o.entryId);
 
         require(parts.countByOriginalIdAndOrdinalGreaterThanEqual(id, 0) == o.count());
         if (o.sourceId != null) {
@@ -177,18 +165,15 @@ class Transfers {
             o.expires = null;
             return;
         }
-        require(e.trashed == null && e.revision == o.expected);
-        if (e.currentId != null) {
-            var previous = reader.owned(e.currentId);
+        var prior = library.publish(o.entryId, o.expected, id, o.name);
+        if (prior != null) {
+            var previous = reader.owned(prior);
             retire(previous);
             originals.findBySourceIdAndState(previous.id, ACTIVE).forEach(this::retire);
         }
         o.manifest = manifest;
         o.state = ACTIVE;
         o.expires = null;
-        e.currentId = id;
-        e.name = o.name;
-        e.modified = Instant.now();
     }
 
     record Progress(int completed, boolean published) {}

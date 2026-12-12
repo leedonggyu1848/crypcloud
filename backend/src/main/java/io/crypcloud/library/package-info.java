@@ -1,2 +1,2 @@
-@org.springframework.modulith.ApplicationModule(allowedDependencies = "storage")
+@org.springframework.modulith.ApplicationModule(allowedDependencies = {"vault"})
 package io.crypcloud.library;

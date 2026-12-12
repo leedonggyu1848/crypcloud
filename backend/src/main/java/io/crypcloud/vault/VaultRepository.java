@@ -1,6 +1,7 @@
-package io.crypcloud.library;
+package io.crypcloud.vault;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 interface VaultRepository extends JpaRepository<Vault, String> {
+    @Query("select v.ownerId from Vault v")
+    List<String> ownerIds();
+
     @Modifying
     @Query(
             value = "insert into vault(owner_id,vault_id) values (?1,?2) on conflict do nothing",

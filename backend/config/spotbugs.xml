@@ -5,7 +5,7 @@
         <Or>
             <And><Class name="io.crypcloud.library.Entry"/><Field name="~^(favorite|modified|name|ownerId)$"/></And>
             <And><Class name="io.crypcloud.library.Folder"/><Field name="~^(ownerId|trashed)$"/></And>
-            <And><Class name="io.crypcloud.library.Part"/><Field name="originalId"/></And>
+            <And><Class name="io.crypcloud.transfer.Part"/><Field name="originalId"/></And>
         </Or>
     </Match>
 </FindBugsFilter>

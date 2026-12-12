@@ -1,5 +1,6 @@
-package io.crypcloud.library;
+package io.crypcloud.transfer;
 
+import io.crypcloud.vault.Mode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

@@ -1,12 +1,13 @@
-package io.crypcloud.library;
+package io.crypcloud.transfer;
 
+import io.crypcloud.vault.Vaults;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-record CleanupSchedule(VaultRepository owners, Cleanup cleanup) {
+record CleanupSchedule(Vaults vaults, Cleanup cleanup) {
     @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
     public void sweep() {
-        for (var owner : owners.findAll()) cleanup.sweepOwner(owner.ownerId);
+        for (var owner : vaults.owners()) cleanup.sweepOwner(owner);
     }
 }

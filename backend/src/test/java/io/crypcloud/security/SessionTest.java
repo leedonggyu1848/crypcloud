@@ -1,4 +1,4 @@
-package io.crypcloud;
+package io.crypcloud.security;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

@@ -1,4 +1,4 @@
-package io.crypcloud.library;
+package io.crypcloud.vault;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

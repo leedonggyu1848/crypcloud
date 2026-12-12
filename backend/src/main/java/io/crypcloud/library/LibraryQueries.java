@@ -1,5 +1,6 @@
 package io.crypcloud.library;
 
+import io.crypcloud.vault.Mode;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -14,22 +15,7 @@ class LibraryQueries {
         this.db = db;
     }
 
-    record Item(
-            UUID id,
-            UUID folderId,
-            String name,
-            UUID version,
-            long revision,
-            Mode mode,
-            long size,
-            String mime,
-            boolean thumbnail,
-            OffsetDateTime modified,
-            OffsetDateTime trashed,
-            UUID playback,
-            boolean favorite) {}
-
-    List<Item> browse(String owner) {
+    List<Library.Item> browse(String owner) {
         return db.fetch(
                         """
 select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
@@ -42,7 +28,7 @@ where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modi
                         owner)
                 .map(
                         r ->
-                                new Item(
+                                new Library.Item(
                                         r.get(0, UUID.class),
                                         r.get(1, UUID.class),
                                         r.get(2, String.class),

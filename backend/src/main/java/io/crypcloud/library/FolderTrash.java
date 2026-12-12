@@ -2,6 +2,7 @@ package io.crypcloud.library;
 
 import static io.crypcloud.library.Library.require;
 
+import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -13,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 @PreAuthorize("hasRole('USER')")
-class FolderTrash {
+public class FolderTrash {
     private final Folders folders;
     private final Entries entries;
     private final Vaults vaults;
@@ -27,7 +28,7 @@ class FolderTrash {
     }
 
     public void trash(UUID id, long revision) {
-        var owner = vaults.lock().ownerId;
+        var owner = vaults.lock().ownerId();
         var root = library.folder(id);
         require(root.revision == revision);
         var now = Instant.now();
@@ -50,7 +51,7 @@ class FolderTrash {
     }
 
     public void restore(UUID id, long revision) {
-        var owner = vaults.lock().ownerId;
+        var owner = vaults.lock().ownerId();
         var root = folders.findByIdAndOwnerId(id, owner).orElseThrow(Library::missing);
         require(id.equals(root.trashRoot) && revision == root.revision);
         var siblings = folders.findByOwnerIdAndParentId(owner, root.parentId);

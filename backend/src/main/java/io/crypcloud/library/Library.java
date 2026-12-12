@@ -1,7 +1,10 @@
 package io.crypcloud.library;
 
+import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.Vaults;
 import java.text.Normalizer;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -9,13 +12,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional
 @PreAuthorize("hasRole('USER')")
-class Library {
+public class Library {
     private final Vaults vaults;
     private final Folders folders;
     private final Entries entries;
@@ -35,46 +39,104 @@ class Library {
         this.limit = limit;
     }
 
-    record Directory(UUID id, UUID parentId, String name, long revision, boolean trashed) {
+    public record Directory(UUID id, UUID parentId, String name, long revision, boolean trashed) {
         Directory(Folder f) {
             this(f.id, f.parentId, f.name, f.revision, f.trashRoot != null);
         }
     }
 
-    record Snapshot(
+    public record Item(
+            UUID id,
+            UUID folderId,
+            String name,
+            UUID version,
+            long revision,
+            Mode mode,
+            long size,
+            String mime,
+            boolean thumbnail,
+            OffsetDateTime modified,
+            OffsetDateTime trashed,
+            UUID playback,
+            boolean favorite) {}
+
+    public record Snapshot(
             UUID vaultId,
             String keyCheck,
             long used,
             long limit,
             List<Directory> folders,
-            List<LibraryQueries.Item> files) {}
+            List<Item> files) {
+        public Snapshot {
+            folders = List.copyOf(folders);
+            files = List.copyOf(files);
+        }
+    }
 
     public Snapshot browse() {
         var v = vaults.lock();
         return new Snapshot(
-                v.vaultId,
-                v.keyCheck,
-                queries.used(v.ownerId),
+                v.vaultId(),
+                v.keyCheck(),
+                queries.used(v.ownerId()),
                 limit,
-                folders.findByOwnerId(v.ownerId).stream()
+                folders.findByOwnerId(v.ownerId()).stream()
                         .filter(f -> f.trashRoot == null || f.id.equals(f.trashRoot))
                         .map(Directory::new)
                         .toList(),
-                queries.browse(v.ownerId));
+                queries.browse(v.ownerId()));
     }
 
     public void registerKey(String check) {
-        var vault = vaults.lock();
-        require(vault.keyCheck == null);
-        vault.keyCheck = check;
+        vaults.registerKey(check);
     }
 
-    static ResponseStatusException missing() {
+    public static ResponseStatusException missing() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
-    static void require(boolean ok) {
+    public static void require(boolean ok) {
         if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
+    public record Target(UUID id, long revision) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Target reserve(UUID replace, long revision, UUID folderId, String name) {
+        if (replace != null) {
+            var current = entry(replace);
+            require(
+                    current.trashed == null
+                            && current.currentId != null
+                            && current.revision == revision);
+            return new Target(current.id, current.revision);
+        }
+        if (folderId != null) folder(folderId);
+        var draft = new Entry();
+        draft.id = UUID.randomUUID();
+        draft.ownerId = vaults.owner();
+        draft.name = name;
+        draft.folderId = folderId;
+        draft.modified = Instant.now();
+        entries.save(draft);
+        return new Target(draft.id, draft.revision);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID publish(UUID entryId, long expected, UUID version, String name) {
+        var item = entry(entryId);
+        require(item.trashed == null && item.revision == expected);
+        var previous = item.currentId;
+        item.currentId = version;
+        item.name = name;
+        item.modified = Instant.now();
+        return previous;
+    }
+
+    @Transactional(readOnly = true)
+    public void requireCurrent(UUID entryId, UUID version) {
+        var item = entry(entryId);
+        if (item.trashed != null || !version.equals(item.currentId)) throw missing();
     }
 
     public void capacity(long bytes) {
@@ -104,14 +166,14 @@ class Library {
         var f = id == null ? new Folder() : folder(id);
         require(f.revision == revision);
         require(
-                folders.findByOwnerIdAndParentId(v.ownerId, parent).stream()
+                folders.findByOwnerIdAndParentId(v.ownerId(), parent).stream()
                         .noneMatch(
                                 other ->
                                         other.trashRoot == null
                                                 && other.name.equals(name)
                                                 && !other.id.equals(id)));
         if (id == null) f.id = UUID.randomUUID();
-        f.ownerId = v.ownerId;
+        f.ownerId = v.ownerId();
         f.parentId = parent;
         f.name = name;
         return new Directory(folders.saveAndFlush(f));

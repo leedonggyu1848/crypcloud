@@ -1,8 +1,11 @@
-package io.crypcloud.library;
+package io.crypcloud.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.library.FolderTrash;
+import io.crypcloud.library.Library;
+import io.crypcloud.vault.Mode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -10,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,11 +25,43 @@ class LifecycleTest {
     @Autowired ContentReader reader;
     @Autowired CleanupSchedule scheduler;
     @Autowired FolderTrash trash;
-    @Autowired Entries entries;
-    @Autowired Folders folders;
+    @Autowired JdbcTemplate db;
+
+    private boolean exists(UUID id) {
+        return Boolean.TRUE.equals(
+                db.queryForObject(
+                        "select exists(select 1 from entry where id = ?)", Boolean.class, id));
+    }
 
     private Transfers.Ticket start(UUID folder, long size) {
         return transfers.begin(new Begin(folder, null, 0, Mode.PLAIN, "photo", "image/jpeg", size));
+    }
+
+    @Test
+    @WithMockUser("stale-replacement")
+    void editingDuringReplacementKeepsTheCurrentVersion() {
+        var first = start(null, 0);
+        transfers.commit(first.id(), "initial");
+        var original = library.browse().files().getFirst();
+        var replacement =
+                transfers.begin(
+                        new Begin(
+                                null,
+                                original.id(),
+                                original.revision(),
+                                Mode.PLAIN,
+                                "replacement",
+                                "image/jpeg",
+                                0L));
+
+        library.change(original.id(), original.revision(), null, "renamed");
+        assertThatThrownBy(() -> transfers.commit(replacement.id(), "stale"))
+                .isInstanceOf(ResponseStatusException.class);
+        var current = library.browse().files().getFirst();
+        assertThat(current.name()).isEqualTo("renamed");
+        assertThat(current.version()).isEqualTo(first.id());
+        assertThat(reader.describe(first.id()).manifest()).isEqualTo("initial");
+        assertThat(transfers.progress(replacement.id()).published()).isFalse();
     }
 
     @Test
@@ -45,7 +81,7 @@ class LifecycleTest {
         scheduler.sweep();
         scheduler.sweep();
         assertThat(library.browse().used()).isZero();
-        assertThat(entries.existsById(ticket.entryId())).isFalse();
+        assertThat(exists(ticket.entryId())).isFalse();
     }
 
     @Test
@@ -85,18 +121,14 @@ class LifecycleTest {
         transfers.commit(file.id(), "ok");
         trash.trash(dir.id(), 0);
         assertThat(library.browse().files()).isEmpty();
-        var parent = folders.findById(dir.id()).orElseThrow();
-        var entry = entries.findById(file.entryId()).orElseThrow();
         var expired = Instant.now().minus(Duration.ofDays(31));
-        entry.trashed = expired;
-        parent.trashed = expired;
-        entries.save(entry);
-        folders.save(parent);
+        db.update("update entry set trashed=? where id=?", expired, file.entryId());
+        db.update("update folder set trashed=? where id=?", expired, dir.id());
         scheduler.sweep();
         scheduler.sweep();
         assertThat(library.browse().folders()).isEmpty();
         assertThat(library.browse().used()).isZero();
-        assertThat(entries.existsById(file.entryId())).isFalse();
+        assertThat(exists(file.entryId())).isFalse();
     }
 
     @Test

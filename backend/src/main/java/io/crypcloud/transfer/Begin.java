@@ -1,5 +1,6 @@
-package io.crypcloud.library;
+package io.crypcloud.transfer;
 
+import io.crypcloud.vault.Mode;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
