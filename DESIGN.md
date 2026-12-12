@@ -80,7 +80,7 @@ ENCRYPTED의 경우 저장소나 DB가 유출돼도 파일 내용과 이름은 �
 
 ### 조각 단위 인증 암호화
 
-[워커](web/src/crypto.worker.ts)와 [전송 모듈](web/src/vault.ts)의 형식을 기준으로 한다.
+[워커](web/src/vault/crypto.worker.ts)와 [업로드](web/src/transfer/upload.ts)·[복원](web/src/transfer/restore.ts) 모듈의 형식을 기준으로 한다.
 
 | 항목 | 구현 |
 |---|---|

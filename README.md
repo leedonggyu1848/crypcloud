@@ -29,16 +29,35 @@ Compose는 호스트의 루프백에만 포트를 연다. 예시의 `COOKIE_SECU
 
 ## 구조
 
+백엔드와 웹에서 같은 도메인 이름을 사용한다. 예를 들어 업로드 재개 동작을 수정할 때는 웹의 [resume.ts](web/src/transfer/resume.ts)와 서버의 [Transfers.java](backend/src/main/java/io/crypcloud/transfer/Transfers.java)를 함께 확인한다.
+
+### 백엔드
+
 | 경로 | 역할 |
 |---|---|
 | [security](backend/src/main/java/io/crypcloud/security) | Spring Security 필터, 계정, 로그인·로그아웃과 CSRF |
-| [library](backend/src/main/java/io/crypcloud/library) | 폴더와 휴지통, 파일 버전, ContentReader 조회, Transfers 쓰기, 예약 정리 |
+| [vault](backend/src/main/java/io/crypcloud/vault) | 소유자별 저장소 생성과 잠금, 최초 키 검증값 등록, 암호화 모드 |
+| [library](backend/src/main/java/io/crypcloud/library) | 폴더 트리, 파일 목록·이름·현재 버전, 즐겨찾기, 휴지통과 사용량 |
+| [transfer](backend/src/main/java/io/crypcloud/transfer) | 원본·조각 전송, 무결성 확인, 썸네일과 재생 사본, 만료 데이터 정리 |
 | [storage](backend/src/main/java/io/crypcloud/storage) | ObjectStore 포트, 로컬 디스크와 AWS SDK S3 구현 |
 | [db/migration](backend/src/main/resources/db/migration) | Flyway 스키마. JPA 쓰기와 jOOQ 목록·사용량 조회 |
-| [web/src](web/src) | Graphite, Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, Radix Dialog, Motion |
-| [OpenAPI](web/openapi.json) | Springdoc에서 추출한 API와 [Orval 클라이언트](web/src/generated/client.ts) |
 
-모듈의 내부 구현은 패키지 접근으로 제한한다. Spring Modulith 테스트가 순환 의존성과 라이브러리의 모듈 참조를 검사한다. API 계약을 변경하면 개발 환경에서 `API_DOCS=true`로 서버를 실행하고 `web/`에서 `ADMIN_PASSWORD`와 `API_ORIGIN`을 설정한 뒤 `npm run api`를 실행한다. 개발 서버 주소는 기본적으로 http://127.0.0.1:8080 이다.
+`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 `Transfers`가 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
+
+### 웹
+
+| 경로 | 역할 |
+|---|---|
+| [library](web/src/library) | 파일 탐색 화면과 상태, 폴더 경로, 목록·미리보기, 업로드 대화상자 |
+| [vault](web/src/vault) | 키 관리 화면, 키 파일 생성·잠금 해제, 암호화 워커 |
+| [transfer](web/src/transfer) | 업로드, 이어 올리기, 조각 전송, 다운로드와 원본 복원 |
+| [media](web/src/media) | 썸네일 생성, MP4 분할, HLS 재생 |
+| [api](web/src/api) | HTTP·CSRF 처리, 런타임 스키마, [OpenAPI](web/openapi.json) 기반 [Orval 클라이언트](web/src/api/generated/client.ts) |
+| [shared](web/src/shared) | 브라우저에서 파일 저장과 SHA-256 계산에 쓰는 공통 함수 |
+
+웹 단위 테스트는 대상 코드 옆에 `*.test.ts`로 두고, 브라우저 통합 테스트는 [e2e](web/e2e)에 둔다. [Oxlint](web/.oxlintrc.json)는 전송이나 미디어 처리 코드가 파일 탐색 화면을 직접 가져오는 등의 역방향 참조를 검사한다.
+
+API 계약을 변경하면 개발 환경에서 `API_DOCS=true`로 서버를 실행하고 `web/`에서 `ADMIN_PASSWORD`와 `API_ORIGIN`을 설정한 뒤 `npm run api`를 실행한다. 개발 서버 주소는 기본적으로 http://127.0.0.1:8080 이다.
 
 ## 저장과 복원
 
