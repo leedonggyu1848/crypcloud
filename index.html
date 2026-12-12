@@ -1,0 +1,1460 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CrypCloud · UI Concepts</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        14px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      letter-spacing: -0.02em;
+      --mono: "SFMono-Regular", Consolas, monospace;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .a {
+      --bg: #101215;
+      --panel: #16191d;
+      --line: #2b3036;
+      --ink: #f1f5f7;
+      --dim: #9ca6b1;
+      --key: #68e5bf;
+      --on: #082a22;
+      --r: 8px;
+      --time: 160ms;
+    }
+    .b {
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --line: #dce2ec;
+      --ink: #16223b;
+      --dim: #57657d;
+      --key: #2854dd;
+      --on: #ffffff;
+      --r: 14px;
+      --time: 220ms;
+    }
+    .c {
+      --bg: #171614;
+      --panel: #201f1b;
+      --line: #413d36;
+      --ink: #f5f0e6;
+      --dim: #b4ada1;
+      --key: #ff914c;
+      --on: #291506;
+      --r: 2px;
+      --time: 100ms;
+      --ease: steps(3, end);
+      font-family: var(--mono);
+    }
+    body {
+      --tint: color-mix(in srgb, var(--key) 10%, var(--panel));
+    }
+    button,
+    input {
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      border: 0;
+      background: none;
+      min-width: 0;
+    }
+    button,
+    .flex,
+    label,
+    header,
+    nav,
+    .studio,
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    button {
+      cursor: pointer;
+      justify-content: center;
+      padding: 0 14px;
+      min-height: 38px;
+      border-radius: var(--r);
+      transition:
+        background var(--time) var(--ease),
+        color var(--time),
+        transform var(--time) var(--ease);
+      white-space: nowrap;
+    }
+    button:hover {
+      background: var(--line);
+      color: var(--ink);
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+    :focus-visible,
+    label:focus-within {
+      outline: 2px solid var(--key);
+      outline-offset: 2px;
+    }
+    svg {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      transition: transform var(--time) var(--ease);
+    }
+    .studio {
+      min-height: 56px;
+      justify-content: center;
+      border-bottom: 1px solid var(--line);
+      gap: 4px;
+      padding: 8px;
+      flex-wrap: wrap;
+    }
+    .studio button {
+      min-height: 34px;
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .studio .chosen,
+    nav .chosen,
+    .selected {
+      color: var(--key);
+      background: var(--tint);
+    }
+    .studio i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .studio button:last-child {
+      border-left: 1px solid var(--line);
+      border-radius: 0;
+      margin-left: 10px;
+    }
+    small,
+    .mono,
+    kbd,
+    .meta,
+    .cap {
+      font: 12px/1.5 var(--mono);
+      letter-spacing: 0;
+      color: var(--dim);
+    }
+    .cap {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+    }
+    .brand {
+      font: bold 20px Arial;
+      letter-spacing: -0.8px;
+    }
+    .brand svg {
+      width: 31px;
+      height: 31px;
+      color: var(--key);
+    }
+    header {
+      padding: 0 4%;
+      height: 78px;
+      gap: 24px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    .push {
+      margin-left: auto;
+    }
+    .muted,
+    nav button {
+      color: var(--dim);
+    }
+    .key {
+      color: var(--key);
+    }
+    .a #app {
+      display: grid;
+      grid-template-columns: 218px 1fr;
+      min-height: calc(100vh - 56px);
+    }
+    .a header {
+      flex-direction: column;
+      align-items: stretch;
+      height: auto;
+      padding: 34px 18px;
+      border-right: 1px solid var(--line);
+      border-bottom: 0;
+      gap: 42px;
+    }
+    .a .brand {
+      padding-left: 10px;
+    }
+    .a nav {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+    }
+    .a nav button {
+      justify-content: start;
+      height: 43px;
+      gap: 13px;
+    }
+    .a header .push {
+      margin: auto 0 0;
+      display: grid;
+      gap: 15px;
+    }
+    .a .status {
+      justify-content: center;
+    }
+    nav {
+      gap: 4px;
+    }
+    .status {
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .status:before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      background: var(--key);
+      border-radius: 50%;
+    }
+    .outline,
+    label {
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      background: var(--panel);
+    }
+    main {
+      width: 91%;
+      max-width: 1210px;
+      margin: 38px auto;
+      min-width: 0;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 28px;
+      letter-spacing: -0.05em;
+    }
+    h2 {
+      font-size: 20px;
+    }
+    p {
+      color: var(--dim);
+      line-height: 1.7;
+      word-break: keep-all;
+    }
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: calc(var(--r) * 1.5);
+      padding: 26px 30px;
+      margin-bottom: 34px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hero canvas {
+      position: absolute;
+      right: 0;
+      top: 0;
+      width: 71%;
+      mask-image: linear-gradient(90deg, transparent, black 32%);
+    }
+    .usage {
+      position: relative;
+      width: 235px;
+    }
+    .usage strong {
+      font: 500 30px/1.9 var(--mono);
+      letter-spacing: -2px;
+    }
+    .bar {
+      height: 5px;
+      background: var(--line);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 6px 0 12px;
+    }
+    .bar div {
+      height: 100%;
+      background: var(--key);
+      width: 38.4%;
+    }
+    .b .hero,
+    .c .hero {
+      border: 0;
+      padding: 0;
+      background: none;
+      margin-bottom: 25px;
+    }
+    .b .hero canvas,
+    .c .hero canvas {
+      display: none;
+    }
+    .b .usage,
+    .c .usage {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: auto;
+    }
+    .b .bar,
+    .c .bar {
+      width: 140px;
+      margin: 0;
+    }
+    .b .usage strong,
+    .c .usage strong {
+      font-size: 16px;
+      letter-spacing: -0.5px;
+    }
+    .c .bar div {
+      background: repeating-linear-gradient(
+        90deg,
+        var(--key) 0 5px,
+        transparent 5px 7px
+      );
+    }
+    .tools {
+      margin-bottom: 21px;
+    }
+    .tools small {
+      margin-left: 5px;
+    }
+    label {
+      padding: 0 11px;
+      height: 40px;
+      color: var(--dim);
+      gap: 6px;
+    }
+    input {
+      width: 164px;
+      outline: none !important;
+      color: var(--ink);
+    }
+    input::placeholder {
+      color: var(--dim);
+    }
+    kbd {
+      border: 1px solid var(--line);
+      padding: 0 6px;
+      border-radius: 4px;
+    }
+    .primary {
+      background: var(--key);
+      color: var(--on);
+      font-weight: 650;
+      min-height: 40px;
+      padding: 0 18px;
+      position: relative;
+      overflow: hidden;
+    }
+    .primary:hover {
+      background: var(--key);
+      color: var(--on);
+      filter: brightness(1.06);
+    }
+    .a .upload:hover svg {
+      transform: translateY(-3px);
+    }
+    .a .download:hover svg {
+      transform: translateY(3px);
+    }
+    .b .upload:hover svg {
+      transform: rotate(90deg);
+    }
+    .b .download:hover svg {
+      transform: translateY(3px);
+    }
+    .c .primary:before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: #ffffff44;
+      transform: translateX(-100%);
+      transition: transform 200ms steps(6);
+    }
+    .c .primary:hover:before {
+      transform: none;
+    }
+    .a .lock:hover svg,
+    .b .lock:hover svg {
+      transform: rotate(-12deg);
+    }
+    .c .lock:hover {
+      color: var(--key);
+      border-color: currentColor;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 14% 20% 10% 40px;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+      padding: 0 10px;
+    }
+    .head {
+      color: var(--dim);
+      font-size: 12px;
+      height: 39px;
+      border-top: 1px solid var(--line);
+    }
+    .file {
+      width: 100%;
+      justify-content: start;
+      min-height: 63px;
+      padding: 0;
+      text-align: left;
+      overflow: hidden;
+      background: none !important;
+    }
+    .row:hover {
+      background: var(--panel);
+    }
+    .row.selected:hover {
+      background: var(--tint);
+    }
+    .file b,
+    .card b {
+      font-weight: 550;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .icon {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      background: color-mix(in srgb, currentColor 10%, transparent);
+      border-radius: var(--r);
+      flex: none;
+    }
+    .download,
+    .close {
+      padding: 0;
+      width: 38px;
+      color: var(--dim);
+    }
+    .download:hover {
+      color: var(--key);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .card {
+      position: relative;
+      background: var(--panel);
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      transition:
+        transform 220ms var(--ease),
+        box-shadow 220ms;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 10px 22px #263f7414;
+    }
+    .card button:first-child {
+      display: block;
+      text-align: left;
+      padding: 0 0 16px;
+      width: 100%;
+      background: none;
+    }
+    .card button:focus-visible {
+      outline-offset: -3px;
+    }
+    .card b,
+    .card small {
+      display: block;
+      margin: 4px 55px 0 18px;
+    }
+    .card canvas {
+      height: 155px;
+      margin-bottom: 16px;
+    }
+    .card .download {
+      position: absolute;
+      right: 10px;
+      bottom: 18px;
+    }
+    .c .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      gap: 22px;
+    }
+    .c .row {
+      grid-template-columns: minmax(0, 1fr) 19% 14% 38px;
+    }
+    .c .date {
+      display: none;
+    }
+    .c .file {
+      min-height: 54px;
+    }
+    .c .selected {
+      box-shadow: inset 3px 0 var(--key);
+    }
+    .c .icon {
+      background: none;
+      color: var(--key) !important;
+    }
+    aside {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 20px;
+      align-self: start;
+      min-width: 0;
+    }
+    .preview {
+      height: 174px;
+      margin: 18px 0;
+      overflow: hidden;
+      border-radius: var(--r);
+    }
+    .details {
+      display: grid;
+      gap: 14px;
+    }
+    .details b {
+      overflow-wrap: anywhere;
+    }
+    .details .flex {
+      justify-content: space-between;
+    }
+    .details .download {
+      width: 100%;
+      color: var(--on);
+    }
+    dialog {
+      width: min(440px, 92vw);
+      padding: 24px;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: calc(1.5 * var(--r));
+    }
+    dialog::backdrop {
+      background: #03071299;
+      backdrop-filter: blur(4px);
+    }
+    dialog[open],
+    .details {
+      animation: show var(--time) var(--ease);
+    }
+    @keyframes show {
+      from {
+        opacity: 0;
+        transform: translateY(7px);
+      }
+    }
+    .stack {
+      display: grid;
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .swatches div {
+      border-top: 24px solid;
+      border-radius: 4px;
+      padding-top: 5px;
+    }
+    .empty {
+      text-align: center;
+      padding: 60px 0;
+    }
+    .locked {
+      max-width: 380px;
+      margin: 18vh auto;
+      text-align: center;
+      justify-items: center;
+      padding: 20px;
+    }
+    .locked > svg {
+      width: 46px;
+      height: 46px;
+      color: var(--key);
+    }
+    footer {
+      margin-top: 24px;
+      justify-content: space-between;
+    }
+    .c footer {
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+    }
+    @media (min-width: 821px) {
+      .a header .push {
+        position: sticky;
+        bottom: 24px;
+        background: var(--panel);
+      }
+    }
+    @media (max-width: 1000px) {
+      .c .split {
+        grid-template-columns: 1fr 260px;
+      }
+      .row,
+      .c .row {
+        grid-template-columns: minmax(0, 1fr) 18% 14% 38px;
+      }
+      .date {
+        display: none;
+      }
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      header {
+        gap: 8px;
+      }
+      header .status {
+        display: none;
+      }
+    }
+    @media (max-width: 820px) {
+      .a #app {
+        display: block;
+      }
+      header,
+      .a header {
+        flex-flow: row wrap;
+        align-items: center;
+        padding: 15px 4% 8px;
+        height: auto;
+        gap: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      .a header .push {
+        display: flex;
+        margin: 0 0 0 auto;
+      }
+      .a .brand {
+        padding: 0;
+      }
+      nav,
+      .a nav {
+        order: 3;
+        flex-direction: row;
+        width: 100%;
+        justify-content: space-between;
+      }
+      nav button,
+      .a nav button {
+        padding: 0 9px;
+        gap: 5px;
+        height: 38px;
+      }
+      main {
+        margin: 22px auto;
+      }
+      .hero {
+        padding: 18px;
+        margin-bottom: 20px;
+      }
+      .hero canvas {
+        width: 53%;
+      }
+      .usage {
+        width: 49%;
+      }
+      .usage strong {
+        font-size: 21px;
+      }
+      .usage small {
+        font-size: 10px;
+      }
+      .tools {
+        flex-wrap: wrap;
+      }
+      .tools label {
+        order: 3;
+        width: 100%;
+      }
+      input {
+        flex: 1;
+      }
+      .upload {
+        margin-left: auto;
+      }
+      .c .split {
+        display: flex;
+        flex-direction: column-reverse;
+      }
+      aside {
+        width: 100%;
+      }
+      .c .preview {
+        height: 95px;
+      }
+      .c .details {
+        gap: 6px;
+      }
+      .c aside .details .flex {
+        display: none;
+      }
+    }
+    @media (max-width: 570px) {
+      .studio button {
+        font-size: 11px;
+        padding: 0 6px;
+        gap: 5px;
+      }
+      .studio button:last-child {
+        margin: 0;
+      }
+      .studio button:last-child svg,
+      nav svg,
+      .kind,
+      .cap.hide,
+      .usage .bar:not(.a .bar),
+      footer span:last-child {
+        display: none;
+      }
+      .row,
+      .c .row {
+        grid-template-columns: minmax(0, 1fr) 68px 35px;
+        padding: 0;
+        gap: 3px;
+      }
+      .file {
+        font-size: 13px;
+        gap: 6px;
+      }
+      .grid {
+        gap: 12px;
+      }
+      .card canvas {
+        height: 105px;
+      }
+      .card b,
+      .card small {
+        font-size: 12px;
+        margin: 6px 8px 0;
+      }
+      .card .download {
+        background: var(--panel);
+        bottom: auto;
+        top: 6px;
+        right: 6px;
+        min-height: 32px;
+        width: 32px;
+      }
+      .b .usage,
+      .c .usage {
+        gap: 8px;
+      }
+      .meta {
+        font-size: 11px;
+      }
+      .usage strong {
+        display: block;
+      }
+      .a .usage strong {
+        line-height: 1.4;
+        margin-top: 8px;
+      }
+      .hero .cap {
+        font-size: 10px;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      .studio i {
+        width: 6px;
+        height: 6px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *:before {
+        transition: none !important;
+        animation: none !important;
+        transform: none !important;
+      }
+      .c .primary:before {
+        display: none;
+      }
+    }
+
+    .actions,
+    .crumbs,
+    .folders,
+    .views {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .actions {
+      margin-bottom: 18px;
+    }
+    .views {
+      gap: 2px;
+      padding: 2px;
+    }
+    .views button {
+      padding: 0 10px;
+      min-height: 32px;
+      color: var(--dim);
+    }
+    .views [aria-pressed="true"] {
+      color: var(--key);
+      background: var(--tint);
+    }
+    .crumbs {
+      color: var(--dim);
+      margin-bottom: 14px;
+    }
+    .crumbs button {
+      padding: 2px 5px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: left;
+      min-height: 30px;
+    }
+    .crumbs button:last-child {
+      color: var(--ink);
+    }
+    .folders {
+      margin-bottom: 20px;
+    }
+    .folders button {
+      padding: 13px;
+      justify-content: start;
+      min-width: 0;
+      max-width: 100%;
+      width: calc(33.33% - 6px);
+    }
+    .folders b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .folders svg {
+      color: var(--key);
+    }
+    .placeholder {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 8px;
+      height: 100%;
+      background: var(--bg);
+      color: var(--dim);
+      font-size: 12px;
+    }
+    .placeholder svg {
+      width: 30px;
+      height: 30px;
+    }
+    .card .placeholder {
+      height: 155px;
+      margin-bottom: 16px;
+    }
+    .card small {
+      font-size: 12px;
+      line-height: 1.4;
+      white-space: normal;
+    }
+    .card {
+      border-radius: 12px;
+    }
+    .protect {
+      font-size: 12px;
+      color: var(--dim);
+      gap: 4px;
+    }
+    .protect svg {
+      width: 14px;
+    }
+    .plain {
+      color: var(--key);
+    }
+    .choice {
+      height: auto;
+      padding: 14px;
+      cursor: pointer;
+      align-items: start;
+    }
+    .choice input {
+      width: 16px;
+      flex: none;
+      accent-color: var(--key);
+    }
+    .choice:has(:checked) {
+      border-color: var(--key);
+      background: var(--tint);
+    }
+    .choice b {
+      color: var(--ink);
+    }
+    .choice span {
+      white-space: normal;
+    }
+    #folderName {
+      width: 100%;
+      padding: 12px;
+      outline-offset: 1px;
+    }
+    #folderName:focus {
+      border-color: var(--key);
+    }
+    .panelToggle {
+      display: none;
+    }
+    .tools {
+      flex-wrap: wrap;
+    }
+    .tools h1 {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    @media (min-width: 821px) {
+      .a #app {
+        transition: grid-template-columns 180ms var(--ease);
+        grid-template-columns: 218px minmax(0, 1fr);
+      }
+      .a header {
+        position: sticky;
+        top: 0;
+        max-height: calc(100vh - 56px);
+        min-width: 0;
+        padding: 30px 12px;
+      }
+      .a .brand {
+        padding: 0;
+        gap: 5px;
+        font-size: 18px;
+      }
+      .a .panelToggle {
+        display: flex;
+        margin-left: auto;
+        padding: 0 8px;
+        color: var(--dim);
+      }
+      .a.compact #app {
+        grid-template-columns: 72px minmax(0, 1fr);
+      }
+      .a.compact header span,
+      .a.compact .status,
+      .a.compact .brand > svg {
+        display: none;
+      }
+      .a.compact header button {
+        justify-content: center;
+        width: 100%;
+        padding: 0;
+      }
+      .a .hero {
+        padding: 18px 26px;
+        margin-bottom: 20px;
+      }
+    }
+    @media (max-width: 570px) {
+      .folders button {
+        width: calc(50% - 4px);
+        font-size: 12px;
+        padding: 10px;
+        gap: 5px;
+      }
+      .actions {
+        gap: 4px;
+      }
+      .actions button {
+        padding: 0 8px;
+        font-size: 12px;
+        gap: 4px;
+      }
+      .actions .views button {
+        padding: 0 6px;
+      }
+      .card .placeholder {
+        height: 105px;
+        margin-bottom: 16px;
+      }
+      .protect {
+        font-size: 10px;
+        gap: 2px;
+      }
+      .protect svg {
+        display: none;
+      }
+      .row,
+      .c .row {
+        grid-template-columns: minmax(0, 1fr) 50px 47px 32px;
+      }
+      .file .icon {
+        width: 24px;
+      }
+      .meta {
+        font-size: 10px;
+      }
+    }
+  </style>
+  <body class="a">
+    <div class="studio" id="studio"></div>
+    <div id="app"></div>
+    <dialog id="modal"></dialog>
+    <script>
+      const paths = {
+        panel: "M3 4H21V20H3Z M10 4V20",
+        grid: "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
+        list: "M4 6H5 M9 6H21 M4 12H5 M9 12H21 M4 18H5 M9 18H21",
+        logo: "M12 2 22 7.5 12 13 2 7.5Z M2 12l10 5.5L22 12 M2 16.5 12 22 22 16.5",
+        files:
+          "M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z M3 11H21",
+        video: "M3 5H16V19H3Z M16 10L22 6V18L16 14Z",
+        photo: "M3 3H21V21H3Z M3 17L9 11L14 16L17 13L21 17 M16 8h.1v.1H16Z",
+        code: "M7 7L2 12L7 17 M17 7L22 12L17 17 M14 4L10 20",
+        box: "M3 4H21V9H3Z M5 9V20H19V9 M10 13H14",
+        lock: "M5 10H19V21H5Z M8 10V7A4 4 0 0 1 16 7V10 M12 15V16",
+        upload: "M12 16V3M6 9L12 3L18 9M3 16V21H21V16",
+        download: "M12 3V16 M6 10L12 16L18 10 M3 16V21H21V16",
+        plus: "M12 4V20 M4 12H20",
+        close: "M6 6L18 18M6 18L18 6",
+        search: "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10 M15 15L21 21",
+        spec: "M3 7H7M11 7H21M3 17H13M17 17H21M7 4H11V10H7ZM13 14H17V20H13Z",
+      };
+      const icon = (k) =>
+        `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === "logo" ? 2.3 : 1.7}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
+      const themes = ["Graphite", "Folio", "Shell"],
+        colors = ["#68E5BF", "#2854DD", "#FF914C"],
+        types = ["전체 파일", "동영상", "이미지", "문서", "압축 파일"],
+        icons = ["files", "video", "photo", "code", "box"];
+      const files = [
+        ["orbit_demo.mp4", 1, "1.24 GB", "오늘 14:32"],
+        ["waves.png", 2, "8.6 MB", "오늘 11:05"],
+        ["README.md", 3, "12 KB", "어제 19:24"],
+        ["source_v2.zip", 4, "342 MB", "12월 10일"],
+        ["gradient_mesh.webp", 2, "4.8 MB", "12월 09일"],
+        ["deployment.json", 3, "3 KB", "12월 07일"],
+        ["motion_test.mp4", 1, "618 MB", "12월 05일"],
+        ["archive_2026.zip", 4, "2.1 GB", "12월 03일"],
+        ["notes.txt", 3, "24 KB", "12월 01일"],
+      ];
+      let theme = 0,
+        filter = 0,
+        query = "",
+        selected = 0,
+        locked = false,
+        timer;
+      function art(c) {
+        const w = (c.width = Math.round(c.clientWidth * 2)),
+          h = (c.height = Math.round(c.clientHeight * 2)),
+          g = c.getContext("2d"),
+          id = +c.dataset.art;
+        if (!w || !h) return;
+        if (id === -1) {
+          for (let j = 0; j < 54; j++) {
+            g.beginPath();
+            for (let x = 0; x <= w; x += 3) {
+              const u = x / w,
+                t = j / 54,
+                y =
+                  h *
+                  (0.53 +
+                    0.69 * t -
+                    0.44 * Math.exp(-((u - 0.69 + 0.24 * t) ** 2) / 0.019) -
+                    0.26 * Math.exp(-((u - 0.99 + 0.12 * t) ** 2) / 0.009) +
+                    0.09 * Math.sin(13 * u + 5 * t));
+              g.lineTo(x, y);
+            }
+            g.strokeStyle =
+              "rgba(104,229,191," + (0.72 - (0.56 * j) / 54) + ")";
+            g.lineWidth = 1.35;
+            g.stroke();
+          }
+          return;
+        }
+        const kind = files[id][1],
+          plain = theme === 2;
+        g.fillStyle = plain
+          ? "#171614"
+          : ["", "#172B73", "#BCE2FF", "#E6EAF4", "#FFE1B4"][kind];
+        g.fillRect(0, 0, w, h);
+        g.translate(w / 2, h / 2);
+        let s = Math.min(w / 2, h);
+        g.scale(s, s);
+        g.strokeStyle = plain
+          ? "#FF914C"
+          : ["", "#A2C4FF", "#255EDD", "#465881", "#C85D25"][kind];
+        g.lineWidth = 0.004;
+        if (id > 3) g.scale(-1, 1);
+        if (kind === 1) {
+          for (let i = 0; i < 42; i++) {
+            g.beginPath();
+            g.ellipse(
+              0,
+              0,
+              0.576 - i * 0.004,
+              0.175 + i * 0.001,
+              -0.86 + i * 0.032,
+              0,
+              7,
+            );
+            g.stroke();
+          }
+          g.fillStyle = "white";
+          g.beginPath();
+          g.moveTo(-0.05, -0.095);
+          g.lineTo(0.105, 0);
+          g.lineTo(-0.05, 0.095);
+          g.fill();
+        }
+        if (kind === 2) {
+          for (let i = 0; i < 56; i++) {
+            g.beginPath();
+            for (let x = -3; x < 3; x += 0.01)
+              g.lineTo(x, 0.2 * Math.sin(5 * x + i * 0.055) + i * 0.01 - 0.275);
+            g.stroke();
+          }
+        }
+        if (kind === 3) {
+          g.scale(id > 3 ? -1 : 1, 1);
+          g.scale(0.001, 0.001);
+          g.font = "65px monospace";
+          g.fillStyle = g.strokeStyle;
+          [
+            "01   # crypcloud",
+            "02   const vault = {",
+            "03     local: true,",
+            "04     version: 1",
+            "05   }",
+          ].forEach((l, i) => g.fillText(l, -440, i * 108 - 190));
+        }
+        if (kind === 4) {
+          for (let i = 0; i < 18; i++) {
+            g.beginPath();
+            let y = 0.19 - i * 0.023;
+            g.moveTo(-0.4, y);
+            g.lineTo(0, y - 0.18);
+            g.lineTo(0.4, y);
+            g.lineTo(0, y + 0.18);
+            g.closePath();
+            g.stroke();
+          }
+        }
+      }
+      function paint() {
+        document.querySelectorAll("canvas").forEach(art);
+      }
+      window.onresize = paint;
+      let compact = false,
+        gallery = false,
+        folder = 0;
+      const folders = [
+        ["내 저장소", null],
+        ["Projects", 0],
+        ["Media", 0],
+        ["Archive", 0],
+        ["CrypCloud", 1],
+      ];
+      const parents = [0, 0, 0, 1, 0, 4, 2, 3, 1],
+        encrypted = [false, true, true, true, false, true, false, true, false];
+      const escapeText = (value) =>
+        value
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+      function go(id) {
+        folder = id;
+        query = "";
+        filter = 0;
+        render();
+      }
+      function pathBar() {
+        let chain = [];
+        for (let id = folder; id !== null; id = folders[id][1])
+          chain.unshift(
+            '<button onclick="go(' +
+              id +
+              ')">' +
+              escapeText(folders[id][0]) +
+              "</button>",
+          );
+        return chain.join(" / ");
+      }
+      function createFolder() {
+        openBox(
+          "새 폴더",
+          `<form class="stack" id="folderForm"><input class="outline" id="folderName" aria-label="폴더 이름" placeholder="폴더 이름" maxlength="64" required autofocus><p role="alert" id="errorMsg"></p><button class="primary">만들기</button></form>`,
+        );
+        folderForm.onsubmit = (e) => {
+          e.preventDefault();
+          const name = folderName.value.trim().normalize();
+          if (
+            !name ||
+            [".", ".."].includes(name) ||
+            name.includes("/") ||
+            name.includes(String.fromCharCode(92))
+          )
+            return (errorMsg.textContent = "유효한 폴더 이름을 입력하세요.");
+          if (folders.some(([n, p]) => p === folder && n === name))
+            return (errorMsg.textContent = "같은 이름의 폴더가 있습니다.");
+          folders.push([name, folder]);
+          modal.close();
+          go(folder);
+        };
+      }
+      function thumb(i) {
+        if (encrypted[i] !== false)
+          return '<div class="placeholder">' + icon("lock") + "암호화됨</div>";
+        if (files[i][1] > 2)
+          return (
+            '<div class="placeholder">' +
+            icon(icons[files[i][1]]) +
+            "썸네일 미지원</div>"
+          );
+        return '<canvas data-art="' + i + '"></canvas>';
+      }
+      function render() {
+        document.body.className = "abc"[theme] + (compact ? " compact" : "");
+        studio.innerHTML =
+          themes
+            .map(
+              (t, i) =>
+                `<button onclick="switchTo(${i})" aria-pressed="${theme === i}" class="${theme === i ? "chosen" : ""}"><i style="background:${colors[i]}"></i>${t}</button>`,
+            )
+            .join("") +
+          `<button onclick="spec()">${icon("spec")}디자인 가이드</button>`;
+        if (locked) {
+          app.innerHTML = `<div class="locked stack">${icon("lock")}<h1>저장소 잠김</h1><p>파일 목록을 숨겼습니다.<br>데모에서는 키 없이 열 수 있습니다.</p><button class="primary" onclick="locked=false;render()">데모 잠금 해제</button></div>`;
+          return;
+        }
+        app.innerHTML = `<header><div class="brand">${icon("logo")}<span>CrypCloud</span><button class="panelToggle" title="사이드바 ${compact ? "펼치기" : "접기"}" aria-expanded="${!compact}" onclick="compact=!compact;document.body.classList.toggle('compact',compact);this.title=compact?'사이드바 펼치기':'사이드바 접기';this.setAttribute('aria-expanded',!compact)">${icon("panel")}</button></div><nav>${types
+          .slice(0, 4)
+          .map(
+            (n, i) =>
+              `<button class="${filter === i ? "chosen" : ""}" title="${n}" aria-label="${n}" onclick="filter=${i};query='';render()">${icon(icons[i])}<span>${n}</span></button>`,
+          )
+          .join(
+            "",
+          )}</nav><div class="push flex"><div class="flex status">잠금 해제됨</div><button class="outline lock" title="잠금" aria-label="잠금" onclick="locked=true;folder=0;query='';filter=0;selected=0;render()">${icon("lock")}<span>잠금</span></button></div></header>
+<main><div class="hero"><canvas data-art="-1"></canvas><div class="usage"><div class="cap">VAULT STORAGE</div><div><strong>38.4 GB</strong> <small>/ 100 GB</small></div><div class="bar"><div></div></div><small class="hide cap">PRIVATE VAULT</small></div></div>
+<div class="crumbs">${pathBar()}</div><div class="flex tools"><h1>${theme === 2 ? '<span class="key">~/</span> ' : ""}${types[filter]}</h1><small id="count"></small><label class="push">${icon("search")}<input id="search" type="search" aria-label="파일 검색" placeholder="현재 폴더 검색" oninput="query=this.value;renderFiles()"><kbd>/</kbd></label></div><div class="actions">${theme === 0 ? `<div class="outline views">${["list", "grid"].map((k, j) => `<button aria-pressed="${gallery === !!j}" title="${j ? "미리보기" : "목록"} 보기" aria-label="${j ? "미리보기" : "목록"} 보기" onclick="gallery=${!!j};render()">${icon(k)}</button>`).join("")}</div>` : ""}<button class="outline push" onclick="createFolder()">${icon("files")}새 폴더</button><button class="primary upload" onclick="chooseMode()">${icon(theme === 1 ? "plus" : "upload")}업로드</button></div>
+<div id="dirs"></div><div id="results"></div><footer class="flex cap"><span>DEMO · 예시 데이터</span><span>LOCAL KEY &nbsp; / &nbsp; PRIVATE VAULT</span></footer></main>`;
+        document.querySelector("input").value = query;
+        renderFiles();
+      }
+      function switchTo(i) {
+        theme = i;
+        location.hash = themes[i].toLowerCase();
+        render();
+      }
+      function renderFiles() {
+        const grid = theme === 1 || (theme === 0 && gallery);
+        const dirButtons = folders
+          .map(([n, p], i) =>
+            p === folder &&
+            !filter &&
+            n.toLowerCase().includes(query.trim().toLowerCase())
+              ? `<button class="outline" onclick="go(${i})">${icon("files")}<b>${escapeText(n)}</b><small class="push">›</small></button>`
+              : "",
+          )
+          .join("");
+        dirs.innerHTML = dirButtons
+          ? '<div class="folders">' + dirButtons + "</div>"
+          : "";
+        let ids = files
+          .map((_, i) => i)
+          .reverse()
+          .filter(
+            (i) =>
+              parents[i] === folder &&
+              (!filter || files[i][1] === filter) &&
+              files[i][0].toLowerCase().includes(query.toLowerCase().trim()),
+          );
+        if (!ids.includes(selected)) selected = ids[0];
+        count.textContent = ids.length + "개";
+        let rows = ids
+          .map((i) => {
+            let [name, k, size, date] = files[i],
+              down = `<button class="download" aria-label="${name} 다운로드" onclick="transfer(${i})">${icon("download")}</button>`;
+            return grid
+              ? `<div class="card"><button onclick="inspect(${i})">${thumb(i)}<b>${name}</b><small>${size} · ${encrypted[i] ? "암호화" : "비암호화"}</small></button>${down}</div>`
+              : `<div class="row ${theme === 2 && selected === i ? "selected" : ""}"><button class="file" onclick="inspect(${i})"><span class="icon" style="color:${["", "#B79AFA", "#6DC9F6", "#68E5BF", "#F1BE70"][k]}">${icon(icons[k])}</span><b>${name}</b></button><span class="meta">${size}</span><span class="meta date">${date}</span><span class="flex protect ${encrypted[i] ? "" : "plain"}">${encrypted[i] ? icon("lock") + "암호화" : "비암호화"}</span>${down}</div>`;
+          })
+          .join("");
+        results.innerHTML = !ids.length
+          ? dirButtons
+            ? ""
+            : '<p class="empty">' +
+              (query || filter
+                ? "일치하는 파일이 없습니다."
+                : "빈 폴더입니다.") +
+              "</p>"
+          : grid
+            ? '<div class="grid">' + rows + "</div>"
+            : `<div class="split"><div><div class="row head"><span>파일 이름</span><span>크기</span><span class="date">수정일</span><span>보호 방식</span></div>${rows}</div>${theme === 2 ? '<aside><div class="cap">FILE INSPECTOR</div>' + details(selected) + "</aside>" : ""}</div>`;
+        paint();
+      }
+      function details(i) {
+        let [n, k, s, d] = files[i];
+        return `<div class="preview">${thumb(i)}</div><div class="details"><b>${n} · ${encrypted[i] ? "암호화" : "비암호화"}</b><div class="flex muted">${types[k]}<small>${s}</small></div><div class="flex muted">수정일<small>${d}</small></div><button class="primary download" onclick="transfer(${i})">${icon("download")}원본 다운로드</button></div>`;
+      }
+      function inspect(i) {
+        selected = i;
+        if (theme === 2) {
+          renderFiles();
+          document
+            .querySelector(".selected .file")
+            .focus({ preventScroll: true });
+        } else openBox("파일 정보", details(i));
+      }
+      function openBox(title, html) {
+        modal.innerHTML = `<div class="flex"><h2 id="title">${title}</h2><button class="close push" aria-label="닫기" onclick="modal.close()">${icon("close")}</button></div>${html}`;
+        modal.setAttribute("aria-labelledby", "title");
+        if (!modal.open) modal.showModal();
+        paint();
+      }
+      modal.onclose = () => {
+        clearInterval(timer);
+        modal.innerHTML = "";
+      };
+      function chooseMode() {
+        openBox(
+          "업로드 방식 선택",
+          `<div class="stack"><b>sample_${files.length + 1}.png · 2.4 MB</b><p>현재 폴더에 예시 이미지를 추가합니다. 이름은 두 방식 모두 암호화합니다.</p>
+<label class="choice"><input type="radio" name="mode" id="secure" checked><span><b>암호화 · 기본</b><br>기기에서 원본을 암호화합니다. 썸네일은 생성하지 않습니다.</span></label>
+<label class="choice"><input type="radio" name="mode" id="plain"><span><b>비암호화 · 썸네일 허용</b><br>서버가 원본과 썸네일을 읽을 수 있습니다. 계정 접근 제한은 유지됩니다.</span></label>
+<button class="primary" id="start" onclick="transfer(-1,secure.checked)">암호화하여 업로드</button></div>`,
+        );
+        modal.onchange = () =>
+          (start.textContent = secure.checked
+            ? "암호화하여 업로드"
+            : "비암호화로 업로드");
+      }
+      function transfer(i, protect = encrypted[i]) {
+        modal.onchange = null;
+        const sample = "sample_" + (files.length + 1) + ".png";
+        const up = i < 0;
+        openBox(
+          up ? "업로드 데모" : "다운로드 데모",
+          `<div class="stack"><b>${up ? sample : files[i][0]}</b><p>예시 파일로 동작을 보여줍니다. 실제 파일 전송이나 암호화는 수행하지 않습니다.</p><div class="flex"><span id="stage" role="status"></span><small class="push" id="pct"></small></div><div class="bar"><div id="fill"></div></div><button class="outline" id="done" onclick="modal.close()">취소</button></div>`,
+        );
+        let v = 0;
+        function tick() {
+          stage.textContent =
+            v === 100
+              ? "데모 완료"
+              : up
+                ? protect && v < 30
+                  ? "기기에서 암호화 중"
+                  : v < 90
+                    ? "전송 중"
+                    : "저장 확인 중"
+                : v < 75
+                  ? protect
+                    ? "수신 및 인증 중"
+                    : "수신 중"
+                  : "원본 복원 중";
+          fill.style.width = pct.textContent = v + "%";
+          if (v === 100) {
+            clearInterval(timer);
+            done.textContent = "닫기";
+            if (up) {
+              files.push([sample, 2, "2.4 MB", "방금"]);
+              parents.push(folder);
+              encrypted.push(protect);
+              go(folder);
+            }
+          }
+          v += theme === 2 ? 5 : 1;
+        }
+        tick();
+        timer = setInterval(tick, theme === 2 ? 180 : 36);
+      }
+      function spec() {
+        const copy = [
+            [
+              "왼쪽 상단에서 사이드바를 접고 목록과 미리보기를 전환합니다. 비암호화 이미지와 영상에만 썸네일이 표시됩니다.",
+              "업로드 화살표는 3px 올라가고 다운로드 화살표는 3px 내려갑니다. 잠금 아이콘은 왼쪽으로 12° 기울어집니다.",
+            ],
+            [
+              "이미지와 영상을 시각적으로 탐색하는 갤러리. 흰 카드에 미리보기를 크게 배치하고 파란색으로 주요 작업을 표시합니다.",
+              "카드는 4px 떠오르며 그림자가 생깁니다. 업로드의 +는 90° 회전하고 다운로드 화살표는 3px 내려갑니다. 잠금 아이콘은 왼쪽으로 12° 기울어집니다.",
+            ],
+            [
+              "파일을 연속으로 확인하는 콘솔. 주황색 세로선이 선택 행을 가리키고 오른쪽에 상세 정보를 유지합니다.",
+              "주요 버튼 위로 밝은 면이 200ms 동안 6단계로 채워집니다. 잠금 버튼은 테두리와 글자색만 주황색으로 바뀝니다.",
+            ],
+          ][theme],
+          css = getComputedStyle(document.body);
+        openBox(
+          themes[theme] + " 디자인 가이드",
+          `<div class="stack"><p>${copy[0]}</p><div class="swatches">${[
+            "bg",
+            "panel",
+            "line",
+            "ink",
+            "dim",
+            "key",
+          ]
+            .map((k, i) => {
+              let col = css.getPropertyValue("--" + k);
+              return (
+                '<div style="border-color:' +
+                col +
+                '">' +
+                ["배경", "표면", "경계", "본문", "보조", "강조"][i] +
+                "<br><small>" +
+                col +
+                "</small></div>"
+              );
+            })
+            .join(
+              "",
+            )}</div><b>버튼과 전환 · ${css.getPropertyValue("--time")}</b><p>${copy[1]} 누르면 97%로 축소됩니다. 상세 정보는 7px 아래에서 올라오며 나타납니다.</p><small>radius ${css.getPropertyValue("--r")} · ${css.getPropertyValue("--ease")}</small><p>검색은 / 키로 열고 대화상자는 Esc로 닫습니다. 시스템의 동작 줄이기 설정을 따릅니다.</p></div>`,
+        );
+      }
+      onkeydown = (e) => {
+        if (
+          e.key === "/" &&
+          !modal.open &&
+          !locked &&
+          e.target.tagName !== "INPUT"
+        ) {
+          e.preventDefault();
+          document.querySelector("input").focus();
+        }
+      };
+      onhashchange = () => {
+        let i = themes.findIndex(
+          (t) => "#" + t.toLowerCase() === location.hash,
+        );
+        if (i >= 0 && i !== theme) {
+          theme = i;
+          render();
+        }
+      };
+      theme = Math.max(
+        0,
+        themes.findIndex((t) => "#" + t.toLowerCase() === location.hash),
+      );
+      render();
+    </script>
+  </body>
+</html>

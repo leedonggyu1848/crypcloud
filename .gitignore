@@ -1,0 +1,19 @@
+# Local configuration and key material
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+/keys/
+/secrets/
+
+# Dependencies and generated files
+node_modules/
+dist/
+coverage/
+*.log
+
+# macOS
+.DS_Store
