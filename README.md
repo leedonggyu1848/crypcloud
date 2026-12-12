@@ -95,7 +95,7 @@ java -jar backend/build/libs/crypcloud.jar
 | Java | javac 경고를 오류로 처리한다. Spotless, Checkstyle, PMD, SpotBugs를 실행한다. 파일 350줄, 메서드 65줄, 매개변수 7개, 순환 복잡도 10이 상한이다. |
 | 백엔드 테스트 | JaCoCo 전체 줄 88%, 분기 70%, 메서드 80% 이상을 요구한다. |
 | 웹 | Prettier, TypeScript strict, 타입 기반 Oxlint와 Stylelint를 실행한다. 린트 경고는 허용하지 않는다. 파일 350줄, 함수 115줄, 중첩 깊이 3, 순환 복잡도 12가 상한이다. |
-| 웹 단위 테스트 | Vitest로 `library`, `folders`, `resume`, `schemas`, `http` 각 파일의 줄·구문·함수 90%, 분기 80% 이상을 요구한다. 화면과 워커를 포함한 전체 앱의 수치와는 구분한다. |
+| 웹 단위 테스트 | Vitest로 `library`, `folders`, `resume`, `parts`, `schemas`, `http` 각 파일의 줄·구문·함수 90%, 분기 80% 이상을 요구한다. 화면과 워커를 포함한 전체 앱의 수치와는 구분한다. |
 
 수동으로 포맷을 고칠 때는 `web`에서 `npm run format`, `backend`에서 `./gradlew spotlessApply`를 실행한다. 로컬 보고서는 `web/coverage/`와 `backend/build/reports/`에 생성된다. 생성된 API 코드는 포맷과 린트 대상에서 제외하고 타입 검사와 재생성 비교로 검증한다. SpotBugs에서 ORM이 직접 매핑하는 필드의 미사용 경고는 [명시한 필드](backend/config/spotbugs.xml)에 한해 제외한다. 사용자 영상의 자막과 파일 드롭 영역에는 [접근성 규칙 예외](web/.oxlintrc.json)를 한정해 둔다.
 

@@ -1,10 +1,9 @@
 /// <reference types="@types/wicg-file-system-access" />
 import * as api from "../api/generated/client";
 import { keys } from "../vault/keys";
-import { send } from "../api/http";
 import { manifestSchema, type Item } from "../api/schemas";
-import { download, sha } from "../shared/binary";
-import { CHUNK } from "./parts";
+import { download } from "../shared/binary";
+import { CHUNK, readPart } from "./parts";
 async function reader(item: Item, signal: AbortSignal) {
   const { version, size, mode } = item;
   const { manifest, digests } = await api.describe(version, { signal });
@@ -26,19 +25,9 @@ async function reader(item: Item, signal: AbortSignal) {
     mime: meta.mime,
     count: digests.length,
     async read(i: number) {
-      const res = await send(api.getPartUrl(version, i), { signal });
-      const bytes = await res.arrayBuffer();
-      if ((await sha(bytes)) !== digests[i]) throw Error("파일 조각 검증 실패");
-      const data =
-        mode === "PLAIN"
-          ? bytes
-          : await keys().part(
-              "decrypt",
-              version,
-              meta.ranges?.findLast((r) => r.first <= i)?.salt ?? meta.salt,
-              i,
-              bytes,
-            );
+      const salt =
+        meta.ranges?.findLast((range) => range.first <= i)?.salt ?? meta.salt;
+      const data = await readPart({ version, mode, salt, digests }, i, signal);
       if (data.byteLength !== Math.min(CHUNK, size - i * CHUNK))
         throw Error("파일 길이 불일치");
       return data;

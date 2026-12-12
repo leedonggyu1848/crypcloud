@@ -10,6 +10,7 @@ export default defineConfig({
         "src/library/library.ts",
         "src/library/folders.ts",
         "src/transfer/resume.ts",
+        "src/transfer/parts.ts",
         "src/api/schemas.ts",
         "src/api/http.ts",
       ],

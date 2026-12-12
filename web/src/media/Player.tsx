@@ -7,11 +7,10 @@ import HlsPlayer, {
   type LoaderConfiguration,
   type LoaderCallbacks,
 } from "hls.js";
-import { describe, getPartUrl } from "../api/generated/client";
+import { describe } from "../api/generated/client";
 import { keys } from "../vault/keys";
-import { sha } from "../shared/binary";
+import { readPart } from "../transfer/parts";
 import type { Item } from "../api/schemas";
-import { send } from "../api/http";
 
 async function prepare(item: Item, signal: AbortSignal) {
   if (!item.playback) throw Error("재생 사본 없음");
@@ -41,13 +40,9 @@ async function prepare(item: Item, signal: AbortSignal) {
     ...durations.map((d, i) => "#EXTINF:" + d + ",\n" + (i + 1) + ".m4s"),
     "#EXT-X-ENDLIST",
   ].join("\n");
-  async function segment(index: number, abort: AbortSignal) {
-    const res = await send(getPartUrl(id, index), { signal: abort });
-    const data = await res.arrayBuffer();
-    if ((await sha(data)) !== digests![index]) throw Error("조각 검증 실패");
-    return encrypted
-      ? keys().part("decrypt", id, meta.salt, index, data)
-      : data;
+  const source = { version: id, mode: item.mode, salt: meta.salt, digests };
+  function segment(index: number, abort: AbortSignal) {
+    return readPart(source, index, abort);
   }
   class AuthenticatedLoader {
     stats = new LoadStats();
