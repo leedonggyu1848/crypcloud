@@ -17,6 +17,7 @@ import {
   List,
   Search,
   Trash2,
+  Star,
   Upload,
   FolderPlus,
   Download,
@@ -37,6 +38,7 @@ import {
   type Library,
   type Folder,
 } from "./vault";
+import { folderResolver } from "./folders";
 import { thumbnail } from "./thumbnail";
 
 const Player = lazy(() => import("./Player"));
@@ -44,8 +46,15 @@ const useLayout = create<{ compact: boolean; grid: boolean }>(() => ({
   compact: false,
   grid: false,
 }));
-const sections = ["전체 파일", "동영상", "이미지", "문서", "휴지통"];
-const icons = [FolderIcon, Film, Image, FileText, Trash2];
+const sections = [
+  "전체 파일",
+  "동영상",
+  "이미지",
+  "문서",
+  "휴지통",
+  "즐겨찾기",
+];
+const icons = [FolderIcon, Film, Image, FileText, Trash2, Star];
 const category = (i: Item) =>
   i.mime.startsWith("video/") ? 1 : i.mime.startsWith("image/") ? 2 : 3;
 function size(bytes: number) {
@@ -138,7 +147,11 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
       display: f.mode === "PLAIN" ? f.name : names[f.name] || "암호화된 파일",
     }))
     .filter(
-      (f) => (!filter || trash || category(f) === filter) && matches(f.display),
+      (f) =>
+        (!filter ||
+          trash ||
+          (filter === 5 ? f.favorite : category(f) === filter)) &&
+        matches(f.display),
     );
   useEffect(() => {
     let active = true;
@@ -489,7 +502,10 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                     ) : (
                       <Icon />
                     )}
-                    <b>{f.display}</b>
+                    <b>
+                      {f.favorite ? "★ " : ""}
+                      {f.display}
+                    </b>
                   </button>
                   <small>{size(f.size)}</small>
                   {!grid && (
@@ -600,6 +616,29 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                     multiple={!item}
                     onChange={(e) => start([...(e.target.files || [])], item)}
                   />
+                  {!item && (
+                    <button
+                      disabled={busy}
+                      onClick={(e) => {
+                        const pick = document.createElement("input");
+                        pick.type = "file";
+                        pick.webkitdirectory = true;
+                        pick.onchange = () => {
+                          if (pick.files?.length) start([...pick.files]);
+                        };
+                        e.preventDefault();
+                        pick.click();
+                      }}
+                    >
+                      폴더에서 가져오기
+                    </button>
+                  )}
+                  {files.some((f) => f.webkitRelativePath) && (
+                    <p>
+                      하위 폴더 구조를 유지하고 같은 이름의 폴더에는 파일을
+                      추가합니다. 폴더명은 서버에서 볼 수 있습니다.
+                    </p>
+                  )}
                   {item && (
                     <p>
                       기존 원본을 교체합니다. 이전 원본은 24시간 보관되며 이전에
@@ -608,7 +647,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                   )}
                   {files.map((f, i) => (
                     <label key={i}>
-                      {f.name} · {size(f.size)}
+                      {f.webkitRelativePath || f.name} · {size(f.size)}
                       <select
                         disabled={busy}
                         value={modes[i] ? "secure" : "plain"}
@@ -653,11 +692,12 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                       onClick={() =>
                         run(async (signal) => {
                           let failed = false;
+                          const resolve = folderResolver(folder, folders);
                           for (let i = 0; i < files.length; i++) {
                             const f = files[i],
                               v = await upload(
                                 f,
-                                folder || undefined,
+                                await resolve(f, signal),
                                 modes[i],
                                 signal,
                                 (n) => progress((i + n) / files.length),
@@ -803,6 +843,20 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                     </button>
                     <button disabled={busy} onClick={() => start([], item)}>
                       원본 교체
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        run(() =>
+                          api.favorite(item.id, {
+                            revision: item.revision,
+                            enabled: !item.favorite,
+                          }),
+                        )
+                      }
+                    >
+                      <Star />
+                      {item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
                     </button>
                   </div>
                   <button

@@ -121,6 +121,7 @@ export interface Item {
   modified?: string;
   trashed?: string;
   playback?: string;
+  favorite?: boolean;
 }
 
 export interface Snapshot {
@@ -138,6 +139,11 @@ export type DeleteFolderParams = {
 
 export type TrashParams = {
   revision: number;
+};
+
+export type FavoriteParams = {
+  revision: number;
+  enabled: boolean;
 };
 
 export type BeginPlaybackParams = {
@@ -336,6 +342,36 @@ export const trash = async (id: string,
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getFavoriteUrl = (id: string,
+    params: FavoriteParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/${id}/favorite?${stringifiedParams}` : `/api/files/${id}/favorite`
+}
+
+export const favorite = async (id: string,
+    params: FavoriteParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getFavoriteUrl(id,params),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }

@@ -13,6 +13,7 @@ class Entry {
     String ownerId;
     UUID folderId;
     String name;
+    boolean favorite;
     UUID currentId;
     Instant trashed;
     Instant modified;

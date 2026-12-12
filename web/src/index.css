@@ -593,3 +593,9 @@ b {
   width: auto;
   accent-color: var(--mint);
 }
+@media (max-width: 820px) {
+  nav {
+    overflow-x: auto;
+    justify-content: start;
+  }
+}

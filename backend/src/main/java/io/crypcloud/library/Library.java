@@ -130,6 +130,13 @@ class Library {
         item.modified = Instant.now();
     }
 
+    public void favorite(UUID id, long revision, boolean enabled) {
+        vaults.lock();
+        var item = entry(id);
+        require(item.currentId != null && item.trashed == null && item.revision == revision);
+        item.favorite = enabled;
+    }
+
     public void trash(UUID id, long revision, boolean restore) {
         vaults.lock();
         var item = entry(id);

@@ -53,6 +53,12 @@ class LibraryController {
         library.change(id, body.revision(), body.folderId(), body.name());
     }
 
+    @PutMapping("/files/{id}/favorite")
+    void favorite(
+            @PathVariable UUID id, @RequestParam long revision, @RequestParam boolean enabled) {
+        library.favorite(id, revision, enabled);
+    }
+
     @DeleteMapping("/files/{id}")
     void trash(@PathVariable UUID id, @RequestParam long revision) {
         library.trash(id, revision, false);

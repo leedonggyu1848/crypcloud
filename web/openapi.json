@@ -245,6 +245,47 @@
         }
       }
     },
+    "/api/files/{id}/favorite": {
+      "put": {
+        "tags": [
+          "library-controller"
+        ],
+        "operationId": "favorite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/versions/{id}/playback": {
       "post": {
         "tags": [
@@ -846,6 +887,9 @@
           "playback": {
             "type": "string",
             "format": "uuid"
+          },
+          "favorite": {
+            "type": "boolean"
           }
         }
       },
