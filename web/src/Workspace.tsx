@@ -214,6 +214,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     notify("");
   }
   function start(files: File[], replacement?: View) {
+    notify("");
     pick(replacement);
     select(files);
     protect(files.map(() => true));
@@ -232,7 +233,12 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
       await job(control.current.signal);
       if (!keep) close();
     } catch (e) {
-      if (e instanceof Error && e.name !== "AbortError") notify(e.message);
+      if (e instanceof Error && e.name !== "AbortError")
+        notify(
+          e instanceof TypeError
+            ? "연결을 확인하고 다시 시도하세요."
+            : e.message,
+        );
     } finally {
       wait(false);
       progress(0);
@@ -287,7 +293,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
       </button>
     </div>
   ) : null;
-  const parent = dir?.parentId ?? item?.folderId ?? folder;
+  const parent = dir ? dir.parentId || "" : item ? item.folderId || "" : folder;
   const isEdit = panel === "폴더 관리" || panel === "파일 정보";
   return (
     <MotionConfig reducedMotion="user">
@@ -688,6 +694,15 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                       받은 사본은 그대로 남습니다.
                     </p>
                   )}
+                  {files.some((f) =>
+                    items.some((existing) => existing.display === f.name),
+                  ) &&
+                    !item && (
+                      <p>
+                        같은 이름의 파일이 있습니다. 기존 파일을 유지하고 새
+                        파일로 추가합니다.
+                      </p>
+                    )}
                   {files.map((f, i) => (
                     <label key={i}>
                       {f.webkitRelativePath || f.name} · {size(f.size)}

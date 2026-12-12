@@ -5,6 +5,11 @@ import { request, setCsrf, send } from "./http";
 import { lock } from "./vault";
 import Workspace from "./Workspace";
 
+const sessions =
+  typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel("crypcloud-sessions")
+    : null;
+
 export default function App() {
   const client = useQueryClient();
   const [message, set] = useState("");
@@ -25,7 +30,11 @@ export default function App() {
       window.location.reload();
     };
     window.addEventListener("expired", clear);
-    return () => window.removeEventListener("expired", clear);
+    sessions?.addEventListener("message", clear);
+    return () => {
+      window.removeEventListener("expired", clear);
+      sessions?.removeEventListener("message", clear);
+    };
   }, [client]);
   useEffect(() => {
     if (!session.data?.username) return;
@@ -49,6 +58,7 @@ export default function App() {
       <Workspace
         logout={async () => {
           await send("/api/logout", { method: "POST" });
+          sessions?.postMessage("logout");
           lock();
           client.clear();
           location.reload();
