@@ -1,0 +1,71 @@
+# CrypCloud
+
+개인용 파일 저장소다. React 웹 앱과 Spring Boot API를 같은 출처에서 제공한다. 실행 앱은 `web/`에 있고 루트 [index.html](index.html)은 초기 UI 비교용 예시다.
+
+## 시작하기
+
+Java 21과 PostgreSQL 17을 기준으로 구성했다. Compose로 실행하면 호스트에 Java와 Node를 설치할 필요가 없다.
+
+1. `.env.example`을 `.env`로 복사하고 `ADMIN_PASSWORD`, `DB_PASSWORD`에 서로 다른 값을 지정한다. 관리 비밀번호는 12자 이상, UTF-8 기준 72바이트 이하다.
+2. 프로젝트 루트에서 `docker compose up --build`를 실행한다.
+3. [로컬 앱](http://localhost:8080)에 `admin`과 설정한 비밀번호로 로그인한다. 기본 계정은 환경 변수로 구성되며 공개 회원가입은 없다.
+4. **키 관리**에서 키 파일을 저장하고 다시 열어 확인한다. 키 파일 비밀번호를 지정했다면 키를 열 때 그 비밀번호도 필요하다. 키를 별도 장소에 백업한다. 로그인 비밀번호로 키를 복구할 수 없다.
+
+Compose는 호스트의 루프백에만 포트를 연다. 예시의 `COOKIE_SECURE=false`는 로컬 HTTP 개발용이다. 외부 배포 시 HTTPS와 `COOKIE_SECURE=true`를 사용하고 프록시에서 최대 32 MiB의 조각 요청을 허용한다. DB와 객체 저장소는 웹에 공개하지 않는다. 운영 전 로그인 시도 제한, 백업·복원, 부하와 키 관리 절차를 검증한다.
+
+## 파일 접근 정책
+
+| 상태 | 비암호화 파일 | 암호화 파일 |
+|---|---|---|
+| 로그인 전 | 이름, 원본, 썸네일, 영상 접근 차단 | 동일 |
+| 소유자 로그인, 로컬 키 잠김 | 목록, 다운로드, 미리보기, 재생 가능 | 이름 대신 잠금 표시. API는 소유자에게 암호문만 반환할 수 있음 |
+| 소유자 로그인, 로컬 키 열림 | 동일 | 브라우저에서 이름과 원본 복호화, 명시적 열기와 재생 가능 |
+| 다른 계정 | 소유자 전용 자원은 404 | 동일 |
+
+- 업로드는 매번 파일별 암호화가 기본이다. 비암호화는 직접 선택한다. **폴더명과 비암호화 파일 이름·내용은 서버가 읽을 수 있다.** 암호화한 파일도 크기, 소속, 접근 시각, 재생 사본 존재는 드러난다.
+- 암호화 파일에는 썸네일을 만들지 않는다. 비암호화 이미지·동영상의 WebP 썸네일은 기기에서 만들고 소유자 전용 API로 제공한다. 파일 열기와 썸네일은 별개다.
+- Spring Security의 [요청 권한 검사](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html)와 [CSRF 토큰](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)을 사용한다. `GET /api/session`으로 토큰을 받고 로그인 이후 갱신한다. 파일을 제공하는 API는 매 요청마다 로그인, 소유자, 현재 버전과 휴지통 상태를 검사한다. S3 URL은 브라우저에 노출하지 않는다. 로그인 세션의 비활성 만료는 30분이다.
+- 키 잠금은 워커를 종료한다. 비암호화 항목까지 숨기려면 로그아웃한다. 서버 세션이 탈취되면 비암호화 데이터와 메타데이터가 노출될 수 있다. 브라우저에 전달되는 스크립트가 변조되면 키가 열린 동안 평문이 노출될 수 있다.
+
+## 구조
+
+| 경로 | 역할 |
+|---|---|
+| [security](backend/src/main/java/io/crypcloud/security) | Spring Security 필터, 계정, 로그인·로그아웃과 CSRF |
+| [library](backend/src/main/java/io/crypcloud/library) | 폴더와 휴지통, 파일 버전, ContentReader 조회, Transfers 쓰기, 예약 정리 |
+| [storage](backend/src/main/java/io/crypcloud/storage) | ObjectStore 포트, 로컬 디스크와 AWS SDK S3 구현 |
+| [db/migration](backend/src/main/resources/db/migration) | Flyway 스키마. JPA 쓰기와 jOOQ 목록·사용량 조회 |
+| [web/src](web/src) | Graphite, Vite, React, TypeScript, TanStack Query, Zustand, Tailwind, Radix Dialog, Motion |
+| [OpenAPI](web/openapi.json) | Springdoc에서 추출한 API와 [Orval 클라이언트](web/src/generated/client.ts) |
+
+모듈의 내부 구현은 패키지 접근으로 제한한다. Spring Modulith 테스트가 순환 의존성과 라이브러리의 모듈 참조를 검사한다. API 계약을 변경하면 개발 환경에서 `API_DOCS=true`로 서버를 실행하고 `web/`에서 `ADMIN_PASSWORD`와 `API_ORIGIN`을 설정한 뒤 `npm run api`를 실행한다. 개발 서버 주소는 기본적으로 http://127.0.0.1:8080 이다.
+
+## 저장과 복원
+
+- 기본 저장소는 Compose의 objects 볼륨이다. 자체 실행 시 `DATA_DIR`에 절대 경로를 지정한다. S3는 `STORAGE=s3`, `S3_BUCKET`, `AWS_REGION`과 AWS SDK 자격 증명이 필요하다. 호환 서버에는 `S3_ENDPOINT`도 지정한다. 비공개 버킷과 조건부 쓰기를 지원하는 엔드포인트를 사용한다. 어댑터 전환 시 기존 데이터는 자동 이동하지 않는다.
+- `VAULT_BYTES` 기본값은 100 GiB다. 원본과 재생 조각, 썸네일, 진행 중인 예약과 보존 중인 버전을 포함한다. DB 메타데이터와 인프라 백업은 별도다. 교체한 버전은 24시간, 휴지통은 30일 후 정리 대상이 된다. 만료 작업은 15분마다 실행한다. DB와 객체 파일을 일관된 시점으로 함께 백업한다.
+- 4 MiB보다 큰 파일은 같은 브라우저에서 같은 경로, 보호 방식과 원본을 재선택하면 전송을 재개한다. Web Locks와 로컬 저장소가 필요하다. 전체 파일을 읽어 일치 여부를 확인한다. 브라우저에는 재개용 지문, 임의 ID, 구간별 salt와 시각을 보관한다. 미완료 작업은 마지막 조각 전송 후 24시간이 지나면 만료된다. 취소는 해당 세션을 종료한다.
+- 조각은 SHA-256으로 확인한다. 암호화 모드는 HKDF-SHA-256으로 용도별 키를 파생하고 AES-256-GCM으로 인증한다. 재개 시 이전 범위는 유지하고 새 범위는 새 salt를 사용한다. 키 파일의 비밀번호 보호를 선택하면 PBKDF2-SHA-256과 AES-GCM으로 루트 키를 감싼다. 서버에는 키 확인용 암호문만 등록한다.
+- MP4 업로드에서 재생용 사본 생성을 선택할 수 있다. 지원 H.264/AAC 트랙을 MP4Box로 조각화하고 hls.js가 인증 API에서 읽는다. 사본은 원본의 보호 방식을 따른다. 변환 실패 시 이미 확정된 원본은 유지한다. 사본 없는 파일의 메모리 미리보기와 스트리밍 저장 미지원 브라우저의 다운로드는 128 MiB로 제한한다.
+
+## 개발과 검증
+
+로컬 PostgreSQL에 전용 DB를 준비한 후 서버 환경 변수로 `DATABASE_URL`(JDBC), `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD`, `DATA_DIR`을 설정한다. 로컬 HTTP에서만 `COOKIE_SECURE=false`를 쓴다. Compose 이외의 실행에서는 .env를 자동으로 읽지 않는다.
+
+```sh
+(cd web && npm ci && npm run lint && npm run build)
+(cd backend && ./gradlew clean test bootJar)
+java -jar backend/build/libs/crypcloud.jar
+```
+
+개발 서버를 분리하려면 각 디렉터리에서 `./gradlew bootRun`과 `npm run dev`를 실행한다. API는 Vite 프록시를 거친다. 웹을 수정하면 JAR 생성 전에 웹부터 다시 빌드한다.
+
+- 백엔드 테스트는 H2의 PostgreSQL 호환 모드로 실행한다. MockMvc와 테스트 사용자로 익명·타인 접근, 버전 교체, 폴더 순환, 휴지통과 동시 생성을 확인한다.
+- Chrome 통합 테스트는 **매번 폐기할 새 DB와 새 저장 디렉터리**가 필요하다. 테스트가 만든 키는 보관하지 않는다. 로컬 테스트 서버를 시작하고 `web/`에서 관리 비밀번호 환경 변수를 설정한 뒤 `E2E_ORIGIN=http://127.0.0.1:8080 npm run e2e`를 실행한다.
+- Docker 환경은 `docker compose config --quiet`로 검증한다. Compose 실행에 필요한 비밀번호가 설정되어야 한다.
+
+## 현재 범위와 후속 작업
+
+현재는 단일 관리자 계정과 단일 애플리케이션 프로세스 기준이다. 저장소별 쓰기를 직렬화하고 API로 바이트를 중계한다. 조각 저장이 느리면 해당 사용자의 다른 변경도 기다릴 수 있다. 대규모 목록 페이지 처리, 여러 서버 간 세션 공유, 작업 아웃박스, 프로세스 강제 종료 뒤 고아 객체 대조, 과거 버전 복원 UI, 다중 화질·트랜스코딩은 후속 작업이다. 실제 iOS와 대용량 파일, 실제 AWS 환경의 한계는 별도 검증이 필요하다.
+
+[설계서](DESIGN.md) · [도메인 규칙](DOMAIN.md) · [시안과 UI 규칙](UI_CONCEPTS.md)
