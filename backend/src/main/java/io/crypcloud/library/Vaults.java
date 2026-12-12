@@ -8,8 +8,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 
 import java.util.Optional;
+import java.util.UUID;
 
 interface VaultRepository extends JpaRepository<Vault, String> {
+    @Modifying
+    @Query(
+            value = "insert into vault(owner_id,vault_id) values (?1,?2) on conflict do nothing",
+            nativeQuery = true)
+    void initialize(String ownerId, UUID vaultId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Vault> findByOwnerId(String ownerId);
 }
@@ -35,9 +42,8 @@ class Vaults {
         return vaults.findByOwnerId(owner)
                 .orElseGet(
                         () -> {
-                            var v = new Vault();
-                            v.ownerId = owner;
-                            return vaults.saveAndFlush(v);
+                            vaults.initialize(owner, UUID.randomUUID());
+                            return vaults.findByOwnerId(owner).orElseThrow();
                         });
     }
 }

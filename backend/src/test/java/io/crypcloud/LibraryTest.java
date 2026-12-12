@@ -19,6 +19,28 @@ class LibraryTest {
     @Autowired ObjectMapper json;
 
     @Test
+    void firstConcurrentReadsShareOneVault() throws Exception {
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var tasks = new java.util.ArrayList<java.util.concurrent.Future<String>>();
+            for (int i = 0; i < 4; i++)
+                tasks.add(
+                        pool.submit(
+                                () -> {
+                                    var response =
+                                            mvc.perform(get("/api/library").with(user("new-user")))
+                                                    .andExpect(status().isOk())
+                                                    .andReturn()
+                                                    .getResponse();
+                                    return json.readTree(response.getContentAsString())
+                                            .get("vaultId")
+                                            .asText();
+                                }));
+            for (var task : tasks)
+                org.junit.jupiter.api.Assertions.assertEquals(tasks.getFirst().get(), task.get());
+        }
+    }
+
+    @Test
     void foldersAreScopedAndAcyclic() throws Exception {
         var request = "{\"name\":\"Projects\"}";
         var data =
