@@ -53,8 +53,8 @@ Compose는 호스트의 루프백에만 포트를 연다. 예시의 `COOKIE_SECU
 로컬 PostgreSQL에 전용 DB를 준비한 후 서버 환경 변수로 `DATABASE_URL`(JDBC), `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD`, `DATA_DIR`을 설정한다. 로컬 HTTP에서만 `COOKIE_SECURE=false`를 쓴다. Compose 이외의 실행에서는 .env를 자동으로 읽지 않는다.
 
 ```sh
-(cd web && npm ci && npm run lint && npm run build)
-(cd backend && ./gradlew clean test bootJar)
+(cd web && npm ci && npm run check && npm run build)
+(cd backend && ./gradlew clean check bootJar)
 java -jar backend/build/libs/crypcloud.jar
 ```
 
@@ -63,6 +63,32 @@ java -jar backend/build/libs/crypcloud.jar
 - 백엔드 테스트는 H2의 PostgreSQL 호환 모드로 실행한다. MockMvc와 테스트 사용자로 익명·타인 접근, 버전 교체, 폴더 순환, 휴지통과 동시 생성을 확인한다.
 - Chrome 통합 테스트는 **매번 폐기할 새 DB와 새 저장 디렉터리**가 필요하다. 테스트가 만든 키는 보관하지 않는다. 로컬 테스트 서버를 시작하고 `web/`에서 관리 비밀번호 환경 변수를 설정한 뒤 `E2E_ORIGIN=http://127.0.0.1:8080 npm run e2e`를 실행한다.
 - Docker 환경은 `docker compose config --quiet`로 검증한다. Compose 실행에 필요한 비밀번호가 설정되어야 한다.
+
+## 품질 기준과 CI
+
+[GitHub Actions](.github/workflows/ci.yml)는 push, pull request, 수동 실행에서 두 작업을 수행한다. 저장소에서 병합을 차단하려면 브랜치 규칙의 필수 상태 검사에 `quality`와 `infrastructure`를 지정한다.
+
+- `quality`는 Node.js 22와 Java 21로 위의 검사 및 빌드를 실행한다. 완성된 JAR을 PostgreSQL 17에 연결하고 API 명세와 생성 클라이언트의 차이를 검사한다. Chrome으로 키 생성, 암호화 파일 전송 재개, 썸네일 접근 제어, 로그아웃, 원본 복호화, 영상 재생과 탐색을 검증한다. npm 감사에서 high 이상이 발견되면 실패한다. 테스트와 분석 보고서는 7일간 보관한다.
+- `infrastructure`는 actionlint와 ShellCheck로 워크플로와 셸 스크립트를 검사하고 Compose 구성 검증과 Docker 이미지 빌드를 수행한다.
+
+| 대상 | 도구와 실패 기준 |
+|---|---|
+| Java | javac 경고를 오류로 처리한다. Spotless, Checkstyle, PMD, SpotBugs를 실행한다. 파일 350줄, 메서드 65줄, 매개변수 7개, 순환 복잡도 10이 상한이다. |
+| 백엔드 테스트 | JaCoCo 전체 줄 88%, 분기 70%, 메서드 80% 이상을 요구한다. |
+| 웹 | Prettier, TypeScript strict, 타입 기반 Oxlint와 Stylelint를 실행한다. 린트 경고는 허용하지 않는다. 파일 350줄, 함수 115줄, 중첩 깊이 3, 순환 복잡도 12가 상한이다. |
+| 웹 단위 테스트 | Vitest로 `library`, `folders`, `resume`, `schemas`, `http` 각 파일의 줄·구문·함수 90%, 분기 80% 이상을 요구한다. 화면과 워커를 포함한 전체 앱의 수치와는 구분한다. |
+
+수동으로 포맷을 고칠 때는 `web`에서 `npm run format`, `backend`에서 `./gradlew spotlessApply`를 실행한다. 로컬 보고서는 `web/coverage/`와 `backend/build/reports/`에 생성된다. 생성된 API 코드는 포맷과 린트 대상에서 제외하고 타입 검사와 재생성 비교로 검증한다. SpotBugs에서 ORM이 직접 매핑하는 필드의 미사용 경고는 [명시한 필드](backend/config/spotbugs.xml)에 한해 제외한다. 사용자 영상의 자막과 파일 드롭 영역에는 [접근성 규칙 예외](web/.oxlintrc.json)를 한정해 둔다.
+
+### CI 통합 테스트 재실행
+
+위의 웹과 JAR 빌드 후 로컬 전용 PostgreSQL DB에 스키마 생성 권한이 있는 계정으로 실행한다. Node.js 22.19 이상, Chrome, FFmpeg(libx264), OpenSSL, curl이 필요하다. DB 이름과 사용자 기본값은 `crypcloud`이고 포트는 5432다. DB 비밀번호는 환경 변수로 설정한다.
+
+```sh
+TEST_DB_NAME=crypcloud TEST_DB_PORT=5432 DB_USER=crypcloud scripts/integration.sh
+```
+
+스크립트는 127.0.0.1의 18084 포트를 사용한다. 실행마다 임의의 관리자 비밀번호와 새 스키마, 임시 저장 디렉터리를 만든다. 종료 시 서버를 중지하고 임시 파일을 지운다. 로컬 DB에는 `test_`로 시작하는 스키마가 남으므로 폐기 가능한 DB를 사용한다. API 재생성 결과가 Git 인덱스와 다르면 작업 트리에 차이를 남기고 실패한다.
 
 ## 현재 범위와 후속 작업
 
