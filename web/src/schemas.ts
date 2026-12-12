@@ -1,0 +1,67 @@
+import { z } from "zod";
+const count = z.int().nonnegative();
+const id = z.uuid();
+const folder = z.object({
+  id,
+  parentId: id.nullable(),
+  name: z.string(),
+  revision: count,
+  trashed: z.boolean(),
+});
+const item = z.object({
+  id,
+  folderId: id.nullable(),
+  name: z.string(),
+  version: id,
+  revision: count,
+  mode: z.enum(["PLAIN", "ENCRYPTED"]),
+  size: count,
+  mime: z.string(),
+  thumbnail: z.boolean(),
+  modified: z.string(),
+  trashed: z.string().nullable(),
+  playback: id.nullable(),
+  favorite: z.boolean(),
+});
+export const snapshotSchema = z.object({
+  vaultId: id,
+  keyCheck: z.string().nullable(),
+  used: count,
+  limit: count,
+  folders: z.array(folder),
+  files: z.array(item),
+});
+export type Library = z.infer<typeof snapshotSchema>;
+export type Item = z.infer<typeof item>;
+export type Folder = z.infer<typeof folder>;
+const salt = z.string().base64().length(44);
+const range = z.object({ first: count, salt });
+export const checkpointSchema = z.object({
+  version: id,
+  time: count,
+  keys: z.array(range).min(1),
+});
+export const manifestSchema = z.object({
+  version: id,
+  mode: item.shape.mode,
+  size: count,
+  mime: z.string(),
+  salt,
+  ranges: z.array(range).optional(),
+});
+export const playbackSchema = z.object({
+  source: id,
+  id,
+  salt,
+  durations: z.array(z.number().positive()).min(1).max(19999),
+});
+export const keySchema = z.discriminatedUnion("format", [
+  z.object({ format: z.literal(1), vault: id, secret: salt }),
+  z.object({
+    format: z.literal(2),
+    vault: id,
+    salt,
+    iv: z.string().base64().length(16),
+    wrapped: z.string().base64(),
+  }),
+]);

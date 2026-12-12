@@ -1,3 +1,4 @@
+import { keySchema } from "./schemas";
 import { expose } from "comlink";
 
 const subtle = crypto.subtle;
@@ -93,7 +94,7 @@ const worker = {
     password: string,
   ) {
     root = undefined;
-    const data = JSON.parse(await file.text());
+    const data = keySchema.parse(JSON.parse(await file.text()));
     if (data.vault !== id || ![1, 2].includes(data.format))
       throw Error("저장소에 맞는 키를 선택하세요.");
     let secret: Uint8Array<ArrayBuffer>;
@@ -140,6 +141,7 @@ const worker = {
   },
   async open(scope: string, value: string) {
     const [salt, ciphertext] = value.split(".");
+    if (!salt || !ciphertext) throw Error("잘못된 암호문");
     const result = await crypt(
       "decrypt",
       scope,

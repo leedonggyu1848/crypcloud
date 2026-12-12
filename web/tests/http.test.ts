@@ -1,0 +1,37 @@
+import { expect, test, vi } from "vitest";
+import { request, send, setCsrf } from "../src/http";
+test("restrict authenticated requests to this origin and send CSRF for mutations", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ok: true }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetcher);
+  setCsrf("token");
+  expect(await request("/read", { method: "GET" })).toEqual({ ok: true });
+  expect(await request("/write", { method: "POST" })).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledWith(
+    "/read",
+    expect.objectContaining({
+      cache: "no-store",
+      mode: "same-origin",
+      headers: new Headers(),
+    }),
+  );
+  expect(fetcher).toHaveBeenCalledWith(
+    "/write",
+    expect.objectContaining({
+      headers: new Headers({ "X-CSRF-TOKEN": "token" }),
+    }),
+  );
+});
+test("notify session expiry only outside login", async () => {
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal("window", { dispatchEvent });
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+  await expect(send("/api/login")).rejects.toMatchObject({ status: 401 });
+  expect(dispatchEvent).not.toHaveBeenCalled();
+  await expect(send("/api/library")).rejects.toMatchObject({ status: 401 });
+  expect(dispatchEvent).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "expired" }),
+  );
+});

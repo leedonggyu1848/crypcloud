@@ -37,7 +37,7 @@ export default function App() {
     };
   }, [client]);
   useEffect(() => {
-    if (!session.data?.username) return;
+    if (!session.data?.username) return undefined;
     let timeout: number;
     function reset() {
       clearTimeout(timeout);
@@ -58,6 +58,7 @@ export default function App() {
       <Workspace
         logout={async () => {
           await send("/api/logout", { method: "POST" });
+          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only accepts a message.
           sessions?.postMessage("logout");
           lock();
           client.clear();
@@ -76,8 +77,8 @@ export default function App() {
             await send("/api/login", {
               method: "POST",
               body: new URLSearchParams({
-                username: String(fields.get("username")),
-                password: String(fields.get("password")),
+                username: field(fields.get("username")),
+                password: field(fields.get("password")),
               }),
             });
             set("");
@@ -109,7 +110,6 @@ export default function App() {
             name="password"
             autoComplete="current-password"
             required
-            autoFocus
           />
         </label>
         <button className="primary" disabled={!session.data}>
@@ -121,4 +121,7 @@ export default function App() {
       </form>
     </main>
   );
+}
+function field(value: FormDataEntryValue | null) {
+  return typeof value === "string" ? value : "";
 }

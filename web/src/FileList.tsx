@@ -1,0 +1,205 @@
+import type { WorkspaceState } from "./useWorkspace";
+import { motion } from "motion/react";
+import {
+  Folder as FolderIcon,
+  Lock,
+  RotateCcw,
+  Ellipsis,
+  Download,
+} from "lucide-react";
+import { size, icons, category, type View } from "./library";
+import * as api from "./generated/client";
+function Directories({
+  dirs,
+  trash,
+  nav,
+  busy,
+  run,
+  edit,
+  show,
+}: Pick<
+  WorkspaceState,
+  "dirs" | "trash" | "nav" | "busy" | "run" | "edit" | "show"
+>) {
+  return (
+    <>
+      {" "}
+      <section className="dirs">
+        {dirs.map((f) => (
+          <div key={f.id}>
+            <button disabled={trash} onClick={() => nav(f.id)}>
+              <FolderIcon />
+              <b>{f.name}</b>
+            </button>
+            {trash ? (
+              <button
+                title="폴더 복원"
+                disabled={busy}
+                onClick={() =>
+                  run(() => api.restoreFolder(f.id, { revision: f.revision }))
+                }
+              >
+                <RotateCcw />
+              </button>
+            ) : (
+              <button
+                title="폴더 관리"
+                disabled={busy}
+                onClick={() => {
+                  edit(f);
+                  show("폴더 관리");
+                }}
+              >
+                <Ellipsis />
+              </button>
+            )}
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+
+function Tile({
+  file: f,
+  grid,
+  trash,
+}: {
+  file: View;
+  grid: boolean;
+  trash: boolean;
+}) {
+  const Icon = icons[category(f)]!;
+  return (
+    <>
+      {" "}
+      {grid ? (
+        <div className="tile">
+          {f.mode === "ENCRYPTED" ? (
+            <Lock />
+          ) : f.thumbnail && !trash ? (
+            <img alt="" src={api.getImageUrl(f.version)} loading="lazy" />
+          ) : (
+            <Icon />
+          )}
+        </div>
+      ) : (
+        <Icon />
+      )}
+    </>
+  );
+}
+export function FileList(state: WorkspaceState) {
+  const {
+    items,
+    dirs,
+    data,
+    search,
+    trash,
+    grid,
+    busy,
+    multi,
+    selected,
+    mark,
+    pick,
+    show,
+    run,
+    save,
+  } = state;
+  return (
+    <>
+      <Directories {...state} />{" "}
+      {!items.length && !dirs.length && (
+        <p className="empty">
+          {!data
+            ? "불러오는 중…"
+            : search
+              ? "검색 결과가 없습니다."
+              : trash
+                ? "휴지통이 비어 있습니다."
+                : "표시할 파일이 없습니다."}
+        </p>
+      )}
+      <section className={grid ? "cards" : "rows"}>
+        {!grid && items.length > 0 && (
+          <div className="row head">
+            <span>파일 이름</span>
+            <span>크기</span>
+            <span className="date">수정일</span>
+            <span>보호 방식</span>
+          </div>
+        )}
+        {items.map((f) => {
+          return (
+            <motion.article
+              key={f.id}
+              className={grid ? "card" : "row"}
+              whileHover={grid ? { y: -4 } : undefined}
+              transition={{ duration: 0.22 }}
+            >
+              <button
+                disabled={busy || (trash && !multi)}
+                aria-pressed={multi ? selected.includes(f.id) : undefined}
+                className="filename"
+                onClick={() => {
+                  if (multi) {
+                    mark(
+                      selected.includes(f.id)
+                        ? selected.filter((id) => id !== f.id)
+                        : [...selected, f.id],
+                    );
+                    return;
+                  }
+                  pick(f);
+                  show("파일 정보");
+                }}
+              >
+                <Tile file={f} grid={grid} trash={trash} />{" "}
+                <b>
+                  {f.favorite ? "★ " : ""}
+                  {f.display}
+                </b>
+              </button>
+              <small>{size(f.size)}</small>
+              {!grid && (
+                <small className="date">
+                  {new Date(f.modified).toLocaleDateString("ko")}
+                </small>
+              )}
+              <span className="mode">
+                {f.mode === "ENCRYPTED" ? (
+                  <>
+                    <Lock />
+                    암호화
+                  </>
+                ) : (
+                  "비암호화"
+                )}
+              </span>
+              {trash ? (
+                <button
+                  title="복원"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() => api.restore(f.id, { revision: f.revision }))
+                  }
+                >
+                  <RotateCcw />
+                </button>
+              ) : (
+                <button
+                  title="다운로드"
+                  className="download"
+                  disabled={busy}
+                  onClick={() => save(f)}
+                >
+                  <Download />
+                </button>
+              )}
+            </motion.article>
+          );
+        })}
+      </section>
+    </>
+  );
+}

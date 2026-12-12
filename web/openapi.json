@@ -712,14 +712,14 @@
       "DirectoryChange": {
         "type": "object",
         "properties": {
-          "parentId": {
-            "type": "string",
-            "format": "uuid"
-          },
           "name": {
             "type": "string",
             "maxLength": 255,
             "minLength": 0
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid"
           },
           "revision": {
             "type": "integer",
@@ -737,12 +737,12 @@
             "type": "string",
             "format": "uuid"
           },
+          "name": {
+            "type": "string"
+          },
           "parentId": {
             "type": "string",
             "format": "uuid"
-          },
-          "name": {
-            "type": "string"
           },
           "revision": {
             "type": "integer",
@@ -777,17 +777,17 @@
       "Ticket": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "count": {
+            "type": "integer",
+            "format": "int32"
           },
           "entryId": {
             "type": "string",
             "format": "uuid"
           },
-          "count": {
-            "type": "integer",
-            "format": "int32"
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -798,13 +798,10 @@
             "type": "string",
             "format": "uuid"
           },
-          "replace": {
+          "mime": {
             "type": "string",
-            "format": "uuid"
-          },
-          "revision": {
-            "type": "integer",
-            "format": "int64"
+            "maxLength": 150,
+            "minLength": 0
           },
           "mode": {
             "type": "string",
@@ -818,10 +815,13 @@
             "maxLength": 2048,
             "minLength": 0
           },
-          "mime": {
+          "replace": {
             "type": "string",
-            "maxLength": 150,
-            "minLength": 0
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
           },
           "size": {
             "type": "integer",
@@ -866,14 +866,14 @@
       "Description": {
         "type": "object",
         "properties": {
-          "manifest": {
-            "type": "string"
-          },
           "digests": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "manifest": {
+            "type": "string"
           }
         }
       },
@@ -892,13 +892,13 @@
       "CsrfToken": {
         "type": "object",
         "properties": {
+          "headerName": {
+            "type": "string"
+          },
           "parameterName": {
             "type": "string"
           },
           "token": {
-            "type": "string"
-          },
-          "headerName": {
             "type": "string"
           }
         }
@@ -906,10 +906,10 @@
       "Session": {
         "type": "object",
         "properties": {
-          "username": {
+          "csrf": {
             "type": "string"
           },
-          "csrf": {
+          "username": {
             "type": "string"
           }
         }
@@ -917,24 +917,19 @@
       "Item": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "favorite": {
+            "type": "boolean"
           },
           "folderId": {
             "type": "string",
             "format": "uuid"
           },
-          "name": {
-            "type": "string"
-          },
-          "version": {
+          "id": {
             "type": "string",
             "format": "uuid"
           },
-          "revision": {
-            "type": "integer",
-            "format": "int64"
+          "mime": {
+            "type": "string"
           },
           "mode": {
             "type": "string",
@@ -943,50 +938,46 @@
               "PLAIN"
             ]
           },
-          "size": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "mime": {
-            "type": "string"
-          },
-          "thumbnail": {
-            "type": "boolean"
-          },
           "modified": {
             "type": "string",
             "format": "date-time"
           },
-          "trashed": {
-            "type": "string",
-            "format": "date-time"
+          "name": {
+            "type": "string"
           },
           "playback": {
             "type": "string",
             "format": "uuid"
           },
-          "favorite": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "thumbnail": {
             "type": "boolean"
+          },
+          "trashed": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
       "Snapshot": {
         "type": "object",
         "properties": {
-          "vaultId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "keyCheck": {
-            "type": "string"
-          },
-          "used": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int64"
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
           },
           "folders": {
             "type": "array",
@@ -994,11 +985,20 @@
               "$ref": "#/components/schemas/Directory"
             }
           },
-          "files": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Item"
-            }
+          "keyCheck": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       }

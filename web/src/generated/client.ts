@@ -6,19 +6,19 @@
  */
 import { request } from '../http';
 export interface DirectoryChange {
-  parentId?: string;
   /**
      * @minLength 0
      * @maxLength 255
      */
   name: string;
+  parentId?: string;
   revision?: number;
 }
 
 export interface Directory {
   id?: string;
-  parentId?: string;
   name?: string;
+  parentId?: string;
   revision?: number;
   trashed?: boolean;
 }
@@ -34,9 +34,9 @@ export interface FileChange {
 }
 
 export interface Ticket {
-  id?: string;
-  entryId?: string;
   count?: number;
+  entryId?: string;
+  id?: string;
 }
 
 export type BeginMode = typeof BeginMode[keyof typeof BeginMode];
@@ -49,19 +49,19 @@ export const BeginMode = {
 
 export interface Begin {
   folderId?: string;
-  replace?: string;
-  revision?: number;
+  /**
+     * @minLength 0
+     * @maxLength 150
+     */
+  mime: string;
   mode: BeginMode;
   /**
      * @minLength 0
      * @maxLength 2048
      */
   name: string;
-  /**
-     * @minLength 0
-     * @maxLength 150
-     */
-  mime: string;
+  replace?: string;
+  revision?: number;
   /**
      * @minimum 0
      * @maximum 1099511627776
@@ -86,8 +86,8 @@ export interface Check {
 }
 
 export interface Description {
-  manifest?: string;
   digests?: string[];
+  manifest?: string;
 }
 
 export interface Progress {
@@ -96,14 +96,14 @@ export interface Progress {
 }
 
 export interface CsrfToken {
+  headerName?: string;
   parameterName?: string;
   token?: string;
-  headerName?: string;
 }
 
 export interface Session {
-  username?: string;
   csrf?: string;
+  username?: string;
 }
 
 export type ItemMode = typeof ItemMode[keyof typeof ItemMode];
@@ -115,28 +115,28 @@ export const ItemMode = {
 } as const;
 
 export interface Item {
-  id?: string;
-  folderId?: string;
-  name?: string;
-  version?: string;
-  revision?: number;
-  mode?: ItemMode;
-  size?: number;
-  mime?: string;
-  thumbnail?: boolean;
-  modified?: string;
-  trashed?: string;
-  playback?: string;
   favorite?: boolean;
+  folderId?: string;
+  id?: string;
+  mime?: string;
+  mode?: ItemMode;
+  modified?: string;
+  name?: string;
+  playback?: string;
+  revision?: number;
+  size?: number;
+  thumbnail?: boolean;
+  trashed?: string;
+  version?: string;
 }
 
 export interface Snapshot {
-  vaultId?: string;
-  keyCheck?: string;
-  used?: number;
-  limit?: number;
-  folders?: Directory[];
   files?: Item[];
+  folders?: Directory[];
+  keyCheck?: string;
+  limit?: number;
+  used?: number;
+  vaultId?: string;
 }
 
 export type DeleteFolderParams = {

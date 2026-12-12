@@ -1,5 +1,7 @@
+import { playbackSchema } from "./schemas";
 import { useEffect, useRef, useState } from "react";
-import Hls, {
+import HlsPlayer, {
+  Events,
   LoadStats,
   type LoaderContext,
   type LoaderConfiguration,
@@ -10,11 +12,14 @@ import { keys, sha, type Item } from "./vault";
 import { send } from "./http";
 
 async function prepare(item: Item, signal: AbortSignal) {
+  if (!item.playback) throw Error("재생 사본 없음");
   const id = item.playback;
   const { manifest, digests } = await describe(id, { signal });
   const encrypted = item.mode === "ENCRYPTED";
-  const meta = JSON.parse(
-    encrypted ? await keys().open("playback/" + id, manifest!) : manifest!,
+  const meta = playbackSchema.parse(
+    JSON.parse(
+      encrypted ? await keys().open("playback/" + id, manifest!) : manifest!,
+    ),
   );
   const durations: number[] = meta.durations;
   if (
@@ -71,7 +76,7 @@ async function prepare(item: Item, signal: AbortSignal) {
           this.stats.loading.first = this.stats.loading.end = performance.now();
           this.stats.loaded = this.stats.total =
             typeof data === "string" ? data.length : data.byteLength;
-          callbacks.onSuccess({ url, data }, this.stats, ctx, null);
+          return callbacks.onSuccess({ url, data }, this.stats, ctx, null);
         })
         .catch(() => {
           if (!this.stats.aborted)
@@ -84,7 +89,7 @@ async function prepare(item: Item, signal: AbortSignal) {
         });
     }
   }
-  return new Hls({
+  return new HlsPlayer({
     loader: AuthenticatedLoader,
     backBufferLength: 10,
     maxBufferLength: 20,
@@ -97,7 +102,7 @@ export default function Player({ file }: { file: Item }) {
   const [failed, fail] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    let player: Hls | undefined;
+    let player: HlsPlayer | undefined;
     prepare(file, controller.signal)
       .then((hls) => {
         if (!ref.current || controller.signal.aborted) {
@@ -105,11 +110,11 @@ export default function Player({ file }: { file: Item }) {
           return;
         }
         player = hls;
-        hls.on(Hls.Events.ERROR, (_, data) => {
+        hls.on(Events.ERROR, (_, data) => {
           if (data.fatal) fail(true);
         });
         hls.attachMedia(ref.current);
-        hls.loadSource(location.origin + "/local/stream.m3u8");
+        return hls.loadSource(location.origin + "/local/stream.m3u8");
       })
       .catch(() => fail(true));
     return () => {

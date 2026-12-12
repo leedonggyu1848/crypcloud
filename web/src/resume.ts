@@ -1,3 +1,4 @@
+import { checkpointSchema } from "./schemas";
 import { uploadProgress } from "./generated/client";
 import { ApiError } from "./http";
 
@@ -14,7 +15,11 @@ export function prune() {
   for (const name of Object.keys(localStorage)) {
     if (!name.startsWith(prefix)) continue;
     try {
-      if (Date.now() - JSON.parse(localStorage.getItem(name)!).time < ttl)
+      if (
+        Date.now() -
+          checkpointSchema.parse(JSON.parse(localStorage.getItem(name)!)).time <
+        ttl
+      )
         continue;
     } catch {
       /* corrupt record */
@@ -25,9 +30,9 @@ export function prune() {
 
 export async function recover(key: string, signal: AbortSignal) {
   const value = localStorage.getItem(key);
-  if (!value) return;
-  const record: Checkpoint = JSON.parse(value);
-  if (!/^[\da-f-]{36}$/.test(record.version)) return;
+  if (!value) return undefined;
+  const record = checkpointSchema.parse(JSON.parse(value));
+
   try {
     const status = await uploadProgress(record.version, { signal });
     return {
@@ -39,6 +44,7 @@ export async function recover(key: string, signal: AbortSignal) {
     if (!(error instanceof ApiError) || ![409, 404].includes(error.status))
       throw error;
     localStorage.removeItem(key);
+    return undefined;
   }
 }
 

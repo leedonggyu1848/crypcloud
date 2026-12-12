@@ -1,12 +1,14 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
+import { snapshotSchema, keySchema } from "../src/schemas.ts";
 test.use({ channel: "chrome" });
 test("private vault, encrypted multi-part file and authenticated thumbnail", async ({
   page,
   request,
 }) => {
+  test.setTimeout(90000);
   const url = process.env.E2E_ORIGIN!;
   const password = process.env.ADMIN_PASSWORD!;
   if (!password || !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url))
@@ -22,7 +24,9 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await page.goto(url);
   await login();
   expect(
-    (await (await page.request.get(url + "/api/library")).json()).keyCheck,
+    snapshotSchema.parse(
+      await (await page.request.get(url + "/api/library")).json(),
+    ).keyCheck,
   ).toBeFalsy();
   await page.click('[title="키 관리"]');
   const keyPassword = page.locator("[role=dialog] input[type=password]");
@@ -35,7 +39,9 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
     mimeType: "application/octet-stream",
     buffer: await readFile(await (await download).path()),
   };
-  expect(JSON.parse(key.buffer.toString()).secret).toBeUndefined();
+  const raw: unknown = JSON.parse(key.buffer.toString());
+  expect(keySchema.parse(raw).format).toBe(2);
+  expect(raw).not.toHaveProperty("secret");
   await keyPassword.fill("incorrect");
   await chooser.setInputFiles(key);
   await expect(page.getByRole("alert")).toContainText("비밀번호");
@@ -75,10 +81,13 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await expect(page.locator(".tile img")).toHaveCount(1);
   expect(firstParts).toBe(2);
   const src = await page.locator(".tile img").getAttribute("src");
-  const api = await (await page.request.get(url + "/api/library")).json();
+  const api = snapshotSchema.parse(
+    await (await page.request.get(url + "/api/library")).json(),
+  );
   const original = api.files.find(
     (f: { mode: string }) => f.mode === "ENCRYPTED",
   );
+  if (!original || !src) throw Error("Missing upload");
   expect(original.name).not.toContain("secret.txt");
   for (const path of [src, "/api/versions/" + original.version + "/parts/0"]) {
     expect((await request.get(url + path)).status()).toBe(401);
@@ -99,4 +108,26 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await click("secret.txt");
   await click("원본 열기");
   await expect(page.locator("pre")).toContainText("original content");
+  if (process.env.E2E_VIDEO) await verifyStreaming(page, process.env.E2E_VIDEO);
 });
+
+async function verifyStreaming(page: Page, video: string) {
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "업로드", exact: true }).click();
+  await page.locator("input[type=file]").setInputFiles(video);
+  await page.getByLabel(/MP4 재생용 사본/).check();
+  await page.getByRole("button", { name: "1개 업로드" }).click();
+  await page.getByText("video.mp4", { exact: true }).first().click();
+  await expect(page.getByText("재생용 사본만 삭제")).toBeVisible();
+  await page.getByRole("button", { name: "원본 열기" }).click();
+  const player = page.locator("video");
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0.1);
+  await player.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 9;
+  });
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(9.1);
+}

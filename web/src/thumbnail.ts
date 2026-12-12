@@ -17,10 +17,14 @@ export async function thumbnail(file: File, id: string, signal: AbortSignal) {
         },
         { once: true },
       );
-      source.onerror = () => {
-        clearTimeout(timer);
-        reject(Error("decode"));
-      };
+      source.addEventListener(
+        "error",
+        () => {
+          clearTimeout(timer);
+          reject(Error("decode"));
+        },
+        { once: true },
+      );
       signal.addEventListener("abort", () => reject(signal.reason), {
         once: true,
       });

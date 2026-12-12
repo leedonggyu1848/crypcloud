@@ -42,5 +42,6 @@ export async function request<T>(
 ): Promise<T> {
   const res = await send(url, options);
   const text = await res.text();
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Orval supplies T for this generic transport.
   return (text ? JSON.parse(text) : undefined) as T;
 }

@@ -1,0 +1,241 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import * as api from "./generated/client";
+import { keys, restore, lock, type Folder } from "./vault";
+import { visibleEntries, useLayout, type Panel, type View } from "./library";
+import { snapshotSchema } from "./schemas";
+function usePanelEffects(
+  opened: boolean,
+  data: ReturnType<typeof snapshotSchema.parse> | undefined,
+  panel: Panel | undefined,
+  rename: (names: Record<string, string>) => void,
+  notify: (message: string) => void,
+) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let active = true;
+    if (opened && data)
+      Promise.all(
+        data.files
+          .filter((f) => f.mode === "ENCRYPTED")
+          .map(async (f) => [f.name, await keys().open("name", f.name)]),
+      )
+        .then((entries) => {
+          if (active) return rename(Object.fromEntries(entries));
+          return undefined;
+        })
+        .catch(() => {
+          if (active) notify("파일명 인증에 실패했습니다.");
+        });
+    return () => {
+      active = false;
+    };
+  }, [opened, data, rename, notify]);
+  useEffect(() => {
+    const searchKey = (event: KeyboardEvent) => {
+      if (!panel && event.key === "/" && event.target !== input.current) {
+        event.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", searchKey);
+    return () => window.removeEventListener("keydown", searchKey);
+  }, [panel]);
+  return input;
+}
+function useOperation(refetch: () => Promise<unknown>) {
+  const [message, notify] = useState(""),
+    [busy, wait] = useState(false),
+    [percent, progress] = useState(0);
+  const control = useRef(new AbortController());
+  useEffect(
+    () => () => {
+      control.current.abort();
+      lock();
+    },
+    [],
+  );
+  async function execute(
+    close: () => void,
+    job: (signal: AbortSignal) => Promise<unknown>,
+    keep = false,
+  ) {
+    if (busy) return;
+    control.current = new AbortController();
+    wait(true);
+    notify("");
+    progress(0);
+    try {
+      await job(control.current.signal);
+      if (!keep) close();
+    } catch (e) {
+      if (e instanceof Error && e.name !== "AbortError")
+        notify(
+          e instanceof TypeError
+            ? "연결을 확인하고 다시 시도하세요."
+            : e.message,
+        );
+    } finally {
+      wait(false);
+      progress(0);
+      await refetch();
+    }
+  }
+  return { busy, percent, progress, notify, message, control, execute };
+}
+function usePreview(
+  needsKey: (item: View) => boolean,
+  show: (panel: Panel) => void,
+  run: (
+    job: (signal: AbortSignal) => Promise<void>,
+    keep: boolean,
+  ) => Promise<void>,
+  progress: (n: number) => void,
+) {
+  const [preview, display] = useState<{
+    url?: string;
+    text?: string;
+    mime: string;
+  }>();
+  useEffect(
+    () => () => {
+      if (preview?.url) URL.revokeObjectURL(preview.url);
+    },
+    [preview],
+  );
+  function open(f: View) {
+    if (needsKey(f)) {
+      show("키 관리");
+      return;
+    }
+    void run(async (signal) => {
+      if (f.playback) {
+        display({ mime: "stream" });
+        show("원본 열기");
+        return;
+      }
+      const blob = await restore(f, signal, progress, true);
+      if (!blob) return;
+      const mime = blob.type;
+      if (mime.startsWith("text/") || mime === "application/json")
+        display({ text: await blob.slice(0, 100000).text(), mime });
+      else if (
+        /^image\/(png|webp|jpeg|avif|gif)$/.test(mime) ||
+        mime.startsWith("video/")
+      )
+        display({ url: URL.createObjectURL(blob), mime });
+      else throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
+      show("원본 열기");
+    }, true);
+  }
+
+  return { open, preview, display };
+}
+export function useWorkspace(logout: () => Promise<void>) {
+  const { data, refetch, error } = useQuery({
+    queryKey: ["library"],
+    queryFn: async () => snapshotSchema.parse(await api.browse()),
+  });
+  const { compact, grid } = useLayout();
+  const [folder, go] = useState(""),
+    [filter, choose] = useState(0),
+    [search, query] = useState("");
+  const [panel, show] = useState<Panel>(),
+    [item, pick] = useState<View>(),
+    [dir, edit] = useState<Folder>();
+  const [opened, setOpened] = useState(false),
+    [names, rename] = useState<Record<string, string>>({});
+  const [files, select] = useState<File[]>([]),
+    [modes, protect] = useState<boolean[]>([]);
+  const [stream, enableStream] = useState(false);
+  const [selected, mark] = useState<string[]>([]);
+  const [multi, toggle] = useState(false);
+
+  const { busy, percent, progress, notify, message, control, execute } =
+    useOperation(refetch);
+  const input = usePanelEffects(opened, data, panel, rename, notify);
+  const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
+    execute(close, job, keep);
+  const { open, preview, display } = usePreview(needsKey, show, run, progress);
+  function close() {
+    enableStream(false);
+    show(undefined);
+    display(undefined);
+    select([]);
+    protect([]);
+
+    pick(undefined);
+    edit(undefined);
+  }
+  function nav(id: string, index = 0) {
+    toggle(false);
+    mark([]);
+    go(id);
+    choose(index);
+    query("");
+    notify("");
+  }
+  function start(batch: File[], replacement?: View) {
+    notify("");
+    pick(replacement);
+    select(batch);
+    protect(batch.map(() => true));
+    show("업로드");
+  }
+  function needsKey(f: View) {
+    return f.mode === "ENCRYPTED" && !opened;
+  }
+  function save(f: View) {
+    if (needsKey(f)) {
+      show("키 관리");
+      return;
+    }
+    void run((signal) => restore({ ...f, name: f.display }, signal, progress));
+  }
+  return {
+    ...visibleEntries(data, folder, search, filter, names),
+    data,
+    error,
+    compact,
+    grid,
+    folder,
+    filter,
+    search,
+    query,
+    panel,
+    show,
+    item,
+    pick,
+    dir,
+    edit,
+    message,
+    notify,
+    busy,
+    percent,
+    progress,
+    opened,
+    setOpened,
+    rename,
+    files,
+    modes,
+    protect,
+    preview,
+    stream,
+    enableStream,
+    control,
+    input,
+    selected,
+    mark,
+    multi,
+    toggle,
+    close,
+    nav,
+    start,
+    run,
+    needsKey,
+    save,
+    open,
+    logout,
+  };
+}
+export type WorkspaceState = ReturnType<typeof useWorkspace>;
