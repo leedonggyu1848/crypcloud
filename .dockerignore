@@ -1,0 +1,12 @@
+**
+!backend/
+!backend/src/**
+!backend/gradle/**
+!backend/gradlew
+!backend/*.gradle
+!web/
+!web/src/**
+!web/package*.json
+!web/index.html
+!web/tsconfig*.json
+!web/vite.config.ts

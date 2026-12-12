@@ -26,3 +26,8 @@ dependencies {
 }
 
 test { useJUnitPlatform() }
+
+bootJar {
+    archiveFileName = 'crypcloud.jar'
+    from('../web/dist') { into 'BOOT-INF/classes/static' }
+}
