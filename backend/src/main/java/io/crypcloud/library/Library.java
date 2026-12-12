@@ -104,11 +104,7 @@ public class Library {
     @Transactional(propagation = Propagation.MANDATORY)
     public Target reserve(UUID replace, long revision, UUID folderId, String name) {
         if (replace != null) {
-            var current = entry(replace);
-            require(
-                    current.trashed == null
-                            && current.currentId != null
-                            && current.revision == revision);
+            var current = editableEntry(replace, revision);
             return new Target(current.id, current.revision);
         }
         if (folderId != null) folder(folderId);
@@ -153,6 +149,12 @@ public class Library {
         return entries.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
     }
 
+    private Entry editableEntry(UUID id, long revision) {
+        var item = entry(id);
+        require(item.currentId != null && item.trashed == null && item.revision == revision);
+        return item;
+    }
+
     public Directory saveFolder(UUID id, UUID parent, String raw, long revision) {
         var v = vaults.lock();
         var name = Normalizer.normalize(raw.strip(), Normalizer.Form.NFC);
@@ -181,8 +183,7 @@ public class Library {
 
     public void change(UUID id, long revision, UUID folderId, String name) {
         vaults.lock();
-        var item = entry(id);
-        require(item.currentId != null && item.trashed == null && item.revision == revision);
+        var item = editableEntry(id, revision);
         if (folderId != null) folder(folderId);
         item.folderId = folderId;
         item.name = name;
@@ -191,8 +192,7 @@ public class Library {
 
     public void favorite(UUID id, long revision, boolean enabled) {
         vaults.lock();
-        var item = entry(id);
-        require(item.currentId != null && item.trashed == null && item.revision == revision);
+        var item = editableEntry(id, revision);
         item.favorite = enabled;
     }
 
