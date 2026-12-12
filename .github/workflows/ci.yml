@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: crypcloud
+          POSTGRES_PASSWORD: disposable-ci-db
+          POSTGRES_DB: crypcloud
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crypcloud -d crypcloud"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      - name: Install locked dependencies
+        run: npm ci
+        working-directory: web
+      - name: Format, lint, typecheck and test web
+        run: npm run check
+        working-directory: web
+      - name: Build web assets
+        run: npm run build
+        working-directory: web
+      - name: Analyze Java, run tests, verify coverage and package application
+        working-directory: backend
+        run: ./gradlew clean check bootJar --continue --no-daemon --max-workers=3
+      - name: Check Chrome and install video fixture tools
+        run: |
+          google-chrome --version
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg
+      - name: Verify API contract and run Chrome against PostgreSQL
+        env:
+          DB_PASSWORD: disposable-ci-db
+        run: scripts/integration.sh
+      - name: Audit dependencies
+        working-directory: web
+        run: npm audit --audit-level=high
+      - name: Save analysis, test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-reports
+          retention-days: 7
+          path: |
+            backend/build/reports/
+            web/coverage/
+
+  infrastructure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Check workflow and shell scripts
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint"
+          shellcheck scripts/*.sh
+      - name: Validate Compose
+        env:
+          DB_PASSWORD: disposable-ci-db
+          ADMIN_PASSWORD: disposable-ci-admin
+        run: docker compose config --quiet
+      - name: Build container
+        run: docker build --tag crypcloud:ci .

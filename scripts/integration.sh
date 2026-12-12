@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Always isolate the generated vault, even across repeated local test runs.
+: "${DB_PASSWORD:?Set DB_PASSWORD for a disposable local PostgreSQL database}"
+db_port=${TEST_DB_PORT:-5432}
+db_name=${TEST_DB_NAME:-crypcloud}
+[[ $db_port =~ ^[0-9]+$ && $db_name =~ ^[a-zA-Z0-9_]+$ ]] || exit 2
+work=$(mktemp -d)
+schema="test_$(openssl rand -hex 8)"
+export SPRING_FLYWAY_SCHEMAS="$schema"
+export DATABASE_URL="jdbc:postgresql://127.0.0.1:$db_port/$db_name?currentSchema=$schema"
+export ADMIN_PASSWORD
+ADMIN_PASSWORD=$(openssl rand -hex 24)
+export SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18084 COOKIE_SECURE=false API_DOCS=true
+export STORAGE=local DATA_DIR="$work/data" E2E_VIDEO="$work/video.mp4"
+export API_ORIGIN="http://$SERVER_ADDRESS:$SERVER_PORT"
+export E2E_ORIGIN="$API_ORIGIN"
+
+cleanup() {
+  if [[ -n ${pid:-} ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 12 \
+  -c:v libx264 -preset ultrafast -g 96 -movflags +faststart "$E2E_VIDEO"
+java -jar backend/build/libs/crypcloud.jar >"$work/server.log" 2>&1 &
+pid=$!
+for attempt in {1..60}; do
+  if ! kill -0 "$pid" 2>/dev/null || ((attempt == 60)); then
+    tail -80 "$work/server.log"
+    exit 1
+  fi
+  if curl -fs "$API_ORIGIN/api/session" >/dev/null; then break; fi
+  sleep 1
+done
+npm --prefix web run api
+git diff --exit-code -- web/openapi.json web/src/generated
+npm --prefix web run e2e

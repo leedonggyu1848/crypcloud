@@ -10,3 +10,4 @@
 !web/index.html
 !web/tsconfig*.json
 !web/vite.config.ts
+!backend/config/**
