@@ -1,14 +1,15 @@
 package io.crypcloud.security;
 
 import jakarta.servlet.http.HttpServletResponse;
-
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.*;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.*;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
@@ -81,11 +82,11 @@ class SecurityConfiguration {
                                         csp ->
                                                 csp.policyDirectives(
                                                         "default-src 'self'; frame-ancestors"
-                                                            + " 'none'; object-src 'none'; base-uri"
-                                                            + " 'none'; img-src 'self' blob: data:;"
-                                                            + " media-src 'self' blob:; worker-src"
-                                                            + " 'self' blob:; style-src 'self'"
-                                                            + " 'unsafe-inline'")))
+                                                                + " 'none'; object-src 'none'; base-uri"
+                                                                + " 'none'; img-src 'self' blob: data:;"
+                                                                + " media-src 'self' blob:; worker-src"
+                                                                + " 'self' blob:; style-src 'self'"
+                                                                + " 'unsafe-inline'")))
                 .build();
     }
 }

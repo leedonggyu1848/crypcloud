@@ -1,11 +1,12 @@
 package io.crypcloud.library;
 
-import jakarta.persistence.*;
-
-import org.springframework.data.jpa.repository.JpaRepository;
-
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
 import java.time.Instant;
-import java.util.*;
+import java.util.UUID;
 
 @Entity
 class Original {
@@ -55,14 +56,4 @@ class Original {
     long reserved() {
         return sizeBytes + (mode == Mode.ENCRYPTED ? 16L * count() : 0) + thumbnailBytes;
     }
-}
-
-interface Originals extends JpaRepository<Original, UUID> {
-    Optional<Original> findByIdAndOwnerId(UUID id, String ownerId);
-
-    List<Original> findByOwnerIdAndExpiresBefore(String owner, Instant cutoff);
-
-    List<Original> findBySourceIdAndState(UUID source, Original.State state);
-
-    List<Original> findByEntryId(UUID id);
 }

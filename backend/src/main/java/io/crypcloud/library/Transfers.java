@@ -1,17 +1,19 @@
 package io.crypcloud.library;
 
-import static io.crypcloud.library.Library.*;
-import static io.crypcloud.library.Original.State.*;
+import static io.crypcloud.library.Library.require;
+import static io.crypcloud.library.Original.State.ACTIVE;
+import static io.crypcloud.library.Original.State.OPEN;
+import static io.crypcloud.library.Original.State.RETIRED;
 
 import io.crypcloud.storage.ObjectStore;
-
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.*;
-
-import java.time.*;
-import java.util.*;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @Transactional
@@ -217,15 +219,8 @@ class Transfers {
         vaults.lock();
         var o = reader.active(id);
         require(o.allowsThumbnail() && data.length > 12 && data.length <= 524288);
-        require(
-                data[0] == 'R'
-                        && data[1] == 'I'
-                        && data[2] == 'F'
-                        && data[3] == 'F'
-                        && data[8] == 'W'
-                        && data[9] == 'E'
-                        && data[10] == 'B'
-                        && data[11] == 'P');
+        var header = java.nio.ByteBuffer.wrap(data);
+        require(header.getInt(0) == 0x52494646 && header.getInt(8) == 0x57454250); // RIFF ... WEBP
         if (o.thumbnailBytes == 0) library.capacity(data.length);
         save(o, -1, data, sha);
         o.thumbnailBytes = data.length;

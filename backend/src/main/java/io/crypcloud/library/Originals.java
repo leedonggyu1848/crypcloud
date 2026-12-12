@@ -1,0 +1,17 @@
+package io.crypcloud.library;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+interface Originals extends JpaRepository<Original, UUID> {
+    Optional<Original> findByIdAndOwnerId(UUID id, String ownerId);
+
+    List<Original> findByOwnerIdAndExpiresBefore(String owner, Instant cutoff);
+
+    List<Original> findBySourceIdAndState(UUID source, Original.State state);
+
+    List<Original> findByEntryId(UUID id);
+}

@@ -1,18 +1,13 @@
 package io.crypcloud.library;
 
 import io.crypcloud.storage.ObjectStore;
-
-import org.springframework.scheduling.annotation.Scheduled;
+import java.time.Duration;
+import java.time.Instant;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
-
-import java.time.*;
 
 @Component
 class Cleanup {
     private final Vaults vaults;
-    private final VaultRepository owners;
-    private final TransactionTemplate tx;
     private final Folders folders;
     private final Entries entries;
     private final Originals originals;
@@ -20,16 +15,12 @@ class Cleanup {
     private final ObjectStore store;
 
     Cleanup(
-            VaultRepository owners,
-            TransactionTemplate tx,
             Vaults vaults,
             Entries entries,
             Folders folders,
             Originals originals,
             Parts parts,
             ObjectStore store) {
-        this.owners = owners;
-        this.tx = tx;
         this.vaults = vaults;
         this.entries = entries;
         this.folders = folders;
@@ -38,14 +29,8 @@ class Cleanup {
         this.store = store;
     }
 
-    @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
-    public void sweep() {
-        for (var owner : owners.findAll()) {
-            tx.executeWithoutResult(status -> sweepOwner(owner.ownerId));
-        }
-    }
-
-    private void sweepOwner(String owner) {
+    @org.springframework.transaction.annotation.Transactional
+    public void sweepOwner(String owner) {
         vaults.lock(owner);
         var now = Instant.now();
         // Transition expired trash to a non-readable state before physical collection.

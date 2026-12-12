@@ -1,11 +1,11 @@
 package io.crypcloud.library;
 
-import jakarta.persistence.*;
-
-import org.springframework.data.jpa.repository.JpaRepository;
-
-import java.security.*;
-import java.util.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.UUID;
 
 @Entity
 class Part {
@@ -21,12 +21,4 @@ class Part {
             throw new IllegalStateException(ex);
         }
     }
-}
-
-interface Parts extends JpaRepository<Part, UUID> {
-    Optional<Part> findByOriginalIdAndOrdinal(UUID id, int ordinal);
-
-    List<Part> findByOriginalIdOrderByOrdinal(UUID id);
-
-    long countByOriginalIdAndOrdinalGreaterThanEqual(UUID id, int min);
 }

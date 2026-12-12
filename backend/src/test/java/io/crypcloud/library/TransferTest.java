@@ -1,18 +1,24 @@
 package io.crypcloud.library;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.*;
-
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.util.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -20,7 +26,8 @@ class TransferTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     private final String owner = UUID.randomUUID().toString();
-    private final byte[] picture = "RIFF0123WEBP123".getBytes();
+    private final byte[] picture =
+            "RIFF0123WEBP123".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 
     private JsonNode start(String mode, int size) throws Exception {
         var body = Map.of("name", "test", "size", size, "mime", "image/png", "mode", mode);

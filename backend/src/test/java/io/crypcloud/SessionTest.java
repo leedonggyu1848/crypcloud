@@ -1,8 +1,10 @@
 package io.crypcloud;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,15 +30,16 @@ class SessionTest {
                 .andExpect(status().isUnauthorized());
         var session =
                 (MockHttpSession)
-                        mvc.perform(
-                                        post("/api/login")
-                                                .with(csrf())
-                                                .param("username", "admin")
-                                                .param("password", "test-password-only"))
-                                .andExpect(status().isNoContent())
-                                .andReturn()
-                                .getRequest()
-                                .getSession();
+                        java.util.Objects.requireNonNull(
+                                mvc.perform(
+                                                post("/api/login")
+                                                        .with(csrf())
+                                                        .param("username", "admin")
+                                                        .param("password", "test-password-only"))
+                                        .andExpect(status().isNoContent())
+                                        .andReturn()
+                                        .getRequest()
+                                        .getSession(false));
         mvc.perform(get("/api/session").session(session))
                 .andExpect(jsonPath("$.username").value("admin"));
         mvc.perform(post("/api/logout").session(session).with(csrf()))

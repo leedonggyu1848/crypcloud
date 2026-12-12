@@ -1,5 +1,10 @@
 plugins {
     id 'java'
+    id 'checkstyle'
+    id 'pmd'
+    id 'jacoco'
+    id 'com.diffplug.spotless' version '7.2.1'
+    id 'com.github.spotbugs' version '6.2.4'
     id 'org.springframework.boot' version '3.5.16'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -33,3 +38,67 @@ bootJar {
     archiveFileName = 'crypcloud.jar'
     from('../web/dist') { into 'BOOT-INF/classes/static' }
 }
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xlint:all,-processing', '-Werror']
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat('1.25.2').aosp()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+checkstyle {
+    toolVersion = '10.26.1'
+    maxWarnings = 0
+}
+
+pmd {
+    toolVersion = '7.14.0'
+    ruleSets = []
+    ruleSetFiles = files('config/pmd.xml')
+    consoleOutput = true
+}
+
+spotbugs {
+    excludeFilter = file('config/spotbugs.xml')
+    effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+    reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+jacoco { toolVersion = '0.8.13' }
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+check.dependsOn jacocoTestReport
+
+jacocoTestCoverageVerification {
+    dependsOn test
+    violationRules {
+        rule {
+            ['LINE': 0.88, 'BRANCH': 0.70, 'METHOD': 0.80].each { metric, threshold ->
+                limit {
+                    counter = metric
+                    value = 'COVEREDRATIO'
+                    minimum = threshold
+                }
+            }
+        }
+    }
+}
+check.dependsOn jacocoTestCoverageVerification

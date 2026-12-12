@@ -1,10 +1,10 @@
 package io.crypcloud.library;
 
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
-
-import java.time.OffsetDateTime;
-import java.util.*;
 
 @Repository
 class LibraryQueries {
@@ -59,13 +59,14 @@ where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modi
     }
 
     long used(String owner) {
-        return db.fetchOne(
+        return db.fetch(
                         """
 select coalesce(sum(size_bytes + thumbnail_bytes +
     case when mode='ENCRYPTED' and source_id is null then 16 * ceil(size_bytes / 4194304.0) else 0 end),0)
 from original where owner_id=?
 """,
                         owner)
+                .getFirst()
                 .get(0, Long.class);
     }
 }

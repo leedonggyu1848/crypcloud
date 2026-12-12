@@ -1,25 +1,10 @@
 package io.crypcloud.library;
 
-import jakarta.persistence.LockModeType;
-
-import org.springframework.data.jpa.repository.*;
+import java.util.UUID;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.*;
-
-import java.util.Optional;
-import java.util.UUID;
-
-interface VaultRepository extends JpaRepository<Vault, String> {
-    @Modifying
-    @Query(
-            value = "insert into vault(owner_id,vault_id) values (?1,?2) on conflict do nothing",
-            nativeQuery = true)
-    void initialize(String ownerId, UUID vaultId);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Vault> findByOwnerId(String ownerId);
-}
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
