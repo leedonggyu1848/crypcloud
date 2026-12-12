@@ -28,6 +28,6 @@ class Original {
 
 interface Originals extends JpaRepository<Original,UUID> {
     Optional<Original> findByIdAndOwnerId(UUID id, String ownerId);
-    List<Original> findByExpiresBefore(Instant cutoff);
+    List<Original> findByOwnerIdAndExpiresBefore(String owner, Instant cutoff);
     List<Original> findByEntryId(UUID id);
 }

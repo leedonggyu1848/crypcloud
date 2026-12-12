@@ -20,5 +20,5 @@ class Entry {
 interface Entries extends JpaRepository<Entry,UUID> {
     Optional<Entry> findByIdAndOwnerId(UUID id, String ownerId);
     List<Entry> findByFolderId(UUID folderId);
-    List<Entry> findByTrashedBefore(Instant cutoff);
+    List<Entry> findByOwnerIdAndTrashedBefore(String owner, Instant cutoff);
 }
