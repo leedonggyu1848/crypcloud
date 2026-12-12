@@ -139,15 +139,15 @@ export function FileList(state: WorkspaceState) {
             >
               <button
                 disabled={busy || (trash && !multi)}
-                aria-pressed={multi ? selected.includes(f.id) : undefined}
+                aria-pressed={multi ? selected.has(f.id) : undefined}
                 className="filename"
                 onClick={() => {
                   if (multi) {
-                    mark(
-                      selected.includes(f.id)
-                        ? selected.filter((id) => id !== f.id)
-                        : [...selected, f.id],
-                    );
+                    mark((current) => {
+                      const next = new Set(current);
+                      if (!next.delete(f.id)) next.add(f.id);
+                      return next;
+                    });
                     return;
                   }
                   pick(f);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as api from "../api/generated/client";
 import { keys, lock } from "../vault/keys";
@@ -149,7 +149,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [files, select] = useState<File[]>([]),
     [modes, protect] = useState<boolean[]>([]);
   const [stream, enableStream] = useState(false);
-  const [selected, mark] = useState<string[]>([]);
+  const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
   const { busy, percent, progress, notify, message, control, execute } =
@@ -170,7 +170,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   }
   function nav(id: string, index = 0) {
     toggle(false);
-    mark([]);
+    mark(new Set());
     go(id);
     choose(index);
     query("");
@@ -193,8 +193,12 @@ export function useWorkspace(logout: () => Promise<void>) {
     }
     void run((signal) => restore({ ...f, name: f.display }, signal, progress));
   }
+  const entries = useMemo(
+    () => visibleEntries(data, folder, search, filter, names),
+    [data, folder, search, filter, names],
+  );
   return {
-    ...visibleEntries(data, folder, search, filter, names),
+    ...entries,
     data,
     error,
     compact,

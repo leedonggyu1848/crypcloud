@@ -63,45 +63,38 @@ function Selection({
   WorkspaceState,
   "multi" | "items" | "mark" | "busy" | "selected" | "trash" | "run" | "toggle"
 >) {
+  if (!multi) return null;
+  const batch = items.filter((f) => selected.has(f.id));
   return (
-    <>
-      {" "}
-      {multi && (
-        <div className="actions flex">
-          <button onClick={() => mark(items.map((f) => f.id))}>
-            전체 선택
-          </button>
-          <button
-            disabled={busy || !items.some((f) => selected.includes(f.id))}
-            onClick={() => {
-              const batch = items.filter((f) => selected.includes(f.id));
-              if (
-                !trash &&
-                !window.confirm(
-                  batch.length + "개 파일을 휴지통으로 이동할까요?",
-                )
-              )
-                return;
-              void run(async (signal) => {
-                for (const f of batch) {
-                  signal.throwIfAborted();
-                  await (trash ? api.restore : api.trash)(
-                    f.id,
-                    { revision: f.revision },
-                    { signal },
-                  );
-                }
-                toggle(false);
-                mark([]);
-              });
-            }}
-          >
-            {items.filter((f) => selected.includes(f.id)).length}개{" "}
-            {trash ? "복원" : "휴지통 이동"}
-          </button>
-        </div>
-      )}
-    </>
+    <div className="actions flex">
+      <button onClick={() => mark(new Set(items.map((f) => f.id)))}>
+        전체 선택
+      </button>
+      <button
+        disabled={busy || batch.length === 0}
+        onClick={() => {
+          if (
+            !trash &&
+            !window.confirm(batch.length + "개 파일을 휴지통으로 이동할까요?")
+          )
+            return;
+          void run(async (signal) => {
+            for (const f of batch) {
+              signal.throwIfAborted();
+              await (trash ? api.restore : api.trash)(
+                f.id,
+                { revision: f.revision },
+                { signal },
+              );
+            }
+            toggle(false);
+            mark(new Set());
+          });
+        }}
+      >
+        {batch.length}개 {trash ? "복원" : "휴지통 이동"}
+      </button>
+    </div>
   );
 }
 export function LibraryHeader(state: WorkspaceState) {
@@ -145,7 +138,7 @@ export function LibraryHeader(state: WorkspaceState) {
             disabled={busy}
             onClick={() => {
               toggle(!multi);
-              mark([]);
+              mark(new Set());
             }}
           >
             {multi ? "선택 해제" : "선택"}

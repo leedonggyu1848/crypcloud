@@ -38,6 +38,20 @@ export type Panel =
   "키 관리" | "업로드" | "새 폴더" | "폴더 관리" | "파일 정보" | "원본 열기";
 export type View = Item & { display: string };
 
+function folderTrail(folders: Folder[], current: string) {
+  if (!current) return [];
+  const remaining = new Map(folders.map((folder) => [folder.id, folder]));
+  const trail: Folder[] = [];
+  let node = remaining.get(current);
+  while (node) {
+    trail.push(node);
+    // Consume each folder once, even if a stale parent link forms a cycle.
+    remaining.delete(node.id);
+    node = node.parentId ? remaining.get(node.parentId) : undefined;
+  }
+  return trail.toReversed();
+}
+
 export function visibleEntries(
   data: Library | undefined,
   folder: string,
@@ -47,15 +61,9 @@ export function visibleEntries(
 ) {
   const trash = filter === 4;
   const folders = data?.folders.filter((f) => !f.trashed) || [];
-  const trail: Folder[] = [];
-  for (
-    let node = folders.find((f) => f.id === folder);
-    node;
-    node = folders.find((f) => f.id === node?.parentId)
-  )
-    trail.unshift(node);
-  const matches = (name: string) =>
-    name.toLowerCase().includes(search.trim().toLowerCase());
+  const trail = folderTrail(folders, folder);
+  const query = search.trim().toLowerCase();
+  const matches = (name: string) => name.toLowerCase().includes(query);
   const dirs = trash
     ? data?.folders.filter((f) => f.trashed && matches(f.name)) || []
     : filter === 0

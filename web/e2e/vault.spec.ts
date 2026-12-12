@@ -80,6 +80,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await page.click('[title="미리보기 보기"]');
   await expect(page.locator(".tile img")).toHaveCount(1);
   expect(firstParts).toBe(2);
+  await verifySelection(page, click);
   const src = await page.locator(".tile img").getAttribute("src");
   const api = snapshotSchema.parse(
     await (await page.request.get(url + "/api/library")).json(),
@@ -130,4 +131,26 @@ async function verifyStreaming(page: Page, video: string) {
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(9.1);
+}
+
+async function verifySelection(
+  page: Page,
+  click: (name: string) => Promise<void>,
+) {
+  await click("선택");
+  await click("전체 선택");
+  await expect(
+    page.getByRole("button", { name: "2개 휴지통 이동" }),
+  ).toBeEnabled();
+  const search = page.getByPlaceholder("현재 폴더 검색");
+  await search.fill("picture");
+  await expect(
+    page.getByRole("button", { name: "1개 휴지통 이동" }),
+  ).toBeEnabled();
+  await click("picture.png");
+  await expect(
+    page.getByRole("button", { name: "0개 휴지통 이동" }),
+  ).toBeDisabled();
+  await search.clear();
+  await click("선택 해제");
 }

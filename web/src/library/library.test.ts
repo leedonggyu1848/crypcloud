@@ -115,3 +115,17 @@ test("reject malformed sizes, key material and playback durations", () => {
 
 const path = (webkitRelativePath: string) =>
   Object.assign(new File([], "file"), { webkitRelativePath });
+
+test("build a root-first path and stop at missing or cyclic parents", () => {
+  const leaf = crypto.randomUUID();
+  const sub = { ...folder, id: child, parentId: id };
+  const last = { ...folder, id: leaf, parentId: child };
+  const trail = (folders: typeof data.folders) =>
+    visibleEntries({ ...data, folders }, leaf, "", 0, {}).trail.map(
+      (node) => node.id,
+    );
+  expect(trail([last, folder, sub])).toEqual([id, child, leaf]);
+  expect(trail([last, sub])).toEqual([child, leaf]);
+  expect(trail([last, { ...sub, parentId: leaf }])).toEqual([child, leaf]);
+  expect(trail([{ ...last, parentId: leaf }])).toEqual([leaf]);
+});
