@@ -34,18 +34,34 @@ export function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-export async function keyFile(id: string) {
-  const text = await keys().generate(id);
+export async function keyFile(id: string, password: string) {
+  const text = await keys().generate(id, password);
   download(new Blob([text]), "crypcloud-" + id + ".key");
-  return text;
+  return sha(new TextEncoder().encode(text).buffer);
 }
-export async function unlock(data: Library, file: File, created?: string) {
+export async function unlock(
+  data: Library,
+  file: File,
+  created: string,
+  password: string,
+) {
   if (file.size > 2048) throw Error("올바른 키 파일을 선택하세요.");
-  const text = await file.text();
+  const text = await sha(await file.arrayBuffer());
   if (!data.keyCheck && (!created || text !== created))
     throw Error("방금 저장한 키 파일을 다시 선택하세요.");
-  const value = await keys().unlock(text, data.vaultId, data.keyCheck);
-  if (!data.keyCheck) await api.register({ value });
+  const value = await keys().unlock(
+    file,
+    data.vaultId,
+    data.keyCheck,
+    password,
+  );
+  if (!data.keyCheck)
+    try {
+      await api.register({ value });
+    } catch (e) {
+      lock();
+      throw e;
+    }
 }
 const CHUNK = 4194304;
 export async function sha(bytes: ArrayBuffer) {

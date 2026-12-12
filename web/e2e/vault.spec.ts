@@ -1,0 +1,82 @@
+import { test, expect } from "@playwright/test";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+test.use({ channel: "chrome" });
+test("private vault, encrypted multi-part file and authenticated thumbnail", async ({
+  page,
+  request,
+}) => {
+  const url = process.env.E2E_ORIGIN!;
+  const password = process.env.ADMIN_PASSWORD!;
+  if (!password || !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url))
+    throw Error("Use an isolated localhost server");
+  const pass = randomBytes(16).toString("hex");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const login = async () => {
+    await page.fill("[name=password]", password);
+    await click("로그인");
+    await expect(page.locator(".library")).toBeVisible();
+  };
+  await page.goto(url);
+  await login();
+  expect(
+    (await (await page.request.get(url + "/api/library")).json()).keyCheck,
+  ).toBeFalsy();
+  await page.click('[title="키 관리"]');
+  const keyPassword = page.locator("[role=dialog] input[type=password]");
+  const chooser = page.locator("input[type=file]");
+  const download = page.waitForEvent("download");
+  await keyPassword.fill(pass);
+  await click("키 파일 생성 및 저장");
+  const key = {
+    name: "test.key",
+    mimeType: "application/octet-stream",
+    buffer: await readFile(await (await download).path()),
+  };
+  expect(JSON.parse(key.buffer.toString()).secret).toBeUndefined();
+  await keyPassword.fill("incorrect");
+  await chooser.setInputFiles(key);
+  await expect(page.getByRole("alert")).toContainText("비밀번호");
+  await keyPassword.fill(pass);
+  await chooser.setInputFiles(key);
+  await expect(page.locator('[title="키 잠금"]')).toBeVisible();
+  await click("업로드");
+  const content = Buffer.alloc(4194320, 0x61);
+  content.write("original content");
+  const picture = await page.screenshot();
+  await chooser.setInputFiles([
+    { name: "secret.txt", mimeType: "text/plain", buffer: content },
+    { name: "picture.png", mimeType: "image/png", buffer: picture },
+  ]);
+  await page.locator("select").last().selectOption("plain");
+  await click("2개 업로드");
+  await page.click('[title="미리보기 보기"]');
+  await expect(page.locator(".tile img")).toHaveCount(1);
+  const src = await page.locator(".tile img").getAttribute("src");
+  const api = await (await page.request.get(url + "/api/library")).json();
+  const original = api.files.find(
+    (f: { mode: string }) => f.mode === "ENCRYPTED",
+  );
+  expect(original.name).not.toContain("secret.txt");
+  for (const path of [src, "/api/versions/" + original.version + "/parts/0"]) {
+    expect((await request.get(url + path)).status()).toBe(401);
+    expect((await page.request.get(url + path)).status()).toBe(200);
+  }
+  await page.click("[title=로그아웃]");
+  await expect(page.locator("[name=password]")).toBeVisible();
+  expect((await page.request.get(url + src)).status()).toBe(401);
+  await login();
+  await expect(page.getByText("secret.txt")).toHaveCount(0);
+  await click("picture.png");
+  await click("원본 열기");
+  await expect(page.locator("[role=dialog] img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.click('[title="키 관리"]');
+  await keyPassword.fill(pass);
+  await chooser.setInputFiles(key);
+  await click("secret.txt");
+  await click("원본 열기");
+  await expect(page.locator("pre")).toContainText("original content");
+});

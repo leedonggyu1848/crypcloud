@@ -4,7 +4,12 @@ const subtle = crypto.subtle;
 const utf8 = new TextEncoder();
 const decode = (value: string) =>
   Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+function encode(bytes: Uint8Array) {
+  let text = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192)
+    text += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  return btoa(text);
+}
 let root: CryptoKey | undefined;
 let vault = "";
 
@@ -42,26 +47,77 @@ async function crypt(
   );
 }
 
+async function wrappingKey(password: string, salt: string) {
+  const key = await subtle.importKey(
+    "raw",
+    utf8.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt: decode(salt) },
+    key,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
 const worker = {
-  generate(id: string) {
+  async generate(id: string, password: string) {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    if (!password)
+      return JSON.stringify({ format: 1, vault: id, secret: encode(secret) });
+    if (password.length < 12)
+      throw Error("키 파일 비밀번호는 12자 이상으로 설정하세요.");
+    const salt = encode(crypto.getRandomValues(new Uint8Array(32)));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const wrapped = await subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData: utf8.encode(id) },
+      await wrappingKey(password, salt),
+      secret,
+    );
     return JSON.stringify({
-      format: 1,
+      format: 2,
       vault: id,
-      secret: encode(crypto.getRandomValues(new Uint8Array(32))),
+      salt,
+      iv: encode(iv),
+      wrapped: encode(new Uint8Array(wrapped)),
     });
   },
-  async unlock(text: string, id: string, check?: string) {
-    const data = JSON.parse(text);
-    if (
-      data.format !== 1 ||
-      data.vault !== id ||
-      decode(data.secret).length !== 32
-    )
+  async unlock(
+    file: File,
+    id: string,
+    check: string | undefined,
+    password: string,
+  ) {
+    root = undefined;
+    const data = JSON.parse(await file.text());
+    if (data.vault !== id || ![1, 2].includes(data.format))
       throw Error("저장소에 맞는 키를 선택하세요.");
+    let secret: Uint8Array<ArrayBuffer>;
+    if (data.format === 2) {
+      try {
+        secret = new Uint8Array(
+          await subtle.decrypt(
+            {
+              name: "AES-GCM",
+              iv: decode(data.iv),
+              additionalData: utf8.encode(id),
+            },
+            await wrappingKey(password, data.salt),
+            decode(data.wrapped),
+          ),
+        );
+      } catch {
+        throw Error("키 파일 또는 키 파일 비밀번호를 확인하세요.");
+      }
+    } else secret = decode(data.secret);
+    if (secret.length !== 32) throw Error("올바른 키 파일이 아닙니다.");
     vault = id;
-    root = await subtle.importKey("raw", decode(data.secret), "HKDF", false, [
-      "deriveKey",
-    ]);
+    root = await subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
+    secret.fill(0);
     if (!check) return worker.seal("check", id);
     try {
       if ((await worker.open("check", check)) !== id) throw Error();

@@ -26,13 +26,12 @@ import {
   X,
   ChevronRight,
 } from "lucide-react";
+import KeyPanel from "./KeyPanel";
 import * as api from "./generated/client";
 import {
-  keyFile,
   keys,
   lock,
   restore,
-  unlock,
   upload,
   type Item,
   type Library,
@@ -111,7 +110,6 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     [busy, wait] = useState(false),
     [percent, progress] = useState(0);
   const [opened, setOpened] = useState(false),
-    [created, backup] = useState(""),
     [names, rename] = useState<Record<string, string>>({});
   const [files, select] = useState<File[]>([]),
     [modes, protect] = useState<boolean[]>([]);
@@ -200,7 +198,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     display(undefined);
     select([]);
     protect([]);
-    backup("");
+
     pick(undefined);
     edit(undefined);
   }
@@ -565,47 +563,16 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                 <X />
               </Dialog.Close>
               {panel === "키 관리" && data && (
-                <>
-                  <p>
-                    비암호화 파일은 로그인만으로 열 수 있습니다. 암호화 파일에는
-                    이 저장소의 키 파일이 필요합니다. 키를 잃으면 서버에서
-                    복구할 수 없습니다.
-                  </p>
-                  {!data.keyCheck && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        run(
-                          async () => backup(await keyFile(data.vaultId)),
-                          true,
-                        )
-                      }
-                    >
-                      키 파일 생성 및 저장
-                    </button>
-                  )}
-                  {(created || data.keyCheck) && (
-                    <label>
-                      {created
-                        ? "저장한 키를 다시 선택해 등록하세요."
-                        : "키 파일 선택"}
-                      <input
-                        type="file"
-                        disabled={busy}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file)
-                            void run(async () => {
-                              await unlock(data, file, created);
-                              setOpened(true);
-                              backup("");
-                              if (files.length) show("업로드");
-                            }, files.length > 0);
-                        }}
-                      />
-                    </label>
-                  )}
-                </>
+                <KeyPanel
+                  busy={busy}
+                  data={data}
+                  run={run}
+                  resume={files.length > 0}
+                  onUnlock={() => {
+                    setOpened(true);
+                    if (files.length) show("업로드");
+                  }}
+                />
               )}
               {panel === "업로드" && (
                 <>
