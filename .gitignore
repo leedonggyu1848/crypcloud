@@ -17,3 +17,11 @@ coverage/
 
 # macOS
 .DS_Store
+
+# Spring Boot and local vault
+.gradle/
+build/
+.idea/
+*.iml
+/data/
+*.tsbuildinfo

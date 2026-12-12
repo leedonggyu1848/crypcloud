@@ -1,0 +1,30 @@
+package io.crypcloud;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class SessionTest {
+    @Autowired MockMvc mvc;
+
+    @Test void sessionRequiresCredentialsAndCsrf() throws Exception {
+        mvc.perform(get("/api/session")).andExpect(jsonPath("$.csrf").isNotEmpty());
+        mvc.perform(post("/api/login")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/login").with(csrf()).param("username","admin").param("password","wrong"))
+                .andExpect(status().isUnauthorized());
+        var session = (MockHttpSession) mvc.perform(post("/api/login").with(csrf())
+                .param("username","admin").param("password","test-password-only"))
+                .andExpect(status().isNoContent()).andReturn().getRequest().getSession();
+        mvc.perform(get("/api/session").session(session)).andExpect(jsonPath("$.username").value("admin"));
+        mvc.perform(post("/api/logout").session(session).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/files")).andExpect(status().isUnauthorized());
+    }
+}
