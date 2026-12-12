@@ -32,6 +32,12 @@ export interface FileChange {
   revision?: number;
 }
 
+export interface Ticket {
+  id?: string;
+  entryId?: string;
+  count?: number;
+}
+
 export type BeginMode = typeof BeginMode[keyof typeof BeginMode];
 
 
@@ -62,16 +68,10 @@ export interface Begin {
   size: number;
 }
 
-export interface Ticket {
-  id?: string;
-  entryId?: string;
-  count?: number;
-}
-
 export interface Commit {
   /**
      * @minLength 0
-     * @maxLength 16384
+     * @maxLength 524288
      */
   manifest: string;
 }
@@ -120,6 +120,7 @@ export interface Item {
   thumbnail?: boolean;
   modified?: string;
   trashed?: string;
+  playback?: string;
 }
 
 export interface Snapshot {
@@ -137,6 +138,10 @@ export type DeleteFolderParams = {
 
 export type TrashParams = {
   revision: number;
+};
+
+export type BeginPlaybackParams = {
+  count: number;
 };
 
 export type RestoreParams = {
@@ -328,6 +333,57 @@ export const trash = async (id: string,
     params: TrashParams, options?: Parameters<typeof request>[1]): Promise<void> => {
 
   return request<void>(getTrashUrl(id,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getBeginPlaybackUrl = (id: string,
+    params: BeginPlaybackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/versions/${id}/playback?${stringifiedParams}` : `/api/versions/${id}/playback`
+}
+
+export const beginPlayback = async (id: string,
+    params: BeginPlaybackParams, options?: Parameters<typeof request>[1]): Promise<Ticket> => {
+
+  return request<Ticket>(getBeginPlaybackUrl(id,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getRemovePlaybackUrl = (id: string,) => {
+
+
+
+
+  return `/api/versions/${id}/playback`
+}
+
+export const removePlayback = async (id: string, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getRemovePlaybackUrl(id),
   {
     ...options,
     method: 'DELETE'

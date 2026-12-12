@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -39,6 +39,7 @@ import {
 } from "./vault";
 import { thumbnail } from "./thumbnail";
 
+const Player = lazy(() => import("./Player"));
 const useLayout = create<{ compact: boolean; grid: boolean }>(() => ({
   compact: false,
   grid: false,
@@ -110,6 +111,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     text?: string;
     mime: string;
   }>();
+  const [stream, enableStream] = useState(false);
   const control = useRef(new AbortController());
   const input = useRef<HTMLInputElement>(null);
   const trash = filter === 4;
@@ -180,6 +182,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
     [preview],
   );
   function close() {
+    enableStream(false);
     show(undefined);
     display(undefined);
     select([]);
@@ -236,6 +239,11 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
       return;
     }
     void run(async (signal) => {
+      if (f.playback) {
+        display({ mime: "stream" });
+        show("원본 열기");
+        return;
+      }
       const blob = await restore(f, signal, progress, true);
       if (!blob) return;
       const mime = blob.type;
@@ -617,6 +625,17 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                       </select>
                     </label>
                   ))}
+                  {files.some((f) => f.type === "video/mp4") && (
+                    <label className="stream">
+                      <input
+                        type="checkbox"
+                        checked={stream}
+                        disabled={busy}
+                        onChange={(e) => enableStream(e.target.checked)}
+                      />
+                      MP4 재생용 사본 추가 · 저장 공간 별도 사용
+                    </label>
+                  )}
                   {modes.includes(false) && (
                     <p>
                       비암호화 파일은 서버에서 이름과 원본을 읽을 수 있습니다.
@@ -644,6 +663,21 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                                 (n) => progress((i + n) / files.length),
                                 item,
                               );
+                            if (stream && f.type === "video/mp4") {
+                              try {
+                                const { packageVideo } =
+                                  await import("./packageVideo");
+                                await packageVideo(
+                                  f,
+                                  v,
+                                  modes[i],
+                                  signal,
+                                  progress,
+                                );
+                              } catch {
+                                failed = true;
+                              }
+                            }
                             if (!modes[i])
                               await thumbnail(f, v, signal).catch(() => {
                                 if (!signal.aborted) failed = true;
@@ -652,7 +686,7 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                           nav(folder);
                           if (failed)
                             notify(
-                              "원본은 저장했지만 썸네일을 만들 수 없습니다.",
+                              "원본을 저장했습니다. 일부 썸네일 또는 재생용 사본을 만들지 못했습니다.",
                             );
                         })
                       }
@@ -741,6 +775,14 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
                   빈 폴더 삭제
                 </button>
               )}
+              {panel === "파일 정보" && item?.playback && (
+                <button
+                  disabled={busy}
+                  onClick={() => run(() => api.removePlayback(item.playback))}
+                >
+                  재생용 사본만 삭제
+                </button>
+              )}
               {panel === "파일 정보" && item && (
                 <>
                   <p>
@@ -775,7 +817,11 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
               )}
               {panel === "원본 열기" &&
                 preview &&
-                (preview.text != null ? (
+                (preview.mime === "stream" && item ? (
+                  <Suspense fallback="재생 준비 중…">
+                    <Player file={item} />
+                  </Suspense>
+                ) : preview.text != null ? (
                   <pre>{preview.text}</pre>
                 ) : preview.mime.startsWith("video/") ? (
                   <video controls src={preview.url} />

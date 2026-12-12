@@ -67,6 +67,37 @@ class Transfers {
         return new Ticket(o.id,e.id,o.count());
     }
 
+    public Ticket beginPlayback(UUID sourceId, int count) {
+        vaults.lock();
+        var source = active(sourceId);
+        require(source.sourceId == null && count > 1 && count <= 20000);
+        var o = new Original();
+        o.id = UUID.randomUUID();
+        o.ownerId = source.ownerId;
+        o.entryId = source.entryId;
+        o.sourceId = sourceId;
+        o.segmentCount = count;
+        o.mode = source.mode;
+        o.name = "playback";
+        o.mime = "video/mp4";
+        o.state = OPEN;
+        o.expires = Instant.now().plus(Duration.ofDays(1));
+        originals.save(o);
+        return new Ticket(o.id,o.entryId,count);
+    }
+
+    public void removePlayback(UUID id) {
+        vaults.lock();
+        var o = active(id);
+        require(o.sourceId != null);
+        retire(o);
+    }
+
+    private void retire(Original o) {
+        o.state = RETIRED;
+        o.expires = Instant.now().plus(Duration.ofDays(1));
+    }
+
     private Original owned(UUID id) {
         return originals.findByIdAndOwnerId(id,vaults.owner()).orElseThrow(Library::missing);
     }
@@ -74,7 +105,7 @@ class Transfers {
     private Original active(UUID id) {
         var o = owned(id);
         var e = library.entry(o.entryId);
-        if (o.state != ACTIVE || e.trashed != null || !id.equals(e.currentId)) throw missing();
+        if (o.state != ACTIVE || e.trashed != null || !Objects.equals(o.sourceId == null ? id : o.sourceId,e.currentId)) throw missing();
         return o;
     }
 
@@ -117,8 +148,17 @@ class Transfers {
         vaults.lock();
         var o = open(id);
         require(index >= 0 && index < o.count());
+        if (o.sourceId != null) {
+            active(o.sourceId);
+            require(data.length > 0 && data.length <= 32 * 1024 * 1024);
+            if (parts.findByOriginalIdAndOrdinal(id,index).isEmpty()) {
+                library.capacity(data.length);
+                o.sizeBytes += data.length;
+            }
+        } else {
         long size = Math.min(Original.CHUNK,o.sizeBytes - (long) index * Original.CHUNK);
         require(data.length == size + (o.mode == Mode.ENCRYPTED ? 16 : 0));
+        }
         save(o,index,data,sha);
         o.expires = Instant.now().plus(Duration.ofDays(1));
     }
@@ -132,12 +172,21 @@ class Transfers {
         }
         open(id);
         var e = library.entry(o.entryId);
-        require(e.trashed == null && e.revision == o.expected);
+
         require(parts.countByOriginalIdAndOrdinalGreaterThanEqual(id,0) == o.count());
+        if (o.sourceId != null) {
+            active(o.sourceId);
+            require(originals.findBySourceIdAndState(o.sourceId,ACTIVE).isEmpty());
+            o.manifest = manifest;
+            o.state = ACTIVE;
+            o.expires = null;
+            return;
+        }
+        require(e.trashed == null && e.revision == o.expected);
         if (e.currentId != null) {
             var previous = owned(e.currentId);
-            previous.state = RETIRED;
-            previous.expires = Instant.now().plus(Duration.ofDays(1));
+            retire(previous);
+            originals.findBySourceIdAndState(previous.id,ACTIVE).forEach(this::retire);
         }
         o.manifest = manifest;
         o.state = ACTIVE;
@@ -159,7 +208,7 @@ class Transfers {
     }
 
     private boolean eligible(Original o) {
-        return o.mode == Mode.PLAIN && (o.mime.startsWith("image/") || o.mime.startsWith("video/"));
+        return o.sourceId == null && o.mode == Mode.PLAIN && (o.mime.startsWith("image/") || o.mime.startsWith("video/"));
     }
 
     public void thumbnail(UUID id, byte[] data, String sha) {

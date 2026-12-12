@@ -245,6 +245,68 @@
         }
       }
     },
+    "/api/versions/{id}/playback": {
+      "post": {
+        "tags": [
+          "transfer-controller"
+        ],
+        "operationId": "beginPlayback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "transfer-controller"
+        ],
+        "operationId": "removePlayback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/uploads": {
       "post": {
         "tags": [
@@ -606,6 +668,23 @@
           "name"
         ]
       },
+      "Ticket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Begin": {
         "type": "object",
         "properties": {
@@ -652,29 +731,12 @@
           "size"
         ]
       },
-      "Ticket": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "entryId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "count": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
       "Commit": {
         "type": "object",
         "properties": {
           "manifest": {
             "type": "string",
-            "maxLength": 16384,
+            "maxLength": 524288,
             "minLength": 0
           }
         },
@@ -780,6 +842,10 @@
           "trashed": {
             "type": "string",
             "format": "date-time"
+          },
+          "playback": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

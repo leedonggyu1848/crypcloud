@@ -15,7 +15,7 @@ class TransferController {
     record Begin(UUID folderId, UUID replace, long revision, @NotNull Mode mode,
                  @NotBlank @Size(max=2048) String name, @NotBlank @Size(max=150) String mime,
                  @NotNull @Min(0) @Max(1099511627776L) Long size) {}
-    record Commit(@NotBlank @Size(max=16384) String manifest) {}
+    record Commit(@NotBlank @Size(max=524288) String manifest) {}
 
     private final Transfers transfers;
     TransferController(Transfers transfers) { this.transfers = transfers; }
@@ -29,10 +29,18 @@ class TransferController {
         return bytes;
     }
 
+    @PostMapping("/versions/{id}/playback")
+    Transfers.Ticket beginPlayback(@PathVariable UUID id, @RequestParam int count) {
+        return transfers.beginPlayback(id,count);
+    }
+
+    @DeleteMapping("/versions/{id}/playback")
+    void removePlayback(@PathVariable UUID id) { transfers.removePlayback(id); }
+
     @PutMapping(value="/uploads/{id}/parts/{index}", consumes="application/octet-stream")
     void upload(@PathVariable UUID id, @PathVariable int index, @RequestHeader("X-SHA256") String sha,
                 HttpServletRequest request) throws IOException {
-        transfers.upload(id,index,bounded(request,Original.CHUNK+16),sha);
+        transfers.upload(id,index,bounded(request,32 * 1024 * 1024),sha);
     }
 
     @PostMapping("/uploads/{id}/commit")

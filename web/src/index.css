@@ -585,3 +585,11 @@ b {
     animation: none !important;
   }
 }
+.box .stream {
+  display: flex;
+  align-items: center;
+}
+.stream input {
+  width: auto;
+  accent-color: var(--mint);
+}

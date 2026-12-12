@@ -73,4 +73,32 @@ class TransferTest {
                 .header("X-SHA256",Transfers.digest(picture)).content(picture)).andExpect(status().isConflict());
         mvc.perform(get(path).with(user(owner))).andExpect(status().isNotFound());
     }
+
+    @Test void playbackIsBoundToOwnerAndCurrentOriginal() throws Exception {
+        String id = start("PLAIN",0).get("id").asText();
+        finish(id,200);
+        var result = mvc.perform(post("/api/versions/"+id+"/playback?count=2").with(user(owner)).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String copy = json.readTree(result.getContentAsString()).get("id").asText();
+        for (int i=0; i<2; i++) {
+            mvc.perform(put("/api/uploads/"+copy+"/parts/"+i).with(user(owner)).with(csrf())
+                    .contentType("application/octet-stream").header("X-SHA256",Transfers.digest(picture))
+                    .content(picture)).andExpect(status().isOk());
+        }
+        finish(copy,200);
+        String part = "/api/versions/"+copy+"/parts/1";
+        mvc.perform(get(part)).andExpect(status().isUnauthorized());
+        mvc.perform(get(part).with(user("other"))).andExpect(status().isNotFound());
+        mvc.perform(get(part).with(user(owner))).andExpect(status().isOk());
+        var library = mvc.perform(get("/api/library").with(user(owner))).andReturn().getResponse();
+        var file = json.readTree(library.getContentAsString()).get("files").get(0);
+        var next = Map.of("replace",file.get("id"),"revision",file.get("revision"),"size",0,
+                          "mode","PLAIN","name","replacement","mime","text/plain");
+        var upload = mvc.perform(post("/api/uploads").with(user(owner)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(next)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        finish(json.readTree(upload.getContentAsString()).get("id").asText(),200);
+        mvc.perform(get(part).with(user(owner))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/versions/"+id).with(user(owner))).andExpect(status().isNotFound());
+    }
 }
