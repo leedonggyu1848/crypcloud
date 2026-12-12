@@ -111,6 +111,7 @@ class LifecycleTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(library.browse().used()).isEqualTo(limit);
         scheduler.sweep();
+        assertThat(library.browse().used()).isZero();
         scheduler.sweep();
         assertThat(library.browse().used()).isZero();
         assertThat(exists(ticket.entryId())).isFalse();
@@ -157,6 +158,7 @@ class LifecycleTest {
         db.update("update entry set trashed=? where id=?", expired, file.entryId());
         db.update("update folder set trashed=? where id=?", expired, dir.id());
         scheduler.sweep();
+        assertThat(library.browse().used()).isZero();
         scheduler.sweep();
         assertThat(library.browse().folders()).isEmpty();
         assertThat(library.browse().used()).isZero();

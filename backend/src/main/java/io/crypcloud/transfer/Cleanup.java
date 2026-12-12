@@ -5,6 +5,7 @@ import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Vaults;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,13 +33,14 @@ class Cleanup {
     @Transactional
     public void sweepOwner(String owner) {
         vaults.lock(owner);
-        var now = Instant.now();
+        // Align the cutoff with the database timestamp precision.
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         for (var id : trash.detachExpired(owner, now.minus(Duration.ofDays(30)))) {
             for (var o : originals.findByEntryId(id)) {
                 o.retireAt(now);
             }
         }
-        for (var o : originals.findByOwnerIdAndExpiresBefore(owner, now)) {
+        for (var o : originals.findByOwnerIdAndExpiresLessThanEqual(owner, now)) {
 
             var objects = parts.findByOriginalIdOrderByOrdinal(o.id);
             for (var p : objects) store.delete(p.id);
