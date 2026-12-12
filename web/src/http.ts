@@ -1,0 +1,46 @@
+let csrf = "";
+export function setCsrf(value: string) {
+  csrf = value;
+}
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number) {
+    super(
+      (
+        {
+          401: "다시 로그인하세요.",
+          403: "세션을 갱신하고 다시 시도하세요.",
+          404: "항목을 찾을 수 없습니다.",
+          409: "변경 사항이 충돌하거나 용량이 부족합니다.",
+          400: "입력값을 확인하세요.",
+        } as Record<number, string>
+      )[status] || "요청을 완료할 수 없습니다.",
+    );
+    this.status = status;
+  }
+}
+export async function send(url: string, options: RequestInit = {}) {
+  const headers = new Headers(options.headers);
+  if (options.method && options.method !== "GET")
+    headers.set("X-CSRF-TOKEN", csrf);
+  const res = await fetch(url, {
+    ...options,
+    headers,
+    mode: "same-origin",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    if (res.status === 401 && url !== "/api/login")
+      window.dispatchEvent(new Event("expired"));
+    throw new ApiError(res.status);
+  }
+  return res;
+}
+export async function request<T>(
+  url: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const res = await send(url, options);
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}

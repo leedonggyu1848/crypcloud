@@ -1,0 +1,201 @@
+/// <reference types="@types/wicg-file-system-access" />
+import { wrap } from "comlink";
+import type { KeyWorker } from "./crypto.worker";
+import * as api from "./generated/client";
+import { send } from "./http";
+export type Item = Required<api.Item>;
+export type Folder = Required<api.Directory>;
+export type Library = Omit<Required<api.Snapshot>, "files" | "folders"> & {
+  files: Item[];
+  folders: Folder[];
+};
+
+let instance: Worker | undefined;
+let remote: ReturnType<typeof wrap<KeyWorker>> | undefined;
+export function keys() {
+  if (!remote) {
+    instance = new Worker(new URL("./crypto.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    remote = wrap<KeyWorker>(instance);
+  }
+  return remote;
+}
+export function lock() {
+  instance?.terminate();
+  instance = undefined;
+  remote = undefined;
+}
+export function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob),
+    a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+export async function keyFile(id: string) {
+  const text = await keys().generate(id);
+  download(new Blob([text]), "crypcloud-" + id + ".key");
+  return text;
+}
+export async function unlock(data: Library, file: File, created?: string) {
+  if (file.size > 2048) throw Error("올바른 키 파일을 선택하세요.");
+  const text = await file.text();
+  if (!data.keyCheck && (!created || text !== created))
+    throw Error("방금 저장한 키 파일을 다시 선택하세요.");
+  const value = await keys().unlock(text, data.vaultId, data.keyCheck);
+  if (!data.keyCheck) await api.register({ value });
+}
+const CHUNK = 4194304;
+export async function sha(bytes: ArrayBuffer) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (x) =>
+    x.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export async function put(
+  url: string,
+  data: ArrayBuffer,
+  type: string,
+  signal: AbortSignal,
+) {
+  await send(url, {
+    method: "PUT",
+    headers: { "Content-Type": type, "X-SHA256": await sha(data) },
+    body: data,
+    signal,
+  });
+}
+export async function upload(
+  file: File,
+  folderId: string | undefined,
+  secure: boolean,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  replace?: Item,
+) {
+  const mode = secure ? "ENCRYPTED" : "PLAIN";
+  const mime = file.type || "application/octet-stream";
+  const name = secure ? await keys().seal("name", file.name) : file.name;
+  const ticket = await api.begin(
+    {
+      folderId,
+      mode,
+      mime,
+      name,
+      size: file.size,
+      replace: replace?.id,
+      revision: replace?.revision,
+    },
+    { signal },
+  );
+  const version = ticket.id!;
+  const salt = btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
+  );
+  try {
+    for (let i = 0; i < ticket.count!; i++) {
+      signal.throwIfAborted();
+      const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+      const bytes = secure
+        ? await keys().part("encrypt", version, salt, i, raw)
+        : raw;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await put(
+            api.getUploadUrl(version, i),
+            bytes,
+            "application/octet-stream",
+            signal,
+          );
+          break;
+        } catch (e) {
+          if (signal.aborted || attempt === 2 || !(e instanceof TypeError))
+            throw e;
+        }
+      }
+      progress((i + 1) / ticket.count!);
+    }
+    const text = JSON.stringify({ version, mode, mime, size: file.size, salt });
+    const manifest = secure
+      ? await keys().seal("manifest/" + version, text)
+      : text;
+    await api.commit(version, { manifest }, { signal });
+  } catch (e) {
+    await api.cancel(version).catch(() => {});
+    throw e;
+  }
+  return version;
+}
+
+export async function reader(item: Item, signal: AbortSignal) {
+  const { version, size, mode } = item;
+  const { manifest, digests } = await api.describe(version, { signal });
+  const meta = JSON.parse(
+    mode === "ENCRYPTED"
+      ? await keys().open("manifest/" + version, manifest!)
+      : manifest!,
+  );
+  if (
+    meta.version !== version ||
+    meta.size !== size ||
+    meta.mode !== mode ||
+    digests?.length !== Math.ceil(size / CHUNK)
+  )
+    throw Error("파일 정보를 확인할 수 없습니다.");
+  return {
+    mime: meta.mime as string,
+    count: digests.length,
+    async read(i: number) {
+      const res = await send(api.getPartUrl(version, i), { signal });
+      const bytes = await res.arrayBuffer();
+      if ((await sha(bytes)) !== digests[i]) throw Error("파일 조각 검증 실패");
+      const data =
+        mode === "PLAIN"
+          ? bytes
+          : await keys().part("decrypt", version, meta.salt, i, bytes);
+      if (data.byteLength !== Math.min(CHUNK, size - i * CHUNK))
+        throw Error("파일 길이 불일치");
+      return data;
+    },
+  };
+}
+
+export async function restore(
+  item: Item,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  preview = false,
+) {
+  const target =
+    !preview && "showSaveFilePicker" in window
+      ? await window.showSaveFilePicker({ suggestedName: item.name })
+      : null;
+  if (!target && item.size > 128 * 1024 * 1024)
+    throw Error(
+      "128 MiB 초과 파일은 스트리밍 저장을 지원하는 데스크톱 브라우저에서 다운로드하세요.",
+    );
+  const stream = await target?.createWritable();
+  const parts: ArrayBuffer[] = [];
+  try {
+    const source = await reader(item, signal);
+    for (let i = 0; i < source.count; i++) {
+      const bytes = await source.read(i);
+      signal.throwIfAborted();
+      if (stream) await stream.write(bytes);
+      else parts.push(bytes);
+      progress((i + 1) / source.count);
+    }
+    signal.throwIfAborted();
+    if (stream) await stream.close();
+    else {
+      const blob = new Blob(parts, { type: source.mime });
+      if (preview) return blob;
+      download(blob, item.name);
+    }
+  } catch (e) {
+    await stream?.abort().catch(() => {});
+    throw e;
+  }
+}

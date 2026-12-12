@@ -1,0 +1,105 @@
+@import "tailwindcss";
+:root {
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  --bg: #101215;
+  --panel: #16191d;
+  --text: #f1f5f7;
+  --muted: #9ca6b1;
+  --line: #2b3036;
+  --mint: #68e5bf;
+  --active: #1e302d;
+  color: var(--text);
+  color-scheme: dark;
+}
+button,
+h1,
+h2,
+.flex {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+button,
+input,
+select {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 13px;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+  justify-content: center;
+  white-space: nowrap;
+  transition: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+button:hover {
+  background: var(--line);
+}
+button:active {
+  transform: scale(0.97);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--mint);
+  color: #082a22;
+  font-weight: 650;
+  border-color: transparent;
+}
+input,
+select {
+  background: var(--bg);
+  width: 100%;
+}
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+h1,
+h2 {
+  font-weight: 650;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+h1 svg {
+  color: var(--mint);
+}
+p,
+small {
+  color: var(--muted);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 0%, #19312e, transparent 65%);
+}
+.box {
+  padding: 30px;
+  display: grid;
+  gap: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  width: min(94vw, 420px);
+}
+.box label {
+  display: grid;
+  gap: 6px;
+}
+[role="alert"] {
+  color: #f6a29b;
+}
