@@ -38,6 +38,38 @@ class LifecycleTest {
     }
 
     @Test
+    void uploadExpiresExactlyOneDayAfterLastPart() {
+        var now = Instant.parse("2026-01-01T00:00:00Z");
+        var version = Original.start("owner", UUID.randomUUID(), Mode.PLAIN, now);
+        var tomorrow = now.plus(Duration.ofDays(1));
+        assertThat(version.openAt(tomorrow.minusMillis(1))).isTrue();
+        assertThat(version.openAt(tomorrow)).isFalse();
+        version.renew(now.plusSeconds(5));
+        assertThat(version.openAt(tomorrow)).isTrue();
+        assertThat(version.openAt(tomorrow.plusSeconds(5))).isFalse();
+    }
+
+    @Test
+    @WithMockUser("retry")
+    void repeatedCommitPreservesTheOriginalAndPlaybackCopy() {
+        var id = start(null, 0).id();
+        transfers.commit(id, "source");
+        var copy = transfers.beginPlayback(id, 2).id();
+        byte[] bytes = {42};
+        for (int index = 0; index < 2; index++) {
+            transfers.upload(copy, index, bytes, Part.digest(bytes));
+        }
+        transfers.commit(copy, "playback");
+        transfers.commit(id, "source");
+        transfers.commit(copy, "playback");
+        assertThatThrownBy(() -> transfers.commit(copy, "different"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(reader.describe(copy).manifest()).isEqualTo("playback");
+        assertThat(transfers.progress(id).published()).isTrue();
+        assertThatThrownBy(() -> transfers.cancel(id)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     @WithMockUser("stale-replacement")
     void editingDuringReplacementKeepsTheCurrentVersion() {
         var first = start(null, 0);

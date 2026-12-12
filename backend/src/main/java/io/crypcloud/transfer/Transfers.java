@@ -2,14 +2,11 @@ package io.crypcloud.transfer;
 
 import static io.crypcloud.library.Library.require;
 import static io.crypcloud.transfer.Original.State.ACTIVE;
-import static io.crypcloud.transfer.Original.State.OPEN;
-import static io.crypcloud.transfer.Original.State.RETIRED;
 
 import io.crypcloud.library.Library;
 import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -52,17 +49,11 @@ class Transfers {
         var target =
                 library.reserve(
                         request.replace(), request.revision(), request.folderId(), request.name());
-        var o = new Original();
-        o.id = UUID.randomUUID();
-        o.ownerId = v.ownerId();
-        o.entryId = target.id();
+        var o = Original.start(v.ownerId(), target.id(), request.mode(), Instant.now());
         o.expected = target.revision();
-        o.mode = request.mode();
         o.name = request.name();
         o.mime = o.mode == Mode.ENCRYPTED ? "application/octet-stream" : request.mime();
         o.sizeBytes = request.size();
-        o.state = OPEN;
-        o.expires = Instant.now().plus(Duration.ofDays(1));
         library.capacity(o.reserved());
         originals.save(o);
         return new Ticket(o.id, o.entryId, o.count());
@@ -72,17 +63,11 @@ class Transfers {
         vaults.lock();
         var source = reader.active(sourceId);
         require(source.sourceId == null && count > 1 && count <= 20000);
-        var o = new Original();
-        o.id = UUID.randomUUID();
-        o.ownerId = source.ownerId;
-        o.entryId = source.entryId;
+        var o = Original.start(source.ownerId, source.entryId, source.mode, Instant.now());
         o.sourceId = sourceId;
         o.segmentCount = count;
-        o.mode = source.mode;
         o.name = "playback";
         o.mime = "video/mp4";
-        o.state = OPEN;
-        o.expires = Instant.now().plus(Duration.ofDays(1));
         originals.save(o);
         return new Ticket(o.id, o.entryId, count);
     }
@@ -91,18 +76,7 @@ class Transfers {
         vaults.lock();
         var o = reader.active(id);
         require(o.sourceId != null);
-        retire(o);
-    }
-
-    private void retire(Original o) {
-        o.state = RETIRED;
-        o.expires = Instant.now().plus(Duration.ofDays(1));
-    }
-
-    private Original open(UUID id) {
-        var o = reader.owned(id);
-        require(o.state == OPEN && Instant.now().isBefore(o.expires));
-        return o;
+        o.retire();
     }
 
     private void save(Original o, int index, byte[] data, String sha) {
@@ -130,7 +104,8 @@ class Transfers {
 
     public void upload(UUID id, int index, byte[] data, String sha) {
         vaults.lock();
-        var o = open(id);
+        var o = reader.owned(id);
+        require(o.openAt(Instant.now()));
         require(index >= 0 && index < o.count());
         if (o.sourceId != null) {
             reader.active(o.sourceId);
@@ -144,36 +119,33 @@ class Transfers {
             require(data.length == size + (o.mode == Mode.ENCRYPTED ? 16 : 0));
         }
         save(o, index, data, sha);
-        o.expires = Instant.now().plus(Duration.ofDays(1));
+        o.renew(Instant.now());
     }
 
     public void commit(UUID id, String manifest) {
         vaults.lock();
         var o = reader.owned(id);
-        if (o.state == ACTIVE) {
+        if (o.active()) {
             require(o.manifest.equals(manifest));
             return;
         }
-        open(id);
+        require(o.openAt(Instant.now()));
 
         require(parts.countByOriginalIdAndOrdinalGreaterThanEqual(id, 0) == o.count());
         if (o.sourceId != null) {
             reader.active(o.sourceId);
             require(originals.findBySourceIdAndState(o.sourceId, ACTIVE).isEmpty());
-            o.manifest = manifest;
-            o.state = ACTIVE;
-            o.expires = null;
-            return;
+        } else {
+            publishOriginal(o);
         }
-        var prior = library.publish(o.entryId, o.expected, id, o.name);
-        if (prior != null) {
-            var previous = reader.owned(prior);
-            retire(previous);
-            originals.findBySourceIdAndState(previous.id, ACTIVE).forEach(this::retire);
-        }
-        o.manifest = manifest;
-        o.state = ACTIVE;
-        o.expires = null;
+        o.activate(manifest);
+    }
+
+    private void publishOriginal(Original o) {
+        var prior = library.publish(o.entryId, o.expected, o.id, o.name);
+        if (prior == null) return;
+        reader.owned(prior).retire();
+        originals.findBySourceIdAndState(prior, ACTIVE).forEach(Original::retire);
     }
 
     record Progress(int completed, boolean published) {}
@@ -182,11 +154,11 @@ class Transfers {
         vaults.lock();
         var version = reader.owned(id);
         require(version.sourceId == null);
-        if (version.state == ACTIVE) {
-            reader.active(id);
+        if (version.active()) {
+            reader.requireActive(version);
             return new Progress(version.count(), true);
         }
-        open(id);
+        require(version.openAt(Instant.now()));
         int next = 0;
         for (var part : parts.findByOriginalIdOrderByOrdinal(id)) {
             require(part.ordinal == next);
@@ -197,7 +169,10 @@ class Transfers {
 
     public void cancel(UUID id) {
         vaults.lock();
-        open(id).expires = Instant.now();
+        var version = reader.owned(id);
+        var now = Instant.now();
+        require(version.openAt(now));
+        version.cancel(now);
     }
 
     public void thumbnail(UUID id, byte[] data, String sha) {

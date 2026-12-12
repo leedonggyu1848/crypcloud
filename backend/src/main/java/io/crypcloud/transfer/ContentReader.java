@@ -2,7 +2,6 @@ package io.crypcloud.transfer;
 
 import static io.crypcloud.library.Library.missing;
 import static io.crypcloud.library.Library.require;
-import static io.crypcloud.transfer.Original.State.ACTIVE;
 
 import io.crypcloud.library.Library;
 import io.crypcloud.storage.ObjectStore;
@@ -40,9 +39,13 @@ class ContentReader {
 
     Original active(UUID id) {
         var o = owned(id);
-        if (o.state != ACTIVE) throw missing();
-        library.requireCurrent(o.entryId, o.sourceId == null ? id : o.sourceId);
+        requireActive(o);
         return o;
+    }
+
+    void requireActive(Original o) {
+        if (!o.active()) throw missing();
+        library.requireCurrent(o.entryId, o.sourceId == null ? o.id : o.sourceId);
     }
 
     public Description describe(UUID id) {

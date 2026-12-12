@@ -35,8 +35,7 @@ class Cleanup {
         var now = Instant.now();
         for (var id : trash.detachExpired(owner, now.minus(Duration.ofDays(30)))) {
             for (var o : originals.findByEntryId(id)) {
-                o.state = Original.State.RETIRED;
-                o.expires = now;
+                o.retireAt(now);
             }
         }
         for (var o : originals.findByOwnerIdAndExpiresBefore(owner, now)) {

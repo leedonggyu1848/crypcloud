@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -32,13 +33,58 @@ class Original {
     String name;
 
     @Enumerated(EnumType.STRING)
-    State state;
+    private State state;
 
     @Column(columnDefinition = "text")
     String manifest;
 
-    Instant expires;
+    private Instant expires;
     int thumbnailBytes;
+
+    private static final Duration UPLOAD_TTL = Duration.ofDays(1);
+    private static final Duration RETENTION = Duration.ofDays(1);
+
+    static Original start(String ownerId, UUID entryId, Mode mode, Instant now) {
+        var version = new Original();
+        version.id = UUID.randomUUID();
+        version.ownerId = ownerId;
+        version.entryId = entryId;
+        version.mode = mode;
+        version.state = State.OPEN;
+        version.renew(now);
+        return version;
+    }
+
+    boolean openAt(Instant now) {
+        return state == State.OPEN && now.isBefore(expires);
+    }
+
+    void renew(Instant now) {
+        expires = now.plus(UPLOAD_TTL);
+    }
+
+    void cancel(Instant now) {
+        expires = now;
+    }
+
+    boolean active() {
+        return state == State.ACTIVE;
+    }
+
+    void activate(String manifest) {
+        this.manifest = manifest;
+        state = State.ACTIVE;
+        expires = null;
+    }
+
+    void retire() {
+        retireAt(Instant.now().plus(RETENTION));
+    }
+
+    void retireAt(Instant deadline) {
+        state = State.RETIRED;
+        expires = deadline;
+    }
 
     boolean allowsThumbnail() {
         return sourceId == null
