@@ -1,0 +1,33 @@
+package io.crypcloud.library;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+@Entity
+class Original {
+    enum State { OPEN, ACTIVE, RETIRED }
+    @Id UUID id;
+    String ownerId;
+    UUID entryId;
+    long expected;
+    @Enumerated(EnumType.STRING) Mode mode;
+    long sizeBytes;
+    String mime;
+    String name;
+    @Enumerated(EnumType.STRING) State state;
+    @Column(columnDefinition="text") String manifest;
+    Instant expires;
+    int thumbnailBytes;
+
+    static final int CHUNK = 4 * 1024 * 1024;
+    int count() { return Math.toIntExact((sizeBytes + CHUNK - 1) / CHUNK); }
+    long reserved() { return sizeBytes + (mode == Mode.ENCRYPTED ? 16L * count() : 0) + thumbnailBytes; }
+}
+
+interface Originals extends JpaRepository<Original,UUID> {
+    Optional<Original> findByIdAndOwnerId(UUID id, String ownerId);
+    List<Original> findByExpiresBefore(Instant cutoff);
+    List<Original> findByEntryId(UUID id);
+}
