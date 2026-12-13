@@ -2,6 +2,8 @@
 
 개인용 파일 저장소다. React 웹 앱과 Spring Boot API를 같은 출처에서 제공한다. 실행 앱은 `web/`에 있고 루트 [index.html](index.html)은 초기 UI 비교용 예시다.
 
+웹 배포 서버와 실행 코드의 신뢰를 분리하는 [설치형 클라이언트 실험과 채택 결정](spikes/signed-client/README.md)을 별도로 기록했다.
+
 ## 시작하기
 
 Java 21과 PostgreSQL 17을 기준으로 구성했다. Compose로 실행하면 호스트에 Java와 Node를 설치할 필요가 없다.
