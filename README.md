@@ -88,7 +88,7 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 | `domain` | 엔티티 상태 전이와 공유 값 객체 | [파일](backend/src/main/java/io/crypcloud/library/domain/Entry.java), [원본](backend/src/main/java/io/crypcloud/transfer/domain/Original.java) |
 | `persistence` | 변경을 위한 JPA 리포지토리, 조건부·일괄 쓰기 | [버전별 일괄 변경](backend/src/main/java/io/crypcloud/library/persistence/EntryBatch.java), [용량 예약](backend/src/main/java/io/crypcloud/vault/persistence/VaultUsage.java) |
 
-[경계 검사](backend/src/test/java/io/crypcloud/CqrsTest.java)는 조회와 명령 간 상호 참조, 조회 코드의 엔티티 접근과 쓰기·잠금 호출, 트랜잭션과 HTTP 메서드 방향을 검사한다. 변경을 결정할 때 필요한 현재 상태는 명령 쪽에서 직접 확인한다. 예를 들어 파일 일괄 이동은 대상 폴더에 이미 있는 같은 버전을 제외하고 한 번에 갱신한 뒤 실패한 ID만 입력 순서로 반환한다. 휴지통 일괄 변경은 한 건이라도 불일치하면 전체를 롤백한다.
+[경계 검사](backend/src/test/java/io/crypcloud/CqrsTest.java)는 조회와 명령 간 상호 참조, 조회 코드의 엔티티 접근과 쓰기·잠금 호출, 트랜잭션과 HTTP 메서드 방향을 검사한다. 변경을 결정할 때 필요한 현재 상태는 명령 쪽에서 직접 확인한다. 파일 일괄 이동은 대상 폴더가 다른 항목을 한 번에 갱신한다. UPDATE 결과에 없는 항목만 추가로 조회해 같은 revision으로 이미 도착한 파일과 실패를 구분하고 실패한 ID만 입력 순서로 반환한다. 휴지통 일괄 변경은 한 건이라도 불일치하면 전체를 롤백한다.
 
 저장소는 계정 생성 시 준비한다. 저장소가 없는 사용자의 목록 조회는 404를 반환한다. 로그인과 다운로드 사용량은 조회 트랜잭션과 분리해 기록한다. 같은 세션에서 UTC 날짜가 바뀌면 첫 성공 요청에 일별 활동을 다시 기록하며 다운로드한 바이트는 매번 합산한다.
 

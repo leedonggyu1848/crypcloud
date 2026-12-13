@@ -60,6 +60,7 @@ public class EntryBatch {
                                 owner,
                                 files)
                         .and(ENTRY.TRASHED.isNull())
+                        .and(ENTRY.FOLDER_ID.isDistinctFrom(DSL.val(folder, ENTRY.FOLDER_ID)))
                         .returningResult(ENTRY.ID)
                         .fetchSet(ENTRY.ID);
         return files.stream().map(Revision::id).filter(id -> !moved.contains(id)).toList();
