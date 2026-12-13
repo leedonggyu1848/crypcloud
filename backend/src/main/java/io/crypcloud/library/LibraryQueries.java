@@ -75,7 +75,7 @@ where o.state='ACTIVE' order by e.modified desc,e.id
     void trashBatch(String owner, List<Library.Revision> files, boolean restore) {
         var batch =
                 db.batch(
-                        "update entry set trashed=?, revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "
+                        "update entry set trashed=cast(? as timestamp with time zone), revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "
                                 + (restore ? "not null" : "null")
                                 + " and (folder_id is null or folder_id in (select id from folder where owner_id=? and trash_root is null))");
         var time = restore ? null : OffsetDateTime.now();

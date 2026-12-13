@@ -13,18 +13,26 @@ import {
 } from "lucide-react";
 import { size, icons, category, type View } from "./library";
 import * as api from "../api/generated/client";
-function Directories({
-  dirs,
-  trash,
-  nav,
-  busy,
-  run,
-  edit,
-  show,
-}: Pick<
-  WorkspaceState,
-  "dirs" | "trash" | "nav" | "busy" | "run" | "edit" | "show"
->) {
+function TrashFolder({ state, id }: { state: WorkspaceState; id: string }) {
+  const key = "folder:" + id;
+  return (
+    <input
+      type="checkbox"
+      aria-label="폴더 선택"
+      checked={state.selected.has(key)}
+      disabled={state.busy}
+      onChange={() =>
+        state.mark((previous) => {
+          const next = new Set(previous);
+          if (!next.delete(key)) next.add(key);
+          return next;
+        })
+      }
+    />
+  );
+}
+function Directories(state: WorkspaceState) {
+  const { dirs, trash, nav, busy, run, edit, show } = state;
   const { ref, style, visible } = useWindowedRows(dirs);
   return (
     <>
@@ -36,6 +44,7 @@ function Directories({
               <FolderIcon />
               <b>{f.name}</b>
             </button>
+            {trash && state.multi && <TrashFolder state={state} id={f.id} />}
             {trash ? (
               <button
                 title="폴더 복원"

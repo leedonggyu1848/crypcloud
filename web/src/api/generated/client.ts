@@ -77,6 +77,16 @@ export interface Commit {
   manifest: string;
 }
 
+export interface Revision {
+  id?: string;
+  revision?: number;
+}
+
+export interface Purge {
+  files: Revision[];
+  folders: Revision[];
+}
+
 export interface Signup {
   loginId?: string;
   password?: string;
@@ -93,11 +103,6 @@ export interface Check {
      * @maxLength 1024
      */
   value: string;
-}
-
-export interface Revision {
-  id?: string;
-  revision?: number;
 }
 
 export type ChangeStatus = typeof ChangeStatus[keyof typeof ChangeStatus];
@@ -609,6 +614,25 @@ export const commit = async (id: string,
   {
     ...options,
     ...jsonRequestOptions('POST', commitBody, options?.headers)
+  }
+);}
+
+
+
+export const getPurgeUrl = () => {
+
+
+
+
+  return `/api/trash/purge`
+}
+
+export const purge = async (purgeBody: Purge, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getPurgeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', purgeBody, options?.headers)
   }
 );}
 

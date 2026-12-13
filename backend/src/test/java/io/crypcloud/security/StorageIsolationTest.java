@@ -99,6 +99,16 @@ class StorageIsolationTest {
         return version;
     }
 
+    private void rejectForeignPurge(MockHttpSession actor, String batch) throws Exception {
+        mvc.perform(
+                        post("/api/trash/purge")
+                                .session(actor)
+                                .with(csrf())
+                                .contentType(JSON)
+                                .content("{\"files\":" + batch + ",\"folders\":[]}"))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void foreignOperationsLeaveOwnerStateIntact() throws Exception {
         var owner = login("owner");
@@ -121,6 +131,7 @@ class StorageIsolationTest {
                         .get("id")
                         .asText();
         for (var actor : List.of(login("peer"), login("admin"))) {
+            rejectForeignPurge(actor, batch);
             mvc.perform(get(LIBRARY).session(actor).param("folder", folder))
                     .andExpect(status().isNotFound());
             mvc.perform(delete(FOLDERS + "/" + folder + "?revision=0").session(actor).with(csrf()))

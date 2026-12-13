@@ -57,6 +57,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   return {
     data,
     more,
+    syncing: hasNextPage || isFetching || tree.isFetching,
     hasNextPage,
     fetchNextPage,
     error: error || tree.error,
