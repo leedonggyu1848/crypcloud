@@ -1,4 +1,5 @@
 import HlsPlayer, {
+  ErrorTypes,
   Events,
   LoadStats,
   type LoaderContext,
@@ -24,7 +25,11 @@ function playlist(durations: number[]) {
     "#EXT-X-ENDLIST",
   ].join("\n");
 }
-function loader(list: string, segment: Playback["segment"], fatal: (error?: PlaybackError) => void) {
+function loader(
+  list: string,
+  segment: Playback["segment"],
+  fatal: (error?: PlaybackError) => void,
+) {
   return class AuthenticatedLoader {
     stats = new LoadStats();
     context: LoaderContext | null = null;
@@ -184,7 +189,12 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
     });
     limitForward(hls, video, checks.signal);
     hls.on(Events.ERROR, (_, data) => {
-      if (data.fatal) fatal();
+      if (data.fatal)
+        fatal(
+          data.type === ErrorTypes.NETWORK_ERROR
+            ? new PlaybackError("network", data.error)
+            : undefined,
+        );
     });
     hls.on(Events.FRAG_BUFFERED, (_, { frag }) => {
       if (stopped || typeof frag.sn !== "number") return;

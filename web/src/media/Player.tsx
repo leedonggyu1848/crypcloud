@@ -21,9 +21,12 @@ export default function Player({
     () => qualitySession(file, copies, createStream, setView),
     [file, copies, createStream],
   );
+  // Preserve Video's playhead and play intent while an alternate is checked.
   if (!view || (!view.active && view.pending))
-    return <output>재생 사본 확인 중…</output>;
-  const { active, preference, pending, failed, choose } = view;
+    return (
+      <Video source={null} quality={<output>재생 사본 확인 중…</output>} />
+    );
+  const { active, preference, pending, failed, temporary, choose } = view;
   if (!active)
     return (
       <p role="alert">
@@ -55,6 +58,7 @@ export default function Player({
         현재 {label(active.copy)}
         {pending ? " · " + label(pending) + " 확인 중…" : ""}
       </output>
+      {temporary && <output>{label(temporary)} 사용 불가</output>}
       {failed.size > 0 && (
         <output>
           {copies

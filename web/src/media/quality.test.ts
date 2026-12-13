@@ -140,24 +140,39 @@ test("manual choice wins over pending and slow transfers and survives seeks", as
   expect(load.mock.calls.at(-1)![2].aborted).toBe(true);
 });
 
-test("a broken target stays unavailable, auth stops the session without fallback", async () => {
-  const session = await setup();
-  load.mockRejectedValueOnce(new PlaybackError("integrity"));
-  session.view.choose(high.id);
-  await vi.waitFor(() => expect(session.view.failed.has(high.id)).toBe(true));
-  expect(session.view.active?.copy).toBe(low);
-  expect(session.view.preference).toBe(low.id);
-  session.view.choose("auto");
-  vi.spyOn(performance, "now").mockReturnValue(1e9);
-  burst(session.events);
-  expect(load).toHaveBeenCalledTimes(2);
-  session.stop();
+for (const kind of ["integrity", "auth", "stale", "limit"] as const) {
+  test(
+    kind +
+      " stops both candidate preparation and active playback without fallback",
+    async () => {
+      const session = await setup();
+      load.mockRejectedValueOnce(new PlaybackError(kind));
+      session.view.choose(high.id);
+      await vi.waitFor(() => expect(session.view.active).toBeUndefined());
+      expect(load.mock.calls[0]![2].aborted).toBe(true);
+      const second = await setup();
+      second.view.active!.onFailure(new PlaybackError(kind));
+      expect(second.view.active).toBeUndefined();
+      expect(second.view.pending).toBeUndefined();
+      expect(load).toHaveBeenCalledTimes(3);
+    },
+  );
+}
 
-  const second = await setup();
-  load.mockRejectedValueOnce(new PlaybackError("auth"));
-  second.view.choose(high.id);
-  await vi.waitFor(() => expect(second.view.active).toBeUndefined());
-  expect(load).toHaveBeenCalledTimes(4);
+test("lost active copy cancels a pending switch and prepares one alternate", async () => {
+  const session = await setup();
+  session.view.choose(high.id);
+  session.view.active!.onFailure();
+  expect(load.mock.calls[0]![2].aborted).toBe(true);
+  expect(load.mock.calls[1]![2].aborted).toBe(true);
+  expect(session.view.active).toBeUndefined();
+  expect(session.view.pending).toBe(high);
+  await vi.waitFor(() => expect(session.view.active?.copy).toBe(high));
+  expect(session.view.failed.has(low.id)).toBe(true);
+  session.view.active!.onFailure();
+  expect(session.view.active).toBeUndefined();
+  expect(session.view.pending).toBeUndefined();
+  expect(load).toHaveBeenCalledTimes(3);
 });
 
 test("a failed downgrade can recover on new evidence after four seconds", async () => {
@@ -185,6 +200,19 @@ test("a failed downgrade can recover on new evidence after four seconds", async 
   slow(3);
   await vi.waitFor(() => expect(session.view.active?.copy).toBe(low));
   expect(load).toHaveBeenCalledTimes(4);
+  session.stop();
+});
+
+test("recovery can reuse a transiently failed candidate after cooldown", async () => {
+  const session = await setup();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  load.mockRejectedValueOnce(new PlaybackError("network"));
+  session.view.choose(high.id);
+  await vi.waitFor(() => expect(session.view.temporary).toBe(high));
+  clock.mockReturnValue(5000);
+  session.view.active!.onFailure();
+  await vi.waitFor(() => expect(session.view.active?.copy).toBe(high));
+  expect(session.view.temporary).toBeUndefined();
   session.stop();
 });
 

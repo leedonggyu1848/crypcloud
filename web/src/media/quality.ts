@@ -13,11 +13,12 @@ type Active = {
   copy: Copy;
   stop: () => void;
   resetTracking: () => void;
-  onFailure: () => void;
+  onFailure: (error?: PlaybackError) => void;
 };
 export interface View {
   active?: Active;
   pending?: Copy;
+  temporary?: Copy;
   failed: ReadonlySet<string>;
   preference: string;
   choose: (id: string) => void;
@@ -84,7 +85,7 @@ function bindStream(
   track: (warming: boolean) => StreamEvents,
   automatic: () => boolean,
   onSeek: () => void,
-  fatal: () => void,
+  onFailure: Active["onFailure"],
 ): Active {
   const { signal } = controller;
   let events = track(true);
@@ -107,27 +108,70 @@ function bindStream(
       events = track(false);
     },
     stop: () => controller.abort(),
-    onFailure: () => {
-      if (!controller.signal.aborted) fatal();
+    onFailure: (error) => {
+      if (!controller.signal.aborted) onFailure(error);
     },
   };
 }
 
 function retryPolicy() {
   const retryAt = new Map<string, number>();
+  const attempted = new Set<string>();
+  let startupRetry: ReturnType<typeof setTimeout> | undefined;
   return {
+    cancel() {
+      clearTimeout(startupRetry);
+    },
     ready(copy: Copy) {
       return performance.now() >= (retryAt.get(copy.id) ?? 0);
     },
-    failure(copy: Copy, error: unknown, starting: boolean) {
-      if (!(error instanceof PlaybackError) || error.kind === "auth")
-        return "stop";
-      if (error.kind !== "network") return "exclude";
+    alternate(copies: Copy[], failed: Set<string>) {
+      return copies.find(
+        (c) => !failed.has(c.id) && !attempted.has(c.id) && this.ready(c),
+      );
+    },
+    attached(copy: Copy) {
+      attempted.clear();
+      retryAt.delete(copy.id);
+    },
+    failure(copy: Copy, error: unknown, restart?: () => void) {
+      if (!(error instanceof PlaybackError) || error.fatal) return "stop";
+      // Only bound the search within a single startup/recovery pass. A
+      // failed switch with a working stream may be retried after cooldown.
+      if (restart) attempted.add(copy.id);
       const first = !retryAt.has(copy.id);
       retryAt.set(copy.id, performance.now() + 4000);
-      return starting && first ? "retry" : "cooldown";
+      if (restart && first) {
+        startupRetry = setTimeout(restart, 1000);
+        return "retry";
+      }
+      return "cooldown";
     },
   };
+}
+
+function openRendition(
+  file: Item,
+  copy: Copy,
+  activate: (playback: Playback, controller: AbortController) => void,
+  unavailable: (copy: Copy, error: unknown) => void,
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  async function open() {
+    try {
+      const playback = await loadRendition(file, copy, signal);
+      await playback.segment(0, signal);
+      signal.throwIfAborted();
+      activate(playback, controller);
+    } catch (error) {
+      if (signal.aborted) return;
+      controller.abort();
+      unavailable(copy, error);
+    }
+  }
+  void open();
+  return controller;
 }
 
 export function qualitySession(
@@ -141,37 +185,36 @@ export function qualitySession(
   );
   const failed = new Set<string>();
   const retry = retryPolicy();
-  let startupRetry: ReturnType<typeof setTimeout> | undefined;
+  let temporary: Copy | undefined;
   let preference = "auto";
   let active: Active | undefined;
   let pending: Copy | undefined;
   let request: AbortController | undefined;
-  let stopped = false;
 
   function publish() {
-    render({ active, pending, preference, failed: new Set(failed), choose });
+    const view = { active, pending, preference, temporary, choose };
+    render({ ...view, failed: new Set(failed) });
   }
   function stop() {
-    stopped = true;
-    clearTimeout(startupRetry);
+    retry.cancel();
     request?.abort();
     active?.stop();
+    active = undefined;
+    pending = undefined;
   }
   function fatal() {
     stop();
-    active = undefined;
-    pending = undefined;
     publish();
   }
   function choose(id: string) {
-    if (stopped || !active) return;
+    if (!active) return;
     const candidate = copies.find((c) => c.id === id);
     if (id !== "auto" && (!candidate || failed.has(id))) return;
     preference = id;
     request?.abort();
     pending = undefined;
     active.resetTracking();
-    if (candidate && candidate !== active.copy) void prepare(candidate);
+    if (candidate && candidate !== active.copy) prepare(candidate);
     else publish();
   }
   function activate(playback: Playback, controller: AbortController) {
@@ -184,7 +227,7 @@ export function qualitySession(
           copies.filter((c) => !failed.has(c.id)),
           playback,
           (copy) => {
-            if (retry.ready(copy)) void prepare(copy);
+            if (retry.ready(copy)) prepare(copy);
             else active?.resetTracking();
           },
           warming,
@@ -197,52 +240,52 @@ export function qualitySession(
           publish();
         }
       },
-      fatal,
+      recover,
     );
     active?.stop();
     active = next;
+    retry.attached(playback.copy);
+    if (temporary === playback.copy) temporary = undefined;
+    request = undefined;
+    pending = undefined;
+    publish();
+  }
+  function recover(error?: PlaybackError) {
+    if (!active || error?.fatal) return fatal();
+    request?.abort();
+    active.stop();
+    if (error) retry.failure(active.copy, error);
+    else failed.add(active.copy.id);
+    active = undefined;
+    alternate();
+  }
+  function alternate() {
+    const next = retry.alternate(copies, failed);
+    if (!next) return fatal();
+    if (preference !== "auto") preference = next.id;
+    prepare(next);
   }
   function unavailable(copy: Copy, error: unknown) {
-    const action = retry.failure(copy, error, !active);
+    request = undefined;
+    pending = undefined;
+    const action = retry.failure(
+      copy,
+      error,
+      active ? undefined : () => prepare(copy),
+    );
     if (action === "stop") return fatal();
-    if (action === "retry") {
-      startupRetry = setTimeout(() => void prepare(copy), 1000);
-      return;
-    }
-    if (action === "exclude") failed.add(copy.id);
-    if (!active) {
-      const next = copies[copies.indexOf(copy) + 1];
-      if (next) void prepare(next);
-      else fatal();
-      return;
-    }
+    if (action === "retry") return;
+    temporary = copy;
+    if (!active) return alternate();
     if (preference !== "auto") preference = active.copy.id;
     active.resetTracking();
     publish();
   }
-  async function prepare(copy: Copy) {
-    const controller = new AbortController();
-    request = controller;
+  function prepare(copy: Copy) {
+    request = openRendition(file, copy, activate, unavailable);
     pending = copy;
     publish();
-    const { signal } = controller;
-    try {
-      const playback = await loadRendition(file, copy, signal);
-      await playback.segment(0, signal);
-      signal.throwIfAborted();
-      activate(playback, controller);
-      request = undefined;
-      pending = undefined;
-      publish();
-    } catch (error) {
-      if (signal.aborted) return;
-      controller.abort();
-      request = undefined;
-      pending = undefined;
-      unavailable(copy, error);
-    }
   }
-  if (copies.length) void prepare(copies[0]!);
-  else fatal();
+  alternate();
   return stop;
 }
