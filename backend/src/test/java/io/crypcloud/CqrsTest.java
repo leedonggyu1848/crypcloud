@@ -64,6 +64,23 @@ class CqrsTest {
     }
 
     @Test
+    void projectionsCannotLoadEntitiesOrInvokeCommands() {
+        noClasses()
+                .that()
+                .resideInAPackage("..projection..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(COMMAND, QUERY, "org.springframework.data..")
+                .orShould()
+                .dependOnClassesThat()
+                .areAnnotatedWith(Entity.class)
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(org.springframework.data.repository.Repository.class)
+                .check(APP);
+    }
+
+    @Test
     void queryTransactionsAreReadOnly() {
         for (var type : APP) {
             if (!type.getPackageName().contains(".query")) continue;

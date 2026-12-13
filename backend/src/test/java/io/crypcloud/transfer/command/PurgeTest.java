@@ -71,6 +71,27 @@ class PurgeTest {
     }
 
     @Test
+    @WithMockUser("media-events")
+    void onlyVisibleMediaChangesRefreshTheParentFile() {
+        var file = publish(null, null);
+        var cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        var clear = "delete from index_change where owner_id='media-events' and object_id=?";
+        assertThat(db.update(clear, file.id())).isOne();
+        writer.thumbnail(file.version(), cover, ContentRules.digest(cover));
+        assertThat(db.update(clear, file.id())).isOne();
+        var playback = copies.beginPlayback(file.version(), 2);
+        for (int i = 0; i < 2; i++)
+            writer.upload(playback.id(), i, cover, ContentRules.digest(cover));
+        assertThat(db.update(clear, file.id())).isZero();
+        publication.commit(playback.id(), "ready");
+        assertThat(db.update(clear, file.id())).isOne();
+        publication.commit(playback.id(), "ready");
+        assertThat(db.update(clear, file.id())).isZero();
+        copies.removePlayback(playback.id());
+        assertThat(db.update(clear, file.id())).isOne();
+    }
+
+    @Test
     @WithMockUser("purge-tree")
     void retryAfterStorageFailure() throws Exception {
         var root = folderEdits.saveFolder(null, null, "root", 0);

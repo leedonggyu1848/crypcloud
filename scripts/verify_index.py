@@ -1,5 +1,6 @@
 """Read-model and bulk-purge checks for the disposable benchmark fixture."""
 
+import concurrent.futures
 import hashlib
 import json
 import subprocess
@@ -33,13 +34,20 @@ def legacy_index(client):
     )
 
 
-def overlapping_commits(db, sql, read, since, folders):
-    older, newer = list(folders)[:2]
+def overlapping_commits(db, sql, read, since, client):
+    older, newer = sql(
+        "SELECT id FROM entry WHERE revision=0 ORDER BY id LIMIT 2"
+    ).splitlines()
 
-    def rename(folder):
-        return f"UPDATE folder SET revision=revision+1 WHERE id='{UUID(folder)}';"
+    def favorite(file):
+        conn = type(client)(client.http.port)
+        conn.headers = client.headers.copy()
+        try:
+            conn.send(f"files/{file}/favorite?revision=0&enabled=true", method="PUT")
+        finally:
+            conn.http.close()
 
-    # Keep the earlier XID open across a later commit and the first client read.
+    # Stall the earlier request at projection time while a second file commits.
     with subprocess.Popen(
         [
             "docker",
@@ -57,19 +65,37 @@ def overlapping_commits(db, sql, read, since, folders):
         stdout=subprocess.PIPE,
         text=True,
     ) as session:
-        session.stdin.write("BEGIN;" + rename(older) + "SELECT 1;\n")
+        session.stdin.write(
+            f"BEGIN; SELECT count(*) FROM (SELECT 1 FROM index_change WHERE object_id='{UUID(older)}' FOR UPDATE) locked;\n"
+        )
         session.stdin.flush()
         if session.stdout.readline().strip() != "1":
             raise RuntimeError("Transaction setup failed")
-        sql(rename(newer))
-        interim, _ = read({"since": since, "directories": "true"})
-        session.communicate("COMMIT;\n", timeout=15)
-    if [f["id"] for f in interim["folders"]] != [newer] or interim["files"]:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(favorite, older)
+            try:
+                for _ in range(60):
+                    if (
+                        sql(
+                            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND state='active'"
+                        )
+                        != "0"
+                    ):
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise RuntimeError("Projection did not wait for the index row")
+                favorite(newer)
+                interim, _ = read({"since": since})
+            finally:
+                session.communicate("COMMIT;\n", timeout=15)
+            pending.result()
+    if [f["id"] for f in interim["files"]] != [newer] or interim["folders"]:
         raise ValueError(
             "An uncommitted change leaked or a committed change was missed"
         )
-    later, _ = read({"since": interim["boundary"], "directories": "true"})
-    if older not in {f["id"] for f in later["folders"]}:
+    later, _ = read({"since": interim["boundary"]})
+    if older not in {f["id"] for f in later["files"]}:
         raise ValueError("Missed a transaction committed out of order")
     print("out-of-order commit replay passed", flush=True)
 
@@ -110,11 +136,14 @@ def verify_index(sql, client, work, db):
         f"index {pages} requests {total} bytes {(time.perf_counter()-start)*1000:.2f}ms",
         flush=True,
     )
-    file = next(iter(files))
+    file = sql("SELECT id FROM entry WHERE revision=0 ORDER BY id LIMIT 1")
     folder = next(iter(folders))
-    sql(
-        f"UPDATE folder SET name='updated',revision=revision+1 WHERE id='{folder}'; UPDATE entry SET favorite=NOT favorite, revision=revision+1 WHERE id='{file}'"
+    client.send(
+        f"folders/{folder}",
+        json.dumps({"name": "updated", "revision": 0}),
+        method="PUT",
     )
+    client.send(f"files/{file}/favorite?revision=0&enabled=true", method="PUT")
     start = time.perf_counter()
     data, size = read({"since": boundary})
     if [f["id"] for f in data["folders"]] != [folder] or [
@@ -126,14 +155,19 @@ def verify_index(sql, client, work, db):
     folder = sql(
         "SELECT id FROM folder WHERE id NOT IN (SELECT folder_id FROM entry WHERE folder_id IS NOT NULL) LIMIT 1"
     )
-    sql(f"DELETE FROM folder WHERE id='{folder}'")
+    revision = int(sql(f"SELECT revision FROM folder WHERE id='{folder}'"))
+    client.send(f"folders/{folder}?revision={revision}", method="DELETE")
+    client.send(
+        "trash/purge",
+        json.dumps(
+            {"files": [], "folders": [{"id": folder, "revision": revision + 1}]}
+        ),
+    )
     ids, calls = purge(sql, client, work)
     data, _ = read({"since": boundary})
     if set(data["removedFiles"]) != set(ids) or data["removedFolders"] != [folder]:
         raise ValueError("Deletion delta incorrect")
-    overlapping_commits(
-        db, sql, read, data["boundary"], [i for i in folders if i != folder]
-    )
+    overlapping_commits(db, sql, read, data["boundary"], client)
     verify_revision_pairs(sql, client)
     if int(calls) > 35:
         raise ValueError("Unbounded purge statements")
@@ -163,7 +197,7 @@ def purge(sql, client, work):
     )
     print(f"purge {(time.perf_counter()-start)*1000:.2f}ms", flush=True)
     calls = sql(
-        "SELECT sum(calls) FROM pg_stat_statements WHERE query ~* '^(select|update|delete) ' AND query NOT LIKE '%pg_stat_statements%'"
+        "SELECT sum(calls) FROM pg_stat_statements WHERE toplevel AND query ~* '^(select|update|delete|insert) ' AND query NOT LIKE '%pg_stat_statements%'"
     )
     print(f"purge statements={calls}", flush=True)
     if (
