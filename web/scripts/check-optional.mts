@@ -62,8 +62,18 @@ async function browse(origin: string) {
         return route.fulfill({
           json: { username: "viewer", accountId, csrf: "mock" },
         });
-      if (url.pathname === "/api/directories")
-        return route.fulfill({ json: folders });
+      if (url.pathname === "/api/search-index")
+        return route.fulfill({
+          json: {
+            vaultId,
+            boundary: "1",
+            next: null,
+            folders: url.searchParams.has("since") ? [] : folders,
+            files: [],
+            removedFolders: [],
+            removedFiles: [],
+          },
+        });
       if (url.pathname === "/api/library")
         return route.fulfill({
           json: {
