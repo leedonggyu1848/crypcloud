@@ -15,60 +15,25 @@ import {
 } from "lucide-react";
 import { useLayout, size, sections } from "./library";
 import * as api from "../api/generated/client";
-function Wave() {
-  return (
-    <svg
-      className="wave"
-      preserveAspectRatio="none"
-      viewBox="0 0 700 150"
-      aria-hidden
-    >
-      {Array.from({ length: 48 }, (_, i) => {
-        const t = i / 48;
-        return (
-          <path
-            key={i}
-            d={`M0 ${78 + t * 97} C130 ${136 + 60 * t} 198 ${7 + 225 * t} 335 ${69 + 60 * t} S490 ${-42 + 233 * t} 612 ${26 + 113 * t} Q660 ${54 + 70 * t} 710 ${22 + 104 * t}`}
-            stroke="currentColor"
-            fill="none"
-            opacity={0.64 - 0.5 * t}
-            strokeWidth=".8"
-          />
-        );
-      })}
-    </svg>
-  );
-}
+
 function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
+  const ratio = data?.limit ? data.used / data.limit : undefined;
   return (
-    <>
-      {" "}
-      <div className="hero">
-        <Wave />
-
-        <div>
-          <span
-            className="key-state"
-
-            title={opened ? "로컬 키 사용 중" : "로컬 키 잠김"}
-          >
-            <span className="sr-only">
-              {opened ? "로컬 키 사용 중" : "로컬 키 잠김"}
-            </span>
-            {opened ? <LockOpen /> : <Lock />}
-          </span>
-          <strong>{size(data?.used || 0)}</strong>{" "}
-          <small>/ {size(data?.limit || 0)}</small>
-        </div>
-        <progress
-          aria-label="저장 공간"
-          value={data?.used || 0}
-          max={data?.limit || 1}
-        />
-      </div>
-    </>
+    <div className="capacity">
+      <span>
+        <strong>{data ? size(data.used) : "—"}</strong> /{" "}
+        {data ? size(data.limit) : "—"}
+      </span>
+      <progress aria-label="저장 공간" value={ratio} max={1} />
+      <span>{ratio === undefined ? "—" : `${+(ratio * 100).toFixed(1)}%`}</span>
+      <span className="key-state">
+        {opened ? <LockOpen /> : <Lock />}
+        {opened ? "로컬 키 사용 중" : "로컬 키 잠김"}
+      </span>
+    </div>
   );
 }
+
 function Selection({
   hasNextPage,
   multi,
@@ -163,7 +128,7 @@ export function LibraryHeader(state: WorkspaceState) {
   } = state;
   return (
     <>
-      <Capacity {...state} />{" "}
+      <Capacity {...state} />
       <div className="path">
         <button onClick={() => nav("")}>내 저장소</button>
         {trail.map((f) => (
