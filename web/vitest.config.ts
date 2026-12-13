@@ -8,6 +8,8 @@ export default defineConfig({
       provider: "v8",
       include: [
         "src/library/library.ts",
+        "src/library/nameIndex.ts",
+        "src/library/pages.ts",
         "src/library/folders.ts",
         "src/transfer/resume.ts",
         "src/transfer/parts.ts",

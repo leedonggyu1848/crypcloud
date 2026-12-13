@@ -2,7 +2,6 @@ import { MotionConfig } from "motion/react";
 import { Layers, PanelLeft, Lock, KeyRound, LogOut, X } from "lucide-react";
 import { usePercent, useWorkspace, type WorkspaceState } from "./useWorkspace";
 import { useLayout, sections, icons } from "./library";
-import { lock } from "../vault/keys";
 import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
@@ -15,7 +14,6 @@ function Sidebar({
   busy,
   opened,
   setOpened,
-  rename,
   query,
   close,
   show,
@@ -30,7 +28,6 @@ function Sidebar({
   | "busy"
   | "opened"
   | "setOpened"
-  | "rename"
   | "query"
   | "close"
   | "show"
@@ -87,9 +84,7 @@ function Sidebar({
             title={opened ? "키 잠금" : "키 관리"}
             onClick={() => {
               if (opened) {
-                lock();
                 setOpened(false);
-                rename({});
                 query("");
                 close();
               } else show("키 관리");

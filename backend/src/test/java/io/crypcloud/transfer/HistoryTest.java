@@ -3,6 +3,7 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.library.FolderTrash;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
 import java.time.Instant;
@@ -23,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 @AutoConfigureMockMvc
 class HistoryTest {
     @Autowired Library library;
+    @Autowired FolderTrash folders;
     @Autowired Transfers transfers;
     @Autowired Cleanup cleanup;
     @Autowired ContentReader reader;
@@ -193,5 +195,30 @@ class HistoryTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> transfers.thumbnail(b.version(), cover, Part.digest(cover)))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    @WithMockUser("history-parent-trash")
+    void restoreRequiresFreshRevisionAfterParentLeavesTrash() {
+        var parent = library.saveFolder(null, null, "parent", 0);
+        var child = library.saveFolder(null, parent.id(), "child", 0);
+        var first = publish(child.id(), null, Mode.PLAIN);
+        var current = publish(child.id(), first, Mode.PLAIN);
+        var id = current.id();
+        folders.trash(parent.id(), parent.revision());
+        assertThatThrownBy(() -> transfers.versions(id))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(
+                        () -> transfers.restoreVersion(id, current.revision() + 1, first.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        folders.restore(parent.id(), parent.revision() + 1);
+        assertThatThrownBy(() -> transfers.restoreVersion(id, current.revision(), first.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        var refreshed = library.browse().files().getFirst();
+        assertThat(refreshed.version()).isEqualTo(current.version());
+        transfers.restoreVersion(id, refreshed.revision(), first.version());
+        var restored = library.browse().files().getFirst();
+        assertThat(restored.version()).isEqualTo(first.version());
+        assertThat(restored.folderId()).isEqualTo(child.id());
     }
 }

@@ -62,11 +62,14 @@ export function Versions({
           { signal },
         );
       } catch (cause) {
-        if (cause instanceof ApiError && [404, 409].includes(cause.status))
+        if (cause instanceof ApiError && [404, 409].includes(cause.status)) {
+          // The dialog holds the revision selected before the library refresh.
+          state.close();
           throw Error(
-            "버전이 만료되었거나 파일이 변경되었습니다. 파일 정보를 다시 열어 확인하세요.",
+            "이미 복원되었거나 파일이 변경되었을 수 있습니다. 파일 정보를 다시 열어 현재 버전과 만료 여부를 확인하세요.",
             { cause },
           );
+        }
         throw cause;
       }
     });

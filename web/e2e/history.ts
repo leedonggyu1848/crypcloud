@@ -72,10 +72,28 @@ async function raceTabs(page: Page) {
     await Promise.all(
       tabs.map((tab) => tab.getByRole("button", { name: "버전 복원" }).click()),
     );
-    const statuses = (await Promise.all(responses)).map((response) =>
-      response.status(),
-    );
+    const results = await Promise.all(responses);
+    const statuses = results.map((response) => response.status());
     expect(statuses.toSorted((a, b) => a - b)).toEqual([200, 409]);
+    const loser = tabs[statuses.indexOf(409)]!;
+    await expect(loser.getByRole("alert")).toContainText("이미 복원");
+    const name = loser === page ? "secret.txt" : "암호화된 파일";
+    await loser
+      .getByRole("article")
+      .filter({ hasText: "4 MiB" })
+      .getByRole("button", { name, exact: true })
+      .click();
+    await loser.getByText("이전 버전", { exact: true }).click();
+    await expect(loser.getByText(/17 B · 일반/)).toBeVisible();
+    loser.once("dialog", (dialog) => dialog.accept());
+    const retry = loser.waitForResponse((response) =>
+      response.url().includes("/restore?revision="),
+    );
+    await loser.getByRole("button", { name: "버전 복원" }).click();
+    expect((await retry).status()).toBe(200);
+    await expect(
+      loser.getByRole("button", { name: "changed.txt", exact: true }),
+    ).toBeVisible();
   } finally {
     await other.close();
   }

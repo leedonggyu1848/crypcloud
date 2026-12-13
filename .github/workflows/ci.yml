@@ -48,6 +48,9 @@ jobs:
       - name: Format, lint, typecheck and test web
         run: npm run check
         working-directory: web
+      - name: Exercise the browser name index in Chrome
+        run: node scripts/check-index.mjs
+        working-directory: web
       - name: Build web assets
         run: npm run build
         working-directory: web
