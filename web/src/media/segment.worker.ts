@@ -1,4 +1,5 @@
-import { expose, transfer } from "comlink";
+import { inspect, transcode, standard, type Profile } from "./transcode";
+import { expose, transfer, releaseProxy } from "comlink";
 import { createFile, MP4BoxBuffer, DataStream, type Sample } from "mp4box";
 async function readIndex(file: File, signal: AbortSignal) {
   const movie = createFile(false);
@@ -30,7 +31,7 @@ function trackPlan(movie: Movie) {
     [audio] = info.audioTracks;
   if (
     !video?.codec.startsWith("avc1") ||
-    (audio && !audio.codec.startsWith("mp4a")) ||
+    (audio && !audio.codec.startsWith("mp4a.40.")) ||
     info.isFragmented
   )
     throw Error("지원하지 않는 코덱");
@@ -75,7 +76,10 @@ async function loadSamples(file: File, group: Sample[]) {
     throw Error("영상 구간 크기 초과");
   const buffer = await file.slice(first, last).arrayBuffer();
   for (const sample of group) {
-    sample.data = new Uint8Array(buffer, sample.offset - first, sample.size);
+    // MP4Box.createFragment reads sample.data.buffer, ignoring view offsets.
+    // Interleaved samples therefore each need their own exact backing buffer.
+    const offset = sample.offset - first;
+    sample.data = new Uint8Array(buffer.slice(offset, offset + sample.size));
     sample.alreadyRead = sample.size;
   }
 }
@@ -123,6 +127,32 @@ async function open(file: File) {
 }
 let plan: Awaited<ReturnType<typeof open>>;
 const worker = {
+  async inspect(file: File, profile?: Profile) {
+    const result = await inspect(file, profile);
+    if (!result.profile && !result.problem) {
+      try {
+        await open(file);
+      } catch {
+        return inspect(file, standard);
+      }
+    }
+    return result;
+  },
+  async transcode(
+    file: File,
+    profile: Profile,
+    save: ((data: ArrayBuffer, index: number) => Promise<void>) & {
+      [releaseProxy]?: () => void;
+    },
+  ) {
+    try {
+      return await transcode(file, profile, (data, i) =>
+        save(transfer(data, [data]), i),
+      );
+    } finally {
+      save[releaseProxy]?.();
+    }
+  },
   async start(file: File) {
     plan = await open(file);
     return transfer({ durations: plan.durations, init: plan.init }, [

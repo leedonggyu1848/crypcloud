@@ -16,6 +16,7 @@ export async function uploadBatch(
     saved: () => void,
     resumable: () => void,
   ) => Promise<void>,
+  concurrency = 3,
 ) {
   const result = [...rows];
   const queue = rows
@@ -57,7 +58,9 @@ export async function uploadBatch(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, queue.length) }, worker),
+  );
   update(result);
   if (failures.length) throw failures[0];
   if (next < queue.length) signal.throwIfAborted();

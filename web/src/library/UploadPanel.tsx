@@ -1,20 +1,16 @@
-import {
-  FilePlus,
-  FolderOpen,
-  KeyRound,
-  Upload,
-  Info,
-  Lock,
-  LockOpen,
-} from "lucide-react";
+import { FilePlus, FolderOpen, KeyRound, Upload, Info } from "lucide-react";
 import { hasDuplicate } from "./duplicates";
 import { uploadBatch } from "./uploads";
 import { useEffect, useState, useMemo } from "react";
 import type { WorkspaceState } from "./useWorkspace";
-import { size } from "./library";
 import { upload } from "../transfer/upload";
 import { thumbnail } from "../media/thumbnail";
 import { folderResolver, importProblem } from "./folders";
+import { packageVideo } from "../media/packageVideo";
+import type { VideoPlan } from "../media/transcode";
+import { useVideoPlans } from "./useVideoPlans";
+import { Protection } from "./Protection";
+
 function FilePicker({
   blocked,
   busy,
@@ -127,85 +123,6 @@ function FilePicker({
     </>
   );
 }
-function Protection({
-  uploads,
-  setUploads,
-  busy,
-  stream,
-  enableStream,
-}: Pick<
-  WorkspaceState,
-  "uploads" | "setUploads" | "busy" | "stream" | "enableStream"
->) {
-  return (
-    <>
-      {" "}
-      {uploads.map(({ file: f, secure, status, resumable }, i) => (
-        <label key={i} className="upload-row">
-          <span>
-            {f.webkitRelativePath || f.name}
-            <small>
-              {size(f.size)} · {status}
-            </small>
-          </span>
-          {secure ? <Lock /> : <LockOpen />}
-          <select
-            disabled={busy || status === "저장 완료"}
-            value={secure ? "secure" : "plain"}
-            onChange={(e) =>
-              setUploads(
-                uploads.map((row, j) =>
-                  j === i
-                    ? {
-                        ...row,
-                        secure: e.target.value === "secure",
-                        resumable: false,
-                      }
-                    : row,
-                ),
-              )
-            }
-          >
-            <option value="secure">암호화</option>
-            <option value="plain">비암호화</option>
-          </select>
-          {resumable && (
-            <small>
-              이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
-              선택하면 이어서 올릴 수 있습니다.
-            </small>
-          )}
-        </label>
-      ))}
-      {uploads.some(({ file: f }) => f.type === "video/mp4") && (
-        <div className="flex">
-          <label className="stream">
-            MP4 재생용 사본
-            <input
-              type="checkbox"
-              role="switch"
-              aria-checked={stream}
-              checked={stream}
-              disabled={busy}
-              onChange={(e) => enableStream(e.target.checked)}
-            />
-          </label>
-          <details>
-            <summary aria-label="사본 저장 안내">
-              <Info />
-            </summary>
-            저장 공간을 추가로 사용합니다.
-          </details>
-        </div>
-      )}
-      {uploads.some((row) => !row.secure) && (
-        <p className="warning">
-          서버에서 비암호화 파일의 이름과 내용을 볼 수 있습니다.
-        </p>
-      )}
-    </>
-  );
-}
 function useImportCheck(state: WorkspaceState) {
   const { opened, uploads, folder, folders } = state;
   const pending = useMemo(
@@ -229,6 +146,7 @@ function useImportCheck(state: WorkspaceState) {
   return { pending, problem, needsKey };
 }
 export function UploadPanel(state: WorkspaceState) {
+  const plans = useVideoPlans(state);
   const { uploads, busy, show } = state;
   const { pending, problem, needsKey } = useImportCheck(state);
   return (
@@ -249,7 +167,7 @@ export function UploadPanel(state: WorkspaceState) {
           새 폴더명 암호화 (해제 시 서버에 공개)
         </label>
       )}
-      <Protection {...state} />{" "}
+      <Protection plans={plans} {...state} />{" "}
       {problem && <p role="alert">{problem.message}</p>}
       {!!pending.length &&
         (!problem || problem.unlock) &&
@@ -259,16 +177,18 @@ export function UploadPanel(state: WorkspaceState) {
             {problem?.unlock ? "키 잠금 해제" : "키 설정"}
           </button>
         ) : (
-          <UploadButton state={state} count={pending.length} />
+          <UploadButton plans={plans} state={state} count={pending.length} />
         ))}
     </>
   );
 }
 
 function UploadButton({
+  plans,
   state,
   count,
 }: {
+  plans?: Map<File, VideoPlan>;
   state: WorkspaceState;
   count: number;
 }) {
@@ -288,7 +208,7 @@ function UploadButton({
   } = state;
   return (
     <button
-      disabled={busy || !data}
+      disabled={busy || !data || (stream && !plans)}
       className="primary"
       onClick={() =>
         (!item ||
@@ -297,6 +217,7 @@ function UploadButton({
           )) &&
         run(async (signal) => {
           let failed = false;
+          let copyFailed = false;
           const resolve = folderResolver(folder, folders, state.protectFolders);
           await uploadBatch(
             uploads,
@@ -305,27 +226,36 @@ function UploadButton({
             setUploads,
             async ({ file: f, secure }, report, saved, resumable) => {
               signal.throwIfAborted();
+              const plan = plans?.get(f);
+              const copy = plan && !plan.problem;
               const v = await upload(
                 f,
                 await resolve(f, signal),
                 secure,
                 signal,
-                (n) => report(stream && f.type === "video/mp4" ? n / 2 : n),
+                (n) => report(copy ? n / 2 : n),
                 data!.vaultId,
                 item,
                 resumable,
                 item ? () => state.guard([item], signal) : undefined,
               );
               saved();
-              if (stream && f.type === "video/mp4") {
+              if (copy) {
                 try {
-                  const { packageVideo } =
-                    await import("../media/packageVideo");
-                  await packageVideo(f, v, secure, signal, (n) =>
-                    report(0.5 + n / 2),
+                  await packageVideo(
+                    f,
+                    v,
+                    secure,
+                    signal,
+                    (n) => report(0.5 + n / 2),
+                    plan,
                   );
                 } catch {
-                  failed = true;
+                  if (signal.aborted)
+                    throw Error(
+                      "사본 생성을 취소했습니다. 저장한 원본은 다운로드할 수 있습니다.",
+                    );
+                  copyFailed = true;
                 }
               }
               if (!secure)
@@ -333,12 +263,15 @@ function UploadButton({
                   if (!signal.aborted) failed = true;
                 });
             },
+            stream ? 1 : 3,
           );
           nav(folder);
-          if (failed)
+          if (copyFailed)
             notify(
-              "원본을 저장했습니다. 일부 썸네일 또는 재생용 사본을 만들지 못했습니다.",
+              "원본 저장 완료 · 재생 사본 실패. 원본 교체 여부, 연결과 저장 공간을 확인하고 원본을 다운로드하세요.",
             );
+          else if (failed)
+            notify("원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.");
         })
       }
     >
