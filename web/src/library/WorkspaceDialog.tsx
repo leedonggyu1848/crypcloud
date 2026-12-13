@@ -1,3 +1,6 @@
+import { Conversion, FolderOption } from "./FolderOptions";
+import { folderTargets } from "./folderTargets";
+import { folderChange, unknownName } from "./folderNames";
 import { Versions } from "./Versions";
 import { MovePanel } from "./MovePanel";
 import { ProtectionIcon } from "./ProtectionIcon";
@@ -33,34 +36,15 @@ function fieldsFor({
   const parent = dir ? dir.parentId || "" : item ? item.folderId || "" : folder;
   return {
     parent,
-    locked: !!item && needsKey(item),
+    locked: item ? needsKey(item) : !!dir && unknownName(dir),
     name: item?.display || dir?.name || "",
   };
 }
-function Editor({
-  panel,
-  dir,
-  item,
-  folder,
-  run,
-  nav,
-  folders,
-  busy,
-  needsKey,
-}: Pick<
-  WorkspaceState,
-  | "panel"
-  | "dir"
-  | "item"
-  | "folder"
-  | "run"
-  | "nav"
-  | "folders"
-  | "busy"
-  | "needsKey"
->) {
+function Editor(state: WorkspaceState) {
+  const { panel, dir, item, folder, run, nav, folders, busy, needsKey } = state;
   const { parent, locked, name } = fieldsFor({ dir, item, folder, needsKey });
-  const isEdit = panel === "폴더 관리" || panel === "파일 정보";
+
+  const isEdit = !!dir || panel === "파일 정보";
 
   return (
     <>
@@ -74,13 +58,7 @@ function Editor({
               title = text(values, "title").trim(),
               location = text(values, "location") || undefined;
             if (!title) return;
-            void run(async () => {
-              if (dir)
-                return api.updateFolder(dir.id, {
-                  name: title,
-                  parentId: location,
-                  revision: dir.revision,
-                });
+            void run(async (signal) => {
               if (item)
                 return api.changeFile(item.id, {
                   metadataId: item.metadataId ?? undefined,
@@ -98,10 +76,16 @@ function Editor({
                   folderId: location,
                   revision: item.revision,
                 });
-              await api.createFolder({
-                name: title,
-                parentId: folder || undefined,
-              });
+              const protect = !!dir?.sealedName || values.has("protect");
+              const change = await folderChange(
+                folders,
+                dir ? location : folder || undefined,
+                title,
+                protect,
+                dir,
+              );
+              if (dir) return api.updateFolder(dir.id, change, { signal });
+              await api.createFolder(change, { signal });
               nav(folder);
             });
           }}
@@ -116,18 +100,17 @@ function Editor({
               defaultValue={name}
             />
           </label>
+          {!item && <FolderOption {...state} />}
           {isEdit && (
             <label>
               위치
               <select name="location" defaultValue={parent}>
                 <option value="">내 저장소</option>
-                {folders
-                  .filter((f) => f.id !== dir?.id)
-                  .map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
+                {folderTargets(folders, dir).map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {state.path(f.id)}
+                  </option>
+                ))}
               </select>
             </label>
           )}
@@ -136,6 +119,7 @@ function Editor({
           </button>
         </form>
       )}
+      {panel === "새 폴더" && <Conversion {...state} />}
       {dir && panel === "폴더 관리" && (
         <button
           title="폴더를 휴지통으로 이동"
@@ -332,12 +316,23 @@ export function WorkspaceDialog({
               }}
             />
           )}
+          {panel === "폴더 관리" && !state.dir && (
+            <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>
+          )}
           {panel === "파일 이동" && <MovePanel {...state} />}
           {panel === "업로드" && <UploadPanel {...state} />}
           {panel === "파일 정보" ? (
             <FileActions {...state} />
           ) : (
-            <Editor {...state} />
+            <Editor
+              key={JSON.stringify([
+                state.dir?.id,
+                state.dir?.revision,
+                state.dir?.sealedName,
+                state.dir?.nameState,
+              ])}
+              {...state}
+            />
           )}{" "}
           <Preview {...state} />
           {status}

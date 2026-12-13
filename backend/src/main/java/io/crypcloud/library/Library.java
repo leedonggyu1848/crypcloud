@@ -2,7 +2,6 @@ package io.crypcloud.library;
 
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
-import java.text.Normalizer;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -42,9 +41,17 @@ public class Library {
         this.limit = limit;
     }
 
-    public record Directory(UUID id, UUID parentId, String name, long revision, boolean trashed) {
+    public record Directory(
+            UUID id,
+            UUID parentId,
+            String name,
+            long revision,
+            boolean trashed,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    String sealedName) {
         Directory(Folder f) {
-            this(f.id, f.parentId, f.name, f.revision, f.trashRoot != null);
+            this(f.id, f.parentId, f.name, f.revision, f.trashRoot != null, f.sealedName);
         }
     }
 
@@ -176,28 +183,26 @@ public class Library {
     }
 
     public Directory saveFolder(UUID id, UUID parent, String raw, long revision) {
+        return saveFolder(id, new DirectoryChange(parent, raw, revision, null, null));
+    }
+
+    List<Folder> siblings(String owner, UUID parent, UUID exclude) {
+        return folders.findByOwnerIdAndParentId(owner, parent).stream()
+                .filter(f -> f.trashRoot == null && !f.id.equals(exclude))
+                .toList();
+    }
+
+    public Directory saveFolder(UUID id, DirectoryChange change) {
         var v = vaults.lock();
-        var name = Normalizer.normalize(raw.strip(), Normalizer.Form.NFC);
-        require(
-                !name.isBlank()
-                        && !Set.of(".", "..").contains(name)
-                        && !name.contains("/")
-                        && !name.contains("\\"));
+        var parent = change.parentId();
         for (var ancestor = parent; ancestor != null; ancestor = folder(ancestor).parentId)
             require(!ancestor.equals(id));
         var f = id == null ? new Folder() : folder(id);
-        require(f.revision == revision);
-        require(
-                folders.findByOwnerIdAndParentId(v.ownerId(), parent).stream()
-                        .noneMatch(
-                                other ->
-                                        other.trashRoot == null
-                                                && other.name.equals(name)
-                                                && !other.id.equals(id)));
+        require(f.revision == change.revision());
         if (id == null) f.id = UUID.randomUUID();
         f.ownerId = v.ownerId();
+        change.apply(f, siblings(v.ownerId(), parent, id), v.keyCheck() != null);
         f.parentId = parent;
-        f.name = name;
         return new Directory(folders.saveAndFlush(f));
     }
 

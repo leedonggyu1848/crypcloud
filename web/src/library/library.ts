@@ -1,4 +1,5 @@
 import { nameKey } from "./names";
+import { unknownName } from "./folderNames";
 import type { nameIndex } from "./nameIndex";
 import { create } from "zustand";
 import {
@@ -60,7 +61,10 @@ function folderTrail(tree: Map<string, Folder>, current: string) {
   return trail.toReversed();
 }
 
-function activeFolders(data?: Library, indexed?: ReadonlyMap<string, Folder>) {
+function activeFolders(
+  data?: Library,
+  indexed?: ReadonlyMap<string, Folder>,
+): Folder[] {
   const folders = indexed ? [...indexed.values()] : (data?.folders ?? []);
   return folders.filter((f) => !f.trashed);
 }
@@ -86,15 +90,19 @@ export function visibleEntries(
     );
   const query = search.trim().toLowerCase();
   const matches = (name: string) => name.toLowerCase().includes(query);
-  const dirs = global
+  const dirs: Folder[] = global
     ? filter === 0
       ? global.dirs
       : []
     : trash
-      ? data?.folders.filter((f) => f.trashed && matches(f.name)) || []
+      ? data?.folders.filter(
+          (f) => f.trashed && (!query || (!unknownName(f) && matches(f.name))),
+        ) || []
       : filter === 0
         ? folders.filter(
-            (f) => (f.parentId || "") === folder && matches(f.name),
+            (f) =>
+              (f.parentId || "") === folder &&
+              (!query || (!unknownName(f) && matches(f.name))),
           )
         : [];
   const candidates = global

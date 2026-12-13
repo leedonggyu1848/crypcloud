@@ -27,7 +27,9 @@ export default function KeyPanel({
           <span aria-current={created ? "step" : undefined}>2 키 등록</span>
         </div>
       )}
-      <p className="warning">키 분실 시 암호화 파일을 복구할 수 없습니다.</p>
+      <p className="warning">
+        키 분실 시 암호화 파일과 보호된 폴더명을 복구할 수 없습니다.
+      </p>
       <label>
         키 파일 비밀번호 · 선택
         <input

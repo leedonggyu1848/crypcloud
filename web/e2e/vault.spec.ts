@@ -1,7 +1,8 @@
+import { captureLegacy } from "./legacy.ts";
 import { verifyHistory } from "./history.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 
 import { snapshotSchema, keySchema } from "../src/api/schemas.ts";
 import { verifyPageSort, verifyVaultSearch } from "./search.ts";
@@ -121,23 +122,6 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
     if (!process.env.E2E_CAPTURE) await verifyHistory(page, click, content);
   }
 });
-async function captureLegacy(
-  page: Page,
-  url: string,
-  pass: string,
-  key: Buffer,
-) {
-  if (process.env.E2E_CAPTURE) {
-    const library = snapshotSchema.parse(
-      await (await page.request.get(url + "/api/library")).json(),
-    );
-    await writeFile(
-      process.env.E2E_CAPTURE,
-      JSON.stringify({ library, pass, key: key.toString("base64") }),
-      { mode: 0o600, flag: "wx" },
-    );
-  }
-}
 async function verifyVideoCover(page: Page, video: string) {
   const chooser = page.locator("input[type=file]");
   const click = (name: string) =>

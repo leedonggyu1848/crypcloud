@@ -78,18 +78,24 @@ public class FolderTrash {
     }
 
     public void restore(UUID id, long revision) {
+        restore(id, revision, null);
+    }
+
+    public void restore(UUID id, long revision, DirectoryChange change) {
         var owner = vaults.lock().ownerId();
         var root = folders.findByIdAndOwnerId(id, owner).orElseThrow(Library::missing);
         require(id.equals(root.trashRoot) && root.trashed != null && revision == root.revision);
-        var siblings = folders.findByOwnerIdAndParentId(owner, root.parentId);
-        var taken = new HashSet<String>();
-        siblings.stream().filter(f -> f.trashRoot == null).forEach(f -> taken.add(f.name));
-        if (taken.contains(root.name)) {
-            String base = root.name.substring(0, Math.min(225, root.name.length()));
-            int i = 1;
-            do {
-                root.name = base + " (복원 " + i++ + ")";
-            } while (taken.contains(root.name));
+        if (root.parentId != null) library.folder(root.parentId);
+        var active = library.siblings(owner, root.parentId, id);
+        if (change != null) {
+            require(java.util.Objects.equals(root.parentId, change.parentId()));
+            require((root.sealedName == null) == (change.sealedName() == null));
+            change.apply(root, active, vaults.snapshot().keyCheck() != null);
+        } else {
+            require(
+                    root.sealedName == null
+                            && active.stream().noneMatch(f -> f.sealedName != null));
+            restorePlain(root, active);
         }
         db.update(
                 "update entry set trashed=null,revision=revision+1 where owner_id=? and folder_id in (select id from folder where owner_id=? and trash_root=?)",
@@ -103,5 +109,17 @@ public class FolderTrash {
                 id);
         root.trashRoot = null;
         root.trashed = null;
+    }
+
+    private static void restorePlain(Folder root, List<Folder> siblings) {
+        var taken = new HashSet<String>();
+        siblings.stream().filter(f -> f.trashRoot == null).forEach(f -> taken.add(f.name));
+        if (taken.contains(root.name)) {
+            String base = root.name.substring(0, Math.min(225, root.name.length()));
+            int i = 1;
+            do {
+                root.name = base + " (복원 " + i++ + ")";
+            } while (taken.contains(root.name));
+        }
     }
 }

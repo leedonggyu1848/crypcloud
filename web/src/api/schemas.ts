@@ -5,6 +5,7 @@ const folder = z.object({
   id,
   parentId: id.nullable(),
   name: z.string(),
+  sealedName: z.string().optional(),
   revision: count,
   trashed: z.boolean(),
 });
@@ -36,7 +37,9 @@ export const snapshotSchema = z.object({
 });
 export type Library = z.infer<typeof snapshotSchema>;
 export type Item = z.infer<typeof item>;
-export type Folder = z.infer<typeof folder>;
+export type Folder = z.infer<typeof folder> & {
+  nameState?: "opened" | "pending" | "failed";
+};
 const salt = z.string().base64().length(44);
 const range = z.object({ first: count, salt });
 export const checkpointSchema = z.object({

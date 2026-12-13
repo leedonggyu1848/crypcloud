@@ -1,3 +1,4 @@
+import { folderOrder } from "./folderNames";
 import { sortFiles, type Sort } from "./sort";
 import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { useNameIndex } from "./useNameIndex";
 import { lock } from "../vault/keys";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
-import type { Folder } from "../api/schemas";
+
 function usePanelEffects(panel: Panel | undefined) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -145,8 +146,15 @@ function useSearch(
     filter === 4,
     custom || filtered || !!search.trim() || multi || filter !== 0,
   );
-  const { data, vaultSearch } = library;
-  const { index, opened, setOpened, names, failed } = useNameIndex(library);
+  const { vaultSearch } = library;
+  const {
+    display: data,
+    index,
+    opened,
+    setOpened,
+    names,
+    failed,
+  } = useNameIndex(library);
   const descendingName = sort.field === "name" && !sort.ascending;
   const results = useMemo(() => {
     if (!vaultSearch) return undefined;
@@ -157,6 +165,13 @@ function useSearch(
   const entries = useMemo(
     () => visibleEntries(data, folder, search, filter, names, failed, results),
     [data, folder, search, filter, names, failed, results],
+  );
+  const dirs = useMemo(
+    () =>
+      vaultSearch
+        ? entries.dirs
+        : entries.dirs.toSorted(folderOrder(descendingName)),
+    [vaultSearch, entries.dirs, descendingName],
   );
   const sorting = custom && library.hasNextPage;
   const items = useMemo(() => {
@@ -188,7 +203,7 @@ function useSearch(
     opened,
     setOpened,
     items,
-    dirs: filtered ? [] : entries.dirs,
+    dirs: filtered ? [] : dirs,
     filters,
     filtered,
     setFilters,
@@ -201,8 +216,9 @@ export function useWorkspace(logout: () => Promise<void>) {
     [search, query] = useState("");
   const [panel, show] = useState<Panel>(),
     [item, pick] = useState<View>(),
-    [dir, edit] = useState<Folder>();
+    [editingId, edit] = useState<string>();
   const [uploads, setUploads] = useState<UploadRow[]>([]);
+  const [protectFolders, setProtectFolders] = useState(false);
   const [stream, enableStream] = useState(false);
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
@@ -213,7 +229,13 @@ export function useWorkspace(logout: () => Promise<void>) {
     library.refetch,
   );
   const input = usePanelEffects(panel);
-  const partial = panel === "업로드" || panel === "파일 정보" || multi || trash;
+  const partial =
+    panel === "새 폴더" ||
+    panel === "폴더 관리" ||
+    panel === "업로드" ||
+    panel === "파일 정보" ||
+    multi ||
+    trash;
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, true, partial);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
@@ -222,6 +244,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   const { open, preview, display } = usePreview(needsKey, show, read, progress);
   function close() {
     enableStream(false);
+    setProtectFolders(false);
     show(undefined);
     display(undefined);
     setUploads([]);
@@ -244,6 +267,8 @@ export function useWorkspace(logout: () => Promise<void>) {
   function start(batch: File[], replacement?: View) {
     notify("");
     pick(replacement);
+    if (!batch.some((file) => file.webkitRelativePath))
+      setProtectFolders(false);
     setUploads(batch.map((file) => ({ file, secure: true, status: "대기" })));
     show("업로드");
   }
@@ -267,7 +292,9 @@ export function useWorkspace(logout: () => Promise<void>) {
     show,
     item,
     pick,
-    dir,
+    dir: editingId
+      ? results.folders.find((f) => f.id === editingId)
+      : undefined,
     edit,
     message,
     notify,
@@ -276,6 +303,8 @@ export function useWorkspace(logout: () => Promise<void>) {
     uploads,
     setUploads,
     preview,
+    protectFolders,
+    setProtectFolders,
     stream,
     enableStream,
     control,

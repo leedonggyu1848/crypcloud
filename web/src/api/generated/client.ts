@@ -5,14 +5,22 @@
  * OpenAPI spec version: v0
  */
 import { request } from '../http';
+export type DirectoryChangeSiblings = {[key: string]: number};
+
 export interface DirectoryChange {
   /**
      * @minLength 0
      * @maxLength 255
      */
-  name: string;
+  name?: string;
   parentId?: string;
   revision?: number;
+  /**
+     * @minLength 0
+     * @maxLength 2048
+     */
+  sealedName?: string;
+  siblings?: DirectoryChangeSiblings;
 }
 
 export interface Directory {
@@ -20,6 +28,7 @@ export interface Directory {
   name?: string;
   parentId?: string;
   revision?: number;
+  sealedName?: string;
   trashed?: boolean;
 }
 
@@ -765,14 +774,13 @@ export const getRestoreFolderUrl = (id: string,
 }
 
 export const restoreFolder = async (id: string,
-    params: RestoreFolderParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+    params: RestoreFolderParams,
+    directoryChange?: DirectoryChange, options?: Parameters<typeof request>[1]): Promise<void> => {
 
   return request<void>(getRestoreFolderUrl(id,params),
   {
     ...options,
-    method: 'POST'
-
-
+    ...jsonRequestOptions('POST', directoryChange, options?.headers)
   }
 );}
 
