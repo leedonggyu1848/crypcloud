@@ -1,4 +1,3 @@
-import type { PlaybackError } from "./playback";
 import { useEffect, useRef, useState } from "react";
 import {
   Maximize,
@@ -8,6 +7,17 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import type { Playback, PlaybackError, TransferSample } from "./playback";
+
+export interface StreamEvents {
+  onBuffered(sample: TransferSample, aheadSeconds: number): void;
+  onSeek(): void;
+}
+
+export type StreamFactory = (
+  playback: Playback,
+  events: StreamEvents,
+) => Stream;
 
 export type Stream = ((
   video: HTMLVideoElement,

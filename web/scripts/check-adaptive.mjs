@@ -1,0 +1,251 @@
+import { z } from "zod";
+import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { build } from "vite";
+
+const file = { version: randomUUID(), mode: "PLAIN" };
+const folder = await mkdtemp(join(tmpdir(), "adaptive-"));
+const origin = "http://127.0.0.1";
+/** @param {number} height */
+async function encode(height, kbps) {
+  execFileSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=" + (height * 16) / 9 + "x" + height + ":rate=24",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=880:sample_rate=48000",
+      "-vf",
+      "drawbox=w=64:h=64:color=black:t=fill,drawbox=w=64:h=64:color=white:t=fill:enable='between(mod(t,2),1,1.25)'",
+      "-af",
+      "volume=0:enable='not(between(mod(t,2),1,1.25))'",
+      "-t",
+      "64",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-g",
+      "96",
+      "-b:v",
+      kbps + "k",
+      "-minrate",
+      kbps + "k",
+      "-maxrate",
+      kbps + "k",
+      "-bufsize",
+      kbps + "k",
+      "-x264-params",
+      "nal-hrd=cbr",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "64k",
+      "-f",
+      "hls",
+      "-hls_time",
+      "4",
+      "-hls_segment_type",
+      "fmp4",
+      "-hls_segment_filename",
+      "%d.m4s",
+      "movie.m3u8",
+    ],
+    { cwd: folder },
+  );
+  const parts = await Promise.all(
+    Array.from({ length: 17 }, (_, i) =>
+      readFile(join(folder, i ? i - 1 + ".m4s" : "init.mp4")),
+    ),
+  );
+  const copy = {
+    id: randomUUID(),
+    height,
+    size: parts.reduce((s, p) => s + p.length, 0),
+  };
+  const manifest = JSON.stringify({
+    id: copy.id,
+    height,
+    source: file.version,
+    salt: Buffer.alloc(32).toString("base64"),
+    durations: Array(16).fill(4),
+  });
+  const digests = parts.map((part) =>
+    createHash("sha256").update(part).digest("hex"),
+  );
+  return { copy, parts, description: { manifest, digests } };
+}
+
+// Bits per millisecond. Split a transfer at each change of capacity.
+function duration(bytes, at) {
+  let bits = bytes * 8,
+    ms = 0;
+  for (const [end, speed] of [
+    [4000, 5000],
+    [28000, 420],
+    [Infinity, 5000],
+  ]) {
+    const time = Math.min(Math.max(0, end - at - ms), bits / speed);
+    bits -= time * speed;
+    ms += time;
+  }
+  return ms;
+}
+
+/** @param {import("playwright").Browser} browser
+ * @param {Awaited<ReturnType<typeof encode>>[]} variants */
+async function run(browser, variants, manual = false) {
+  const page = await browser.newPage();
+  const copies = variants.map((v) => v.copy);
+  let start;
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    const path = url.pathname;
+    if (
+      path === "/scripts/adaptive.html" ||
+      /^\/assets\/[\w-]+\.js$/.test(path)
+    )
+      return route.fulfill({ path: join(folder, "dist", path) });
+    if (path === "/api/versions/" + file.version + "/playback")
+      return route.fulfill({ json: copies });
+    const [, , , id, , index] = path.split("/");
+    const variant = variants.find((v) => v.copy.id === id);
+    if (!variant) return route.abort();
+    if (!index) return route.fulfill({ json: variant.description });
+    const body = variant.parts[Number(index)];
+    if (index !== "0" && !manual) {
+      start ??= performance.now();
+      if (process.env.TRACE)
+        process.stderr.write(
+          JSON.stringify([
+            variants.length,
+            variant.copy.height,
+            index,
+            Math.round(performance.now() - start),
+            body.length,
+          ]) + "\n",
+        );
+      await delay(duration(body.length, performance.now() - start));
+    }
+    return route.fulfill({ body });
+  });
+  page.on("pageerror", (error) => process.stderr.write(error.stack + "\n"));
+  await page.goto(origin + "/scripts/adaptive.html");
+  await page.evaluate((args) => window.mount(...args), [file, copies]);
+  if (manual) {
+    await checkManual(page, copies);
+    await page.close();
+    return undefined;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  let heap = 0,
+    backing = 0;
+  const deadline = performance.now() + 120000;
+  while (performance.now() < deadline) {
+    const { usedSize, backingStorageSize } = await cdp.send(
+      "Runtime.getHeapUsage",
+    );
+    heap = Math.max(heap, usedSize);
+    backing = Math.max(backing, backingStorageSize);
+    const result = z
+      .looseObject({
+        heights: z.array(z.number()),
+        offsets: z.array(z.number()),
+      })
+      .optional()
+      .parse(await page.evaluate(() => window.result));
+    if (result) {
+      await page.close();
+      return { ...result, heap, backing };
+    }
+    if (await page.locator('[role="alert"]').count())
+      throw Error("Playback failed");
+    await delay(250);
+  }
+  throw Error(
+    "Playback timeout " +
+      (await page.evaluate(
+        () =>
+          document.body.innerText +
+          " " +
+          document.querySelector("video")?.currentTime,
+      )),
+  );
+}
+
+/** @param {import("playwright").Page} page */
+async function checkManual(page, copies) {
+  const select = page.locator("select");
+  await select.selectOption(copies[0].id);
+  await page.waitForFunction(
+    () => document.querySelector("video")?.videoHeight === 360,
+  );
+  await page.locator("video").evaluate((v) => {
+    v.pause();
+    v.currentTime = 5.25;
+  });
+  await page.waitForFunction(() => !document.querySelector("video").seeking);
+  await select.selectOption(copies[1].id);
+  await page.waitForFunction(
+    () =>
+      document.querySelector("video").videoHeight === 720 &&
+      !document.querySelector("video").seeking,
+  );
+  const { paused, time } = await page.locator("video").evaluate(() => {
+    const video = document.querySelector("video");
+    return { paused: video.paused, time: video.currentTime };
+  });
+  assert(paused && Math.abs(time - 5.25) < 0.15);
+  assert.equal(await select.inputValue(), copies[1].id);
+  await select.selectOption("auto");
+  assert.equal(await select.inputValue(), "auto");
+}
+
+try {
+  const variants = [await encode(360, 320), await encode(720, 1400)];
+  await build({
+    configFile: false,
+    envFile: false,
+    logLevel: "error",
+    oxc: { jsx: { runtime: "automatic" } },
+    build: {
+      outDir: join(folder, "dist"),
+      rolldownOptions: { input: "scripts/adaptive.html" },
+    },
+  });
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--autoplay-policy=no-user-gesture-required"],
+  });
+  try {
+    const [fixed, auto] = await Promise.all([
+      run(browser, variants.slice(1)),
+      run(browser, variants),
+    ]);
+    process.stdout.write(
+      JSON.stringify({ chrome: browser.version(), fixed, auto }) + "\n",
+    );
+    assert.deepEqual(fixed.heights, [720]);
+    assert(auto.heights.includes(360) && auto.heights.includes(720));
+    assert(auto.offsets.length >= 28 && fixed.offsets.length >= 28);
+    await run(browser, variants, true);
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await rm(folder, { recursive: true, force: true });
+}

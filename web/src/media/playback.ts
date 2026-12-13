@@ -204,7 +204,7 @@ export async function loadRendition(
     cached.set(index, new Blob([data]));
     retained += data.byteLength;
   }
-  function segment(index: number, request: AbortSignal) {
+  function segment(index: number, request: AbortSignal, measurement = options) {
     const abort = AbortSignal.any([signal, request]);
     return checked(abort, visible, async () => {
       const expected = digests[index];
@@ -235,8 +235,8 @@ export async function loadRendition(
           )
         : bytes;
       abort.throwIfAborted();
-      options?.onTransfer({
-        generation: options.generation,
+      measurement?.onTransfer({
+        generation: measurement.generation,
         id: copy.id,
         index,
         bytes: body.size,

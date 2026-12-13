@@ -143,6 +143,35 @@ test("verification and byte limits precede decryption, aborted responses never e
   expect(onTransfer).not.toHaveBeenCalled();
 });
 
+test("only verified network reads with a playback observer produce adaptive samples", async () => {
+  const stream = await loadRendition(item, copy, signal);
+  const onTransfer = vi.fn();
+  const observer = { generation: 9, onTransfer };
+  fetcher.mockResolvedValueOnce(new Response(data));
+  await stream.segment(1, signal);
+  reply([copy]);
+  await stream.segment(1, signal, observer);
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  await expect(stream.segment(2, signal, observer)).rejects.toMatchObject({
+    kind: "auth",
+  });
+  fetcher.mockResolvedValueOnce(new Response("broken"));
+  await expect(stream.segment(2, signal, observer)).rejects.toMatchObject({
+    kind: "integrity",
+  });
+  expect(onTransfer).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(new Response(data));
+  await stream.segment(2, signal, observer);
+  expect(onTransfer).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      generation: 9,
+      id: copy.id,
+      index: 2,
+      bytes: data.byteLength,
+    }),
+  );
+});
+
 test("only transient transport failures are retryable", async () => {
   const stream = await loadRendition(item, copy, signal);
   for (const [status, kind] of [
