@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Transactional
 @PreAuthorize("hasRole('USER')")
 class Transfers {
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
     private final Vaults vaults;
     private final Library library;
     private final Originals originals;
@@ -79,19 +80,19 @@ class Transfers {
         o.retire();
     }
 
-    private void save(Original o, int index, byte[] data, String sha) {
+    private boolean save(Original o, int index, byte[] data, String sha) {
         require(Part.digest(data).equals(sha));
         var old = parts.findByOriginalIdAndOrdinal(o.id, index);
         if (old.isPresent()) {
             require(old.get().digest.equals(sha));
-            return;
+            return false;
         }
         var p = new Part();
         p.id = UUID.randomUUID();
         p.originalId = o.id;
         p.ordinal = index;
         p.digest = sha;
-        parts.saveAndFlush(p);
+        entities.persist(p);
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
@@ -99,7 +100,7 @@ class Transfers {
                         if (status == STATUS_ROLLED_BACK) store.delete(p.id);
                     }
                 });
-        store.put(p.id, data);
+        store.put(p.id, data);return true;
     }
 
     public void upload(UUID id, int index, byte[] data, String sha) {
@@ -110,15 +111,11 @@ class Transfers {
         if (o.sourceId != null) {
             reader.active(o.sourceId);
             require(data.length > 0 && data.length <= 32 * 1024 * 1024);
-            if (parts.findByOriginalIdAndOrdinal(id, index).isEmpty()) {
-                library.capacity(data.length);
-                o.sizeBytes += data.length;
-            }
         } else {
             long size = Math.min(Original.CHUNK, o.sizeBytes - (long) index * Original.CHUNK);
             require(data.length == size + (o.mode == Mode.ENCRYPTED ? 16 : 0));
         }
-        save(o, index, data, sha);
+        if(save(o,index,data,sha)&&o.sourceId!=null){library.capacity(data.length);o.sizeBytes+=data.length;}
         o.renew(Instant.now());
     }
 
