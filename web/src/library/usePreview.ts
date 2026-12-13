@@ -1,7 +1,35 @@
+import { dashMessage } from "../media/dashMessage";
+import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { useEffect, useState } from "react";
 import type { Item } from "../api/schemas";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
 import type { Panel, View } from "./library";
+
+export function isVideoItem(item: View) {
+  return (
+    mayHaveCopies(item) ||
+    item.mime.startsWith("video/") ||
+    /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(item.display)
+  );
+}
+
+export function mayHaveCopies(item: View) {
+  return !!item.playback || !!item.hasRenditions;
+}
+
+async function discover(item: View, signal: AbortSignal, dash: boolean) {
+  if (!mayHaveCopies(item)) return [];
+  try {
+    return await listRenditions(item, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof PlaybackError)) throw error;
+    if (dash) throw new Error(dashMessage(error), { cause: error });
+    if (error.kind !== "network") throw error;
+    // The original still goes through restore's manifest, size and part checks.
+    return [];
+  }
+}
 
 export function usePreview(
   needsKey: (item: View) => boolean,
@@ -14,6 +42,8 @@ export function usePreview(
   progress: (n: number) => void,
 ) {
   const [preview, display] = useState<{
+    copies?: Copy[];
+    dash?: boolean;
     url?: string;
     text?: string;
     truncated?: boolean;
@@ -25,18 +55,21 @@ export function usePreview(
     },
     [preview],
   );
-  function open(f: View) {
+  function open(f: View, dash = false) {
     if (needsKey(f)) {
       show("키 관리");
       return;
     }
     void run(
       async (signal) => {
-        if (f.playback) {
-          display({ mime: "stream" });
+        const copies = await discover(f, signal, dash);
+        if (copies.length) {
+          display({ mime: "stream", copies, dash });
           show("원본 열기");
           return;
         }
+        if (dash)
+          throw Error("DASH 재생 사본이 없습니다. 원본을 다운로드하세요.");
         const blob = await restore(f, signal, progress, true);
         if (!blob) return;
         const mime = blob.type;

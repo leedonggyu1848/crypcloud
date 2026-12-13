@@ -49,7 +49,7 @@ export async function verifyNativeFallback(page: Page) {
     .setInputFiles({ name, buffer, mimeType: "video/mp4" });
   await expect(
     page.getByRole("switch", { name: /MP4 재생용 사본/ }),
-  ).toHaveAccessibleDescription(/H.264\/AAC/);
+  ).toHaveAccessibleDescription(/원본을 다운로드/);
   await button(page, "1개 업로드").click();
   await button(page, name).click();
   await button(page, "재생").click();

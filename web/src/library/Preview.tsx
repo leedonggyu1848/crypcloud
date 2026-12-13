@@ -21,33 +21,41 @@ export function SaveHelp({ video, bytes }: { video: boolean; bytes: number }) {
     </small>
   );
 }
-export function Preview({ item, preview, busy, save }: WorkspaceState) {
+function OriginalDownload({ item, busy, save }: WorkspaceState) {
+  if (!item) return null;
+  if (needsStreamingBrowser(item.size)) return <small>{largeFileHelp}</small>;
+  return (
+    <button disabled={busy} onClick={() => save(item)}>
+      <Download />
+      원본 다운로드
+    </button>
+  );
+}
+
+export function Preview(state: WorkspaceState) {
+  const { item, preview } = state;
   const [failed, setFailed] = useState(false);
   const onFailure = useCallback(() => setFailed(true), []);
   if (failed && item)
     return (
       <>
         <p role="alert">
-          {item.playback
-            ? "재생용 사본을 재생할 수 없습니다."
-            : "영상을 재생할 수 없습니다."}{" "}
-          원본을 저장해 다른 플레이어로 열어 보세요.
+          영상을 재생할 수 없습니다. 원본을 저장해 다른 플레이어로 열어 보세요.
         </p>
-        {needsStreamingBrowser(item.size) ? (
-          <small>{largeFileHelp}</small>
-        ) : (
-          <button disabled={busy} onClick={() => save(item)}>
-            <Download />
-            원본 다운로드
-          </button>
-        )}
+        <OriginalDownload {...state} />
       </>
     );
   return (
     preview &&
     (preview.mime === "stream" && item ? (
       <Suspense fallback="재생 준비 중…">
-        <Player key={item.playback} file={item} onFailure={onFailure} />
+        <Player
+          key={item.version + (preview.dash ? "/dash" : "/hls")}
+          file={item}
+          copies={preview.copies!}
+          dash={preview.dash}
+          download={<OriginalDownload {...state} />}
+        />
       </Suspense>
     ) : preview.text != null ? (
       <>

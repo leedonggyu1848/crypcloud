@@ -82,8 +82,16 @@ class TransferController {
     }
 
     @PostMapping("/versions/{id}/playback")
-    Transfers.Ticket beginPlayback(@PathVariable UUID id, @RequestParam int count) {
-        return transfers.beginPlayback(id, count);
+    Transfers.Ticket beginPlayback(
+            @PathVariable UUID id,
+            @RequestParam int count,
+            @RequestParam(required = false) Integer height) {
+        return transfers.beginPlayback(id, count, height);
+    }
+
+    @GetMapping("/versions/{id}/playback")
+    List<Transfers.Rendition> renditions(@PathVariable UUID id) {
+        return transfers.renditions(id);
     }
 
     @DeleteMapping("/versions/{id}/playback")

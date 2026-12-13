@@ -88,8 +88,15 @@ async function upload(page) {
     await page.locator("input[type=file]").setInputFiles(resolve(name));
     if (name.startsWith("plain"))
       await page.locator("select").last().selectOption("plain");
-    if (name.endsWith(".mp4") && !["broken.mp4", "original.mp4"].includes(name))
+    if (
+      name.endsWith(".mp4") &&
+      !["broken.mp4", "original.mp4"].includes(name)
+    ) {
       await page.getByLabel(/MP4 재생용 사본/).check();
+      await expect(page.getByText(/호환 MP4 · 재인코딩 없음/)).toBeVisible({
+        timeout: 20000,
+      });
+    }
     await choose(page, "1개 업로드");
     await dialog(page).waitFor({ state: "hidden", timeout: 60000 });
     await button(page, name).first().waitFor();
@@ -164,7 +171,7 @@ async function recovery(page) {
   await choose(page, "broken.mp4");
   await choose(page, "재생");
   await verifyDownload(page, "broken.mp4", () => choose(page, "원본 다운로드"));
-  report({ fallback: true });
+  report({ name: "broken.mp4", fallbackHash: true });
   await choose(page, "secure0.bin");
   let release;
   const gate = new Promise((resume) => {
@@ -211,11 +218,7 @@ async function playback(page, touch, chrome) {
   ]) {
     await choose(page, name);
     try {
-      const result = await measurePlayback(
-        page,
-        touch,
-        name === "original.mp4",
-      );
+      const result = await measurePlayback(page, touch, name !== "silent.mp4");
       report({ name, ...result });
       if (result.fallback) {
         await verifyDownload(page, name, () => choose(page, "원본 다운로드"));

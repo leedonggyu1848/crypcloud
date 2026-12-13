@@ -73,6 +73,25 @@ class HistoryTest {
     }
 
     @Test
+    @WithMockUser("replace-during-transcode")
+    void replacingVideoRejectsBothNewFragmentsAndStalePublication() {
+        library.registerKey("check");
+        var source = publish(null, null, Mode.ENCRYPTED);
+        var copy = transfers.beginPlayback(source.version(), 2).id();
+        byte[] bytes = {42};
+        transfers.upload(copy, 0, bytes, Part.digest(bytes));
+        transfers.upload(copy, 1, bytes, Part.digest(bytes));
+        var current = publish(null, source, Mode.ENCRYPTED);
+        assertThatThrownBy(() -> transfers.upload(copy, 1, bytes, Part.digest(bytes)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.commit(copy, "stale"))
+                .isInstanceOf(ResponseStatusException.class);
+        transfers.cancel(copy);
+        assertThat(library.browse().files().getFirst()).isEqualTo(current);
+        assertThat(current.playback()).isNull();
+    }
+
+    @Test
     @WithMockUser("restore-two")
     void restoreOnlyOnceAndPreserveIdentity() throws Exception {
         library.registerKey("check");

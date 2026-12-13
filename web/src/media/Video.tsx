@@ -7,11 +7,22 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import type { Playback, PlaybackError, TransferSample } from "./playback";
+
+export interface StreamEvents {
+  onBuffered(sample: TransferSample, aheadSeconds: number): void;
+  onSeek(): void;
+}
+
+export type StreamFactory = (
+  playback: Playback,
+  events: StreamEvents,
+) => Stream;
 
 export type Stream = ((
   video: HTMLVideoElement,
   start?: number,
-  onFailure?: () => void,
+  onFailure?: (error?: PlaybackError) => void,
 ) => () => void) & {
   preview: (seconds: number, signal: AbortSignal) => Promise<Blob>;
 };
@@ -131,12 +142,36 @@ function Preview({
   );
 }
 
+function useStream(
+  ref: React.RefObject<HTMLVideoElement | null>,
+  source: Source | null,
+  onFailure?: (error?: PlaybackError) => void,
+) {
+  const resume = useRef<{ time: number; playing: boolean } | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    if (typeof source !== "function") return undefined;
+    const video = ref.current!;
+    const previous = resume.current;
+    video.autoplay = previous?.playing ?? true;
+    const detach = source(video, previous?.time, onFailure);
+    return () => {
+      if (video.readyState > 0)
+        resume.current = { time: video.currentTime, playing: !video.paused };
+      detach();
+    };
+  }, [ref, source, onFailure]);
+}
+
 export default function Video({
   source,
   onFailure,
+  quality,
 }: {
-  source: Source;
-  onFailure?: () => void;
+  quality?: React.ReactNode;
+  source: Source | null;
+  onFailure?: (error?: PlaybackError) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [duration, setDuration] = useState(0);
@@ -144,11 +179,7 @@ export default function Video({
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(1);
   const [full, setFull] = useState(false);
-  useEffect(() => {
-    return typeof source === "function"
-      ? source(ref.current!, undefined, onFailure)
-      : undefined;
-  }, [source, onFailure]);
+  useStream(ref, source, onFailure);
   useEffect(() => {
     const change = () =>
       setFull(document.fullscreenElement === ref.current?.parentElement);
@@ -168,8 +199,7 @@ export default function Video({
         ref={ref}
         src={typeof source === "string" ? source : undefined}
         playsInline
-        autoPlay={typeof source === "function"}
-        onError={typeof source === "string" ? onFailure : undefined}
+        onError={typeof source === "string" ? () => onFailure?.() : undefined}
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -181,15 +211,18 @@ export default function Video({
         }
         onTimeUpdate={({ currentTarget: v }) => setCurrent(v.currentTime)}
       />
-      <Timeline
-        source={source}
-        current={current}
-        duration={duration}
-        seek={(seconds) => {
-          ref.current!.currentTime = seconds;
-          setCurrent(seconds);
-        }}
-      />
+      {quality}
+      {source && (
+        <Timeline
+          source={source}
+          current={current}
+          duration={duration}
+          seek={(seconds) => {
+            ref.current!.currentTime = seconds;
+            setCurrent(seconds);
+          }}
+        />
+      )}
       <div className="flex">
         <button aria-label={playing ? "일시정지" : "재생"} onClick={toggle}>
           {playing ? <Pause /> : <Play />}

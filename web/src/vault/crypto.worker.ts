@@ -1,3 +1,4 @@
+import { renditionScopes, type RenditionContext } from "./rendition";
 import { keySchema } from "../api/schemas";
 import { expose, transfer } from "comlink";
 
@@ -14,13 +15,13 @@ function encode(bytes: Uint8Array) {
 let root: CryptoKey | undefined;
 let vault = "";
 let lastPartKey:
-  { version: string; salt: string; key: Promise<CryptoKey> } | undefined;
-function partKey(version: string, salt: string) {
-  if (lastPartKey?.version !== version || lastPartKey.salt !== salt)
+  { scope: string; salt: string; key: Promise<CryptoKey> } | undefined;
+function partKey(scope: string, salt: string) {
+  if (lastPartKey?.scope !== scope || lastPartKey.salt !== salt)
     lastPartKey = {
-      version,
+      scope,
       salt,
-      key: derive("original/" + version, decode(salt)),
+      key: derive(scope, decode(salt)),
     };
   return lastPartKey.key;
 }
@@ -240,17 +241,21 @@ const worker = {
   },
   async part(
     action: "encrypt" | "decrypt",
-    version: string,
+    version: string | RenditionContext,
     salt: string,
     index: number,
     data: ArrayBuffer,
   ) {
+    const scope =
+      typeof version === "string"
+        ? "original/" + version
+        : renditionScopes(version).parts;
     const iv = new Uint8Array(12);
     new DataView(iv.buffer).setBigUint64(4, BigInt(index));
     const result = await crypt(
       action,
-      "original/" + version + "/" + index,
-      await partKey(version, salt),
+      scope + "/" + index,
+      await partKey(scope, salt),
       iv,
       data,
     );

@@ -307,7 +307,15 @@ test("oversized original offers desktop guidance without a save picker", async (
   await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();
   await button(page, "다운로드").click();
   await expect(dialog.getByRole("alert")).toContainText("스트리밍 저장");
-  // The fixture returns 404 for the playback manifest.
+  // The manifest returns 404 and a second listing confirms retirement.
+  let listed = false;
+  await page.route("**/versions/*/playback", (route) => {
+    const json = listed
+      ? []
+      : [{ id: server.file!.playback, height: 0, size: 1 }];
+    listed = true;
+    return route.fulfill({ json });
+  });
   await button(page, "재생").click();
   await expect(dialog.getByRole("alert")).toContainText("재생용 사본");
   await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();

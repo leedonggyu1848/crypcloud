@@ -1,0 +1,255 @@
+import { keyframeIntervalUs } from "./renditions";
+import {
+  BlobSource,
+  AppendOnlyStreamTarget,
+  Mp4OutputFormat,
+  Conversion,
+  EncodedPacketSink,
+  Input,
+  MATROSKA,
+  MP4,
+  Output,
+  QTFF,
+  WEBM,
+} from "mediabunny";
+
+export type Profile = { maxHeight: number; bitrate: number };
+export type VideoPlan = {
+  sourceHeight: number;
+  codecs: string;
+  audio: boolean;
+  segments?: number;
+  duration: number;
+  bytes: number;
+  profile?: Profile;
+  problem?: string;
+};
+type Save = (data: ArrayBuffer, index: number) => Promise<void>;
+const interval = keyframeIntervalUs / 1_000_000;
+const audioRate = 128000;
+export const standard = { maxHeight: 720, bitrate: 2500000 };
+const unsupported =
+  "이 기기에서 변환 불가 · WebCodecs 지원 브라우저 또는 H.264/AAC MP4를 사용하세요.";
+
+function open(file: File) {
+  // Only self-contained files. Never resolve playlists or external resources.
+  return new Input({
+    formats: [MP4, QTFF, WEBM, MATROSKA],
+    source: new BlobSource(file, { maxCacheSize: 8 * 1024 * 1024 }),
+  });
+}
+
+export function timeline(duration: number) {
+  const count = Math.ceil(duration / interval);
+  if (!Number.isFinite(count) || count < 1 || count >= 20000)
+    throw Error("재생 시간 범위 초과");
+  return Array.from({ length: count }, (_, i) =>
+    Math.min(interval, duration - i * interval),
+  );
+}
+
+// AAC priming affects playlist durations. Verify the actual video access
+// point of each standalone fragment against the shared playback timeline.
+async function verifyCut(init: Blob, data: ArrayBuffer, index: number) {
+  const input = new Input({
+    formats: [MP4],
+    source: new BlobSource(new Blob([init, data])),
+  });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    if (!video) throw Error("영상 구간 누락");
+    const packet = await new EncodedPacketSink(video).getFirstPacket({
+      verifyKeyPackets: true,
+    });
+    if (
+      packet?.type !== "key" ||
+      Math.abs(packet.timestamp - (index - 1) * interval) > 0.001
+    )
+      throw Error("재생 구간 시간 불일치");
+  } finally {
+    input.dispose();
+  }
+}
+
+function projection(duration: number, bitrate: number, audio: boolean) {
+  return (
+    Math.ceil(
+      ((duration + 1) * (bitrate + (audio ? audioRate : 0)) * 1.5) / 8,
+    ) + 65536
+  );
+}
+// Keep the source clock. HLS muxers may rebase both tracks to whichever
+// encoder emits first, including a negative timestamp for AAC priming.
+function fragmentedOutput(save: Save, last: number) {
+  let header: Uint8Array | undefined,
+    init: Blob,
+    next = 0;
+  const pending: Blob[] = [];
+  function start(data: Uint8Array) {
+    header = data;
+  }
+  function finish(data: Uint8Array) {
+    if (
+      !header ||
+      header.byteLength + data.byteLength > 31 * 1024 * 1024 ||
+      pending.length >= 3
+    )
+      throw Error("재생 구간 크기 초과");
+    pending.push(new Blob([header.slice(), data.slice()]));
+    header = undefined;
+  }
+  async function drain() {
+    while (pending.length && next < last) {
+      const part = pending.shift()!;
+      const data = await part.arrayBuffer();
+      if (next === 0) init = part;
+      else await verifyCut(init, data, next);
+      await save(data, next++);
+    }
+  }
+  // At an exact boundary, AAC padding can produce a final audio-only moof.
+  // Keep it in the last video part instead of emitting a non-seekable part.
+  async function close() {
+    await drain();
+    if (next !== last || !pending.length || pending.length > 2)
+      throw Error("재생 구간 누락");
+    const tail = new Blob(pending);
+    if (tail.size > 31 * 1024 * 1024) throw Error("재생 구간 크기 초과");
+    const data = await tail.arrayBuffer();
+    await verifyCut(init, data, last);
+    await save(data, last);
+  }
+  return new Output({
+    format: new Mp4OutputFormat({
+      fastStart: "fragmented",
+      minimumFragmentDuration: interval - 1 / 30,
+      onFtyp: start,
+      onMoov: finish,
+      onMoof: start,
+      onMdat: finish,
+    }),
+    // The muxer flushes its stream after every fragment. Backpressure here
+    // bounds outstanding uploads. The trailing file index is not an HLS part.
+    target: new AppendOnlyStreamTarget(
+      new WritableStream({ write: drain, close }),
+    ),
+  });
+}
+
+async function conversion(
+  input: Input,
+  profile: Profile,
+  duration: number,
+  save: Save,
+) {
+  const video = (await input.getPrimaryVideoTrack())!;
+  const height = await video.getDisplayHeight();
+  const width = await video.getDisplayWidth();
+  const scale = Math.min(
+    1,
+    profile.maxHeight / height,
+    Math.ceil((profile.maxHeight * 16) / 9) / width,
+  );
+  const output = fragmentedOutput(save, Math.ceil(duration / interval));
+  const job = await Conversion.init({
+    input,
+    output,
+    tracks: "primary",
+    showWarnings: false,
+    trim: { start: 0, end: duration },
+    video: {
+      codec: "avc",
+      forceTranscode: true,
+      width: 2 * Math.floor((width * scale) / 2),
+      height: 2 * Math.floor((height * scale) / 2),
+      fit: "contain",
+      allowTransformationMetadata: false,
+      frameRate: 30,
+      keyFrameInterval: interval,
+      bitrate: profile.bitrate,
+    },
+    audio: {
+      codec: "aac",
+      bitrate: audioRate,
+      sampleRate: 48000,
+      numberOfChannels: 2,
+      forceTranscode: true,
+    },
+  });
+  if (!job.isValid || job.discardedTracks.length) throw Error(unsupported);
+  return job;
+}
+
+function describe(
+  video: string | null,
+  audio: string | null | undefined,
+  hasAudio: boolean,
+) {
+  return (
+    (video ?? "미확인") + (hasAudio ? " / " + (audio ?? "미확인") : " · 무음")
+  );
+}
+export async function inspect(
+  file: File,
+  profile?: Profile,
+): Promise<VideoPlan> {
+  const input = open(file);
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    if (!video) throw Error("영상 트랙 없음");
+    const audio = await input.getPrimaryAudioTrack();
+    const v = await video.getCodec(),
+      a = await audio?.getCodec();
+    const codecs = describe(v, a, !!audio);
+    const duration = await video.computeDuration();
+    const plan = {
+      sourceHeight: await video.getDisplayHeight(),
+      codecs,
+      audio: !!audio,
+      duration,
+      bytes: Math.ceil(file.size * 1.05) + 65536,
+    };
+    if (
+      !profile &&
+      (await input.getFormat()) === MP4 &&
+      v === "avc" &&
+      (!audio || a === "aac")
+    )
+      return plan;
+    const target = profile ?? standard;
+    if (!(duration > 0 && duration <= 19999 * interval))
+      return {
+        ...plan,
+        bytes: 0,
+        problem: "재생 시간이 유효하지 않거나 19,999구간을 초과합니다.",
+      };
+    try {
+      const segments = timeline(duration).length;
+      await conversion(input, target, duration, () => Promise.resolve());
+      return {
+        ...plan,
+        profile: target,
+        segments,
+        bytes: projection(duration, target.bitrate, !!audio),
+      };
+    } catch {
+      return { ...plan, bytes: 0, problem: unsupported };
+    }
+  } finally {
+    input.dispose();
+  }
+}
+
+export async function transcode(file: File, profile: Profile, save: Save) {
+  const input = open(file);
+  try {
+    const video = (await input.getPrimaryVideoTrack())!;
+    const duration = await video.computeDuration();
+    const durations = timeline(duration);
+    const job = await conversion(input, profile, duration, save);
+    await job.execute();
+    return durations;
+  } finally {
+    input.dispose();
+  }
+}

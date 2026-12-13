@@ -1,0 +1,171 @@
+package io.crypcloud.transfer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import io.crypcloud.library.Library;
+import io.crypcloud.vault.Mode;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class RenditionTest {
+    @Autowired Library library;
+    @Autowired Transfers transfers;
+    @Autowired Cleanup cleanup;
+    @Autowired ContentReader reader;
+    @Autowired JdbcTemplate db;
+    @Autowired MockMvc mvc;
+
+    private UUID source(Library.Item prior) {
+        if (prior == null) library.registerKey("check");
+        var ticket =
+                transfers.begin(
+                        new Begin(
+                                null,
+                                prior == null ? null : prior.id(),
+                                prior == null ? 0 : prior.revision(),
+                                Mode.ENCRYPTED,
+                                null,
+                                "video/mp4",
+                                0L));
+        transfers.commit(ticket.id(), "source", HistoryTest.sealed(ticket.id()));
+        return ticket.id();
+    }
+
+    private UUID upload(UUID source, Integer height, int length) {
+        var id = transfers.beginPlayback(source, 2, height).id();
+        byte[] bytes = new byte[length];
+        for (int i = 0; i < 2; i++) transfers.upload(id, i, bytes, Part.digest(bytes));
+        return id;
+    }
+
+    @Test
+    @WithMockUser("quality")
+    void mixedCopiesPreserveOneLibraryRowAndChargeUntilCleanup() {
+        var id = source(null);
+        var high = upload(id, 1080, 40);
+        var legacy = upload(id, null, 20);
+        var low = upload(id, 360, 30);
+        var duplicate = upload(id, 360, 30);
+        transfers.commit(high, "high");
+        transfers.commit(legacy, "old");
+        transfers.commit(low, "low");
+        assertThatThrownBy(() -> transfers.commit(duplicate, "duplicate"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(library.browse().files())
+                .singleElement()
+                .extracting(Library.Item::playback)
+                .isEqualTo(legacy);
+        assertThat(transfers.renditions(id))
+                .containsExactly(
+                        new Transfers.Rendition(legacy, 0, 40),
+                        new Transfers.Rendition(low, 360, 60),
+                        new Transfers.Rendition(high, 1080, 80));
+        assertThat(reader.active(low).mode).isEqualTo(Mode.ENCRYPTED);
+        assertThat(library.browse().used()).isEqualTo(240);
+        cleanup.sweepOwner("quality");
+        transfers.removePlayback(low);
+        assertThatThrownBy(() -> reader.read(low, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThat(library.browse().used()).isEqualTo(180);
+        db.update("update vault set quota=180 where owner_id='quality'");
+        assertThatThrownBy(() -> upload(id, 720, 1)).isInstanceOf(ResponseStatusException.class);
+        db.update("update original set expires=current_timestamp where id=?", low);
+        cleanup.sweepOwner("quality");
+        assertThat(library.browse().used()).isEqualTo(120);
+        transfers.commit(upload(id, 360, 30), "new");
+        assertThat(reader.read(high, 1)).hasSize(40);
+        assertThat(reader.describe(legacy).manifest()).isEqualTo("old");
+    }
+
+    @Test
+    @WithMockUser("quality-api")
+    void listingAndDeletionRequireOwner() throws Exception {
+        var id = source(null);
+        var path = "/api/versions/" + id + "/playback";
+        var copy = upload(id, 720, 21);
+        upload(id, 360, 18);
+        transfers.commit(copy, "ready");
+        mvc.perform(get(path))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].height").value(720))
+                .andExpect(jsonPath("$[0].size").value(42));
+        mvc.perform(post(path + "?count=2&height=720").with(csrf()))
+                .andExpect(status().isConflict());
+        mvc.perform(post(path + "?count=2&height=480").with(csrf()))
+                .andExpect(status().isConflict());
+        mvc.perform(post(path + "?count=2&height=1080").with(csrf())).andExpect(status().isOk());
+        mvc.perform(get(path).with(user("other"))).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/versions/" + copy + "/playback").with(user("other")).with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser("quality-replace")
+    void replacementInvalidatesEveryQualityEvenAfterRestore() {
+        var id = source(null);
+        var copy = upload(id, 720, 21);
+        var open = upload(id, 360, 18);
+        assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
+        transfers.commit(copy, "ready");
+        var item = library.browse().files().getFirst();
+        assertThat(item.playback()).isNull();
+        assertThat(item.hasRenditions()).isTrue();
+        source(item);
+        assertThatThrownBy(() -> transfers.renditions(id))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(ResponseStatusException.class);
+        transfers.restoreVersion(item.id(), library.browse().files().getFirst().revision(), id);
+        assertThat(transfers.renditions(id)).isEmpty();
+        assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
+        assertThatThrownBy(() -> transfers.commit(open, "stale"))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void upgradeKeepsLegacyCiphertextAndAccounting() {
+        String url = "jdbc:h2:mem:upgrade27;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+        var old = Flyway.configure().dataSource(url, "sa", "").target("10").load();
+        old.migrate();
+        var sql = new JdbcTemplate(old.getConfiguration().getDataSource());
+        var file = UUID.randomUUID();
+        var version = UUID.randomUUID();
+        sql.update(
+                "insert into vault(owner_id,vault_id,used_bytes) values('old',?,42)",
+                UUID.randomUUID());
+        sql.update(
+                "insert into entry(id,owner_id,name,current_id,modified,revision) values(?,'old','old',?,current_timestamp,1)",
+                file,
+                version);
+        sql.update(
+                "insert into original(id,owner_id,entry_id,expected,mode,size_bytes,mime,name,state,manifest,thumbnail_bytes,source_id,segment_count) values(?,'old',?,0,'ENCRYPTED',42,'video/mp4','playback','ACTIVE','sealed',0,?,2)",
+                UUID.randomUUID(),
+                file,
+                version);
+        Flyway.configure().dataSource(url, "sa", "").load().migrate();
+        assertThat(
+                        sql.queryForObject(
+                                "select manifest from original where source_id=? and playback_height is null",
+                                String.class,
+                                version))
+                .isEqualTo("sealed");
+        assertThat(sql.queryForObject("select used_bytes from vault", Long.class)).isEqualTo(42);
+    }
+}

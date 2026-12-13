@@ -1,6 +1,8 @@
+import type { Quality } from "../media/renditions";
 export type UploadRow = {
   file: File;
   secure: boolean;
+  heights?: Quality[];
   status: "대기" | "저장 완료" | "실패" | "취소";
   resumable?: boolean;
 };
@@ -16,17 +18,27 @@ export async function uploadBatch(
     saved: () => void,
     resumable: () => void,
   ) => Promise<void>,
+  exclusive?: (file: File) => boolean,
 ) {
   const result = [...rows];
   const queue = rows
     .map((row, index) => ({ row, index }))
     .filter(({ row }) => row.status !== "저장 완료");
-  let next = 0,
+  // One worker owns playback jobs. The other two can keep uploading originals.
+  const media: typeof queue = [],
+    ordinary: typeof queue = [];
+  for (const job of queue)
+    (exclusive?.(job.row.file) ? media : ordinary).push(job);
+  let video = 0,
+    next = 0,
     total = 0;
   const failures: unknown[] = [];
-  const worker = async () => {
-    while (next < queue.length && !failures.length && !signal.aborted) {
-      const { row, index } = queue[next++]!;
+  const worker = async (primary: boolean) => {
+    while (!failures.length && !signal.aborted) {
+      const task =
+        primary && video < media.length ? media[video++] : ordinary[next++];
+      if (!task) break;
+      const { row, index } = task;
       let current = 0;
       const report = (n: number) => {
         total += n - current;
@@ -57,8 +69,12 @@ export async function uploadBatch(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(3, queue.length) }, (_, i) =>
+      worker(i === 0),
+    ),
+  );
   update(result);
   if (failures.length) throw failures[0];
-  if (next < queue.length) signal.throwIfAborted();
+  if (next < ordinary.length || video < media.length) signal.throwIfAborted();
 }
