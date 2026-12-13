@@ -2,6 +2,8 @@ package io.crypcloud.library.command.trash;
 
 import io.crypcloud.domain.Batches;
 import io.crypcloud.domain.Failure;
+import io.crypcloud.library.LibraryEvent;
+import io.crypcloud.library.LibraryEvents;
 import io.crypcloud.library.Revision;
 import io.crypcloud.library.domain.Entry;
 import io.crypcloud.library.domain.Folder;
@@ -20,12 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class TrashCollection {
+    private final LibraryEvents events;
     private final Entries entries;
     private final Folders folders;
 
     private final PurgeBatch batch;
 
-    TrashCollection(Entries entries, Folders folders, PurgeBatch batch) {
+    TrashCollection(LibraryEvents events, Entries entries, Folders folders, PurgeBatch batch) {
+        this.events = events;
         this.batch = batch;
         this.entries = entries;
         this.folders = folders;
@@ -90,6 +94,7 @@ public class TrashCollection {
         var tree = expired.stream().map(Folder::id).toList();
         Batches.of(tree).forEach(group -> batch.unlink(owner, group));
         Batches.of(tree).forEach(folders::deleteAllByIdInBatch);
+        events.collect(new LibraryEvent(owner, LibraryEvent.Kind.PURGED, ids, tree));
         return ids;
     }
 

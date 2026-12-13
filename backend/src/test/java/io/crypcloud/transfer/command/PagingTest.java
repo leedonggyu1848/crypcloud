@@ -33,12 +33,7 @@ class PagingTest {
         var folder = folderEdits.saveFolder(null, null, "root", 0).id();
         var id = add(folder);
         var foreign = UUID.randomUUID();
-        // H2 does not install the PostgreSQL change triggers.
-        jdbc.update(
-                "insert into index_change values ('sync',?,false,0,false),('sync',?,true,0,false),('other',?,true,0,false)",
-                id,
-                folder,
-                foreign);
+        jdbc.update("insert into index_change values ('other',?,true,0,false)", foreign);
         var first = index.load(null, null, false);
         assertThat(first.files()).extracting(Library.Item::id).containsExactly(id);
         assertThat(first.folders()).hasSize(1);
@@ -46,6 +41,33 @@ class PagingTest {
         trash.trash(folder, 0);
         assertThat(index.load(0L, null, false).removedFiles()).containsExactly(id);
         assertThatThrownBy(() -> index.load(-1L, null, true)).isInstanceOf(Failure.class);
+    }
+
+    @Test
+    @WithMockUser("sync-tree")
+    void subtreeCommandsRepublishDescendantsAndDetachedTrash() {
+        var root = folderEdits.saveFolder(null, null, "tree", 0);
+        var child = folderEdits.saveFolder(null, root.id(), "child", 0);
+        var nested = add(child.id());
+        var detached = add(child.id());
+        var prior =
+                library.browse().files().stream()
+                        .filter(file -> file.id().equals(detached))
+                        .findFirst()
+                        .orElseThrow();
+        fileTrash.trash(detached, prior.revision(), false);
+        // Clear the previous keys to observe exactly which IDs each command reports on H2.
+        jdbc.update("delete from index_change where owner_id='sync-tree'");
+        trash.trash(root.id(), 0);
+        var hidden = index.load(0L, null, false);
+        assertThat(hidden.removedFolders()).containsExactly(child.id());
+        assertThat(hidden.removedFiles()).containsExactly(nested);
+        assertThat(hidden.files()).extracting(Library.Item::id).containsExactly(detached);
+        jdbc.update("delete from index_change where owner_id='sync-tree'");
+        trash.restore(root.id(), 1);
+        var restored = index.load(0L, null, false);
+        assertThat(restored.folders()).hasSize(2);
+        assertThat(restored.files()).extracting(Library.Item::id).containsExactly(nested);
     }
 
     @Autowired FileTrash fileTrash;
@@ -118,12 +140,16 @@ class PagingTest {
         var removed = batch.getLast();
         favorite.execute(stale.id(), stale.revision(), true);
         fileTrash.trash(removed.id(), removed.revision(), false);
+        jdbc.update("delete from index_change where owner_id='move'");
         assertThat(move.execute(child.id(), batch)).containsExactly(stale.id(), removed.id());
         assertThat(library.browse(null, false, null, null).files())
                 .extracting(Library.Item::id)
                 .containsExactly(stale.id());
         var moved = library.browse(child.id(), false, null, null).files().getFirst();
         assertThat(moved.id()).isEqualTo(batch.getFirst().id());
+        assertThat(index.load(0L, null, false).files())
+                .extracting(Library.Item::id)
+                .containsExactly(moved.id());
         assertThat(moved.revision()).isEqualTo(batch.getFirst().revision() + 1);
         assertThat(move.execute(null, List.of(new Revision(moved.id(), moved.revision()))))
                 .isEmpty();

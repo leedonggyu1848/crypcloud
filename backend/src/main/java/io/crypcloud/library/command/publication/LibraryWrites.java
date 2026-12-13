@@ -3,6 +3,8 @@ package io.crypcloud.library.command.publication;
 import static io.crypcloud.domain.Failure.missing;
 
 import io.crypcloud.access.UserAccess;
+import io.crypcloud.library.LibraryEvent;
+import io.crypcloud.library.LibraryEvents;
 import io.crypcloud.library.domain.Entry;
 import io.crypcloud.library.domain.FileName;
 import io.crypcloud.library.persistence.Entries;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @UserAccess
 public class LibraryWrites {
+    private final LibraryEvents events;
     private final Vaults vaults;
     private final Folders folders;
     private final Entries entries;
@@ -26,11 +29,13 @@ public class LibraryWrites {
     private final io.crypcloud.account.command.Activity activity;
 
     LibraryWrites(
+            LibraryEvents events,
             Vaults vaults,
             Folders folders,
             Entries entries,
             OriginalMode queries,
             io.crypcloud.account.command.Activity activity) {
+        this.events = events;
         this.vaults = vaults;
         this.folders = folders;
         this.entries = entries;
@@ -64,6 +69,7 @@ public class LibraryWrites {
                         ? new FileName(name)
                         : null;
         item.publish(version, replacement);
+        events.collect(LibraryEvent.file(item.ownerId(), LibraryEvent.Kind.PUBLISHED, entryId));
         activity.record(vaults.owner(), 1, 0);
         return new Publication(true, previous);
     }
@@ -86,5 +92,6 @@ public class LibraryWrites {
     public void restoreVersion(UUID id, long revision, UUID version, String replacementName) {
         var item = entries.editable(vaults.owner(), id, revision);
         item.publish(version, replacementName == null ? null : new FileName(replacementName));
+        events.collect(LibraryEvent.file(item.ownerId(), LibraryEvent.Kind.VERSION_RESTORED, id));
     }
 }
