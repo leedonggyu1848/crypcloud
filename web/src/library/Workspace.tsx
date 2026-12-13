@@ -114,8 +114,8 @@ function Status({ busy, control, message, notify, warning }: WorkspaceState) {
   const percent = usePercent();
   if (warning)
     return (
-      <div role="alert" className="notice">
-        {warning}
+      <div role="alert" className="notice metadata-warning">
+        <span id="metadata-warning">{warning}</span>
         <button onClick={() => location.reload()}>새로 고침</button>
       </div>
     );

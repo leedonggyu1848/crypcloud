@@ -87,7 +87,7 @@ function useOperation(
   }, [warning, control]);
   async function guard(targets: Item[], signal: AbortSignal) {
     if (warning) throw Error(warning);
-    if (!library.data || library.error)
+    if (!library.data || library.error || library.displayOnly)
       throw Error("목록을 다시 확인한 뒤 시도하세요.");
     await requireFiles(
       { account: library.account, vaultId: library.data.vaultId, opened },
@@ -189,15 +189,9 @@ function useSearch(
     custom || filtered || !!search.trim() || multi || filter !== 0,
   );
   const { vaultSearch } = library;
-  const {
-    index,
-    opened,
-    setOpened,
-    names,
-    failed,
-    checked: data,
-    warning,
-  } = useNameIndex(library);
+  const { index, opened, setOpened, names, failed, page, warning } =
+    useNameIndex(library);
+  const { checked: data, validating, displayOnly } = page;
   const descendingName = sort.field === "name" && !sort.ascending;
   const results = useMemo(() => {
     if (!vaultSearch) return undefined;
@@ -209,6 +203,7 @@ function useSearch(
     () => visibleEntries(data, folder, search, filter, names, failed, results),
     [data, folder, search, filter, names, failed, results],
   );
+
   const dirs = useMemo(
     () =>
       vaultSearch
@@ -216,7 +211,7 @@ function useSearch(
         : entries.dirs.toSorted(folderOrder(descendingName)),
     [vaultSearch, entries.dirs, descendingName],
   );
-  const validating = library.data !== data;
+
   const hasNextPage = library.hasNextPage || (validating && !vaultSearch);
   const sorting = custom && hasNextPage;
   const items = useMemo(() => {
@@ -246,6 +241,7 @@ function useSearch(
     library: {
       ...library,
       data,
+      displayOnly,
       validating,
       hasNextPage,
       syncing: validating || library.syncing,

@@ -1,3 +1,4 @@
+import { displayFolders, openFolders } from "./folderNames";
 import { useEffect, useMemo, useState } from "react";
 import type { Library } from "../api/schemas";
 import { lock } from "../vault/keys";
@@ -23,6 +24,7 @@ function useResolved(
   account: string,
   data: Library | undefined,
   opened: boolean,
+  ready: boolean,
 ) {
   const [resolved, publish] = useState<Resolved>();
   const current =
@@ -34,13 +36,18 @@ function useResolved(
       : undefined;
   if (resolved && !current) publish(undefined);
   useEffect(() => {
-    if (!data || current?.data === data) return undefined;
+    if (!ready || !data || current?.data === data) return undefined;
     const controller = new AbortController();
     const stop = () => controller.abort();
     window.addEventListener("session-reset", stop);
     const { signal } = controller;
     const scope = { account, opened, vaultId: data.vaultId };
-    void observeLibrary(scope, data, signal, current?.names)
+    void observeLibrary(
+      scope,
+      data,
+      signal,
+      current?.warning ? undefined : current,
+    )
       .then((result) => {
         if (signal.aborted) return undefined;
         return publish({ ...result, data, account, opened });
@@ -62,7 +69,7 @@ function useResolved(
       stop();
       window.removeEventListener("session-reset", stop);
     };
-  }, [account, opened, data, current]);
+  }, [account, opened, data, current, ready]);
   return verifiedPrefix(current, data);
 }
 
@@ -81,18 +88,75 @@ function verifiedPrefix(
   return current?.data === data ? current : undefined;
 }
 
+// Directory refreshes may arrive independently of a file page. Only reuse
+// matching envelopes within the same account, vault and unlocked session.
+function useFolderDisplay(
+  account: string,
+  vaultId: string | undefined,
+  folders: Library["folders"] | undefined,
+  opened: boolean,
+) {
+  const [cache, update] = useState<{
+    account: string;
+    vaultId: string;
+    folders: Library["folders"];
+    names: Map<string, string>;
+  }>();
+  const current =
+    opened && cache?.account === account && cache.vaultId === vaultId
+      ? cache
+      : undefined;
+  if (cache && !current) update(undefined);
+  useEffect(() => {
+    if (!opened || !vaultId || !folders || current?.folders === folders)
+      return undefined;
+    let active = true;
+    const stop = () => {
+      active = false;
+    };
+    window.addEventListener("session-reset", stop);
+    void openFolders(folders, () => active, current?.names).then((names) => {
+      if (active) update({ account, vaultId, folders, names });
+    });
+    return () => {
+      stop();
+      window.removeEventListener("session-reset", stop);
+    };
+  }, [account, vaultId, folders, opened, current]);
+  const pending = opened && current?.folders !== folders;
+  const display = useMemo(
+    () =>
+      opened && folders
+        ? displayFolders(folders, current?.names ?? empty.names, pending)
+        : folders,
+    [folders, opened, current, pending],
+  );
+  return { display, pending };
+}
+
 function useSnapshot(
   { account, requested, indexQuery }: Source,
   opened: boolean,
 ) {
   const { data, error, fetching } = indexQuery;
-  const resolved = useResolved(account, requested ? data : undefined, opened);
+  const resolved = useResolved(
+    account,
+    requested ? data : undefined,
+    opened,
+    !fetching && !error,
+  );
   const snapshot = resolved?.warning ? undefined : resolved?.data;
+  const { display, pending } = useFolderDisplay(
+    account,
+    data?.vaultId,
+    data?.folders,
+    opened,
+  );
   const complete = useMemo(() => {
-    if (!requested || !snapshot) return undefined;
+    if (!requested || !snapshot || !display || pending) return undefined;
     const { names, failed } = resolved ?? empty;
-    return nameIndex(account, snapshot, names, failed);
-  }, [requested, account, snapshot, resolved]);
+    return nameIndex(account, { ...snapshot, folders: display }, names, failed);
+  }, [requested, account, snapshot, resolved, display, pending]);
   const index = useMemo(() => {
     if (!requested) return { status: "idle" } as const;
     if (complete)
@@ -118,6 +182,8 @@ export function useNameIndex(source: Source) {
       (data && data.vaultId !== scope.vaultId));
   const opened = !!scope && !changed;
   function setOpened(value: boolean) {
+    // Changing key state must not promote a previously cached response.
+    source.keyChanged();
     if (!value) {
       lock();
       requestIndex(false);
@@ -133,7 +199,12 @@ export function useNameIndex(source: Source) {
     window.addEventListener("session-reset", clear);
     return () => window.removeEventListener("session-reset", clear);
   }, [changed]);
-  const current = useResolved(account, data, opened);
+  const current = useResolved(
+    account,
+    data,
+    opened,
+    !source.isFetching && !source.error,
+  );
   const names = useMemo(
     () => Object.fromEntries(current?.names ?? empty.names),
     [current],
@@ -146,7 +217,7 @@ export function useNameIndex(source: Source) {
     setOpened,
     names,
     failed: current?.failed,
-    checked: current && !current.warning ? current.data : undefined,
+    page: useCheckedPage(source, current, index),
     warning: blocked,
   };
 }
@@ -161,4 +232,32 @@ function useWarning(source: Source, problem?: string) {
   }
   if (problem && !blocked) block(problem);
   return blocked;
+}
+
+function useCheckedPage(
+  source: Source,
+  current: Resolved | undefined,
+  index: ReturnType<typeof useSnapshot>["index"],
+) {
+  const { directories, vaultSearch, isFetching } = source;
+  const data = current?.warning ? undefined : current?.data;
+  const { display } = useFolderDisplay(
+    source.account,
+    source.data?.vaultId,
+    directories,
+    !!current?.opened,
+  );
+  const checked = useMemo(
+    () => (data && display ? { ...data, folders: display } : undefined),
+    [data, display],
+  );
+  const validating = source.data !== data;
+  const displayOnly =
+    validating ||
+    isFetching ||
+    (vaultSearch &&
+      (index.status !== "complete" ||
+        index.refreshing ||
+        !!index.refreshError));
+  return { checked, validating, displayOnly };
 }

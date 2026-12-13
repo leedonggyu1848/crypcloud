@@ -298,11 +298,15 @@ export function WorkspaceDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="veil" />
-        <Dialog.Content aria-describedby={undefined} className="box modal">
+        <Dialog.Content
+          aria-describedby={state.warning ? "metadata-warning" : undefined}
+          className="box modal"
+        >
           <Dialog.Title>{dialogTitle(state)}</Dialog.Title>
           <Dialog.Close disabled={busy} title="닫기">
             <X />
           </Dialog.Close>
+          {state.warning && status}
           {panel === "키 관리" && data && (
             <KeyPanel
               busy={busy}
@@ -335,7 +339,7 @@ export function WorkspaceDialog({
             />
           )}{" "}
           <Preview {...state} />
-          {status}
+          {!state.warning && status}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

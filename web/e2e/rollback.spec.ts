@@ -7,6 +7,16 @@ test.use({ channel: "chrome" });
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
+const folders = [
+  {
+    id: crypto.randomUUID(),
+    name: "Archive",
+    parentId: null,
+    revision: 1,
+    trashed: false,
+  },
+];
+
 async function fixture(context: BrowserContext) {
   const vaultId = crypto.randomUUID();
   const accountId = crypto.randomUUID();
@@ -16,7 +26,10 @@ async function fixture(context: BrowserContext) {
   const server: { file?: Item; favorites: number } = { favorites: 0 };
   let uploadName: string | null | undefined;
 
-  const rows = () => (server.file ? [server.file] : []);
+  const rows = (url: string) =>
+    server.file && !new URL(url).searchParams.has("folder")
+      ? [server.file]
+      : [];
   const original: Item = {
     id,
     version,
@@ -44,14 +57,14 @@ async function fixture(context: BrowserContext) {
       return route.fulfill({
         json: { username: "viewer", accountId, csrf: "mock" },
       });
-    if (path === "/api/directories") return route.fulfill({ json: [] });
+    if (path === "/api/directories") return route.fulfill({ json: folders });
     if (path === "/api/library")
       return route.fulfill({
         json: {
           vaultId,
           keyCheck,
-          folders: [],
-          files: rows(),
+          folders,
+          files: rows(request.url()),
           used: 0,
           limit: 100,
         },
@@ -118,10 +131,8 @@ async function fixture(context: BrowserContext) {
   return { server, original, version };
 }
 
-test("verified display survives forward changes and restore, blocks stale tabs and invalid names", async ({
-  context,
-  page,
-}) => {
+async function uploaded(page: Page) {
+  const context = page.context();
   const origin = process.env.E2E_ORIGIN!;
   if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
     throw Error("Use isolated localhost");
@@ -145,6 +156,14 @@ test("verified display survives forward changes and restore, blocks stale tabs a
   await expect(button(page, "first.txt")).toBeVisible();
   const other = await context.newPage();
   await other.goto(origin);
+  return { click, chooseKey, other, server, version, original };
+}
+
+test("verified display survives forward changes and restore, blocks stale tabs and invalid names", async ({
+  page,
+}) => {
+  const { click, chooseKey, other, server, version, original } =
+    await uploaded(page);
   await button(other, "암호화된 파일").click();
   await click("first.txt");
   await click("이름 및 위치 편집");
@@ -191,7 +210,10 @@ test("verified display survives forward changes and restore, blocks stale tabs a
     "aria-busy",
     "false",
   );
-  await expect(page.getByRole("alert")).toContainText("파일명 인증 실패");
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByRole("alert")).toContainText("파일명 인증 실패");
+  await expect(modal).toHaveAccessibleDescription(/파일명 인증 실패/);
+  await expect(modal.getByRole("alert")).toBeInViewport();
   expect(server.favorites).toBe(0);
   server.file = restored;
   await page.reload();
@@ -199,4 +221,73 @@ test("verified display survives forward changes and restore, blocks stale tabs a
   await chooseKey(page);
   await expect(button(page, "second.txt")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+for (const action of ["return", "lock", "unlock"] as const) {
+  test(`verified display refreshes after another tab renames on ${action}`, async ({
+    page,
+  }) => {
+    const { click, chooseKey, other } = await uploaded(page);
+    const press = (name: string) => button(other, name).click();
+    if (action !== "unlock") {
+      await press("키 관리");
+      await chooseKey(other);
+      await expect(button(other, "first.txt")).toBeVisible();
+    } else await expect(button(other, "암호화된 파일")).toBeVisible();
+    if (action === "return") {
+      await press("Archive");
+      await expect(other.locator(".path button")).toHaveText([
+        "내 저장소",
+        "Archive",
+      ]);
+    }
+    await click("first.txt");
+    await click("이름 및 위치 편집");
+    await page.fill("[name=title]", "second.txt");
+    await click("저장");
+    await expect(button(page, "second.txt")).toBeVisible();
+    // Delay only the ordinary current response to keep the cache window open.
+    await other.route("**/api/library?*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.fallback();
+    });
+    if (action === "return") await press("내 저장소");
+    else {
+      if (action === "lock") {
+        await press("키 잠금");
+        await expect(button(other, "암호화된 파일")).toBeVisible();
+      }
+      await press("키 관리");
+      await chooseKey(other);
+    }
+    await expect(button(other, "second.txt")).toBeVisible();
+    await expect(other.getByRole("alert")).toHaveCount(0);
+    await press("second.txt");
+    await press("즐겨찾기 추가");
+    await expect(other.getByRole("dialog")).toHaveCount(0);
+    await expect(other.getByRole("alert")).toHaveCount(0);
+  });
+}
+
+test("prior search results are display-only after an unsuccessful refresh", async ({
+  page,
+}) => {
+  const { click, server } = await uploaded(page);
+  await page.getByLabel("검색 범위").selectOption("vault");
+  await expect(page.locator("article .location")).toBeVisible();
+  await page.route(
+    "**/api/library",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await click("first.txt");
+  await click("즐겨찾기 추가");
+  await expect(page.getByRole("alert")).toContainText("이전 검색 결과");
+  expect(server.favorites).toBe(1);
+  await click("first.txt");
+  await click("즐겨찾기 추가");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "목록을 다시 확인",
+  );
+  expect(server.favorites).toBe(1);
 });

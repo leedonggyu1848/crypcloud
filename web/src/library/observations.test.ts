@@ -125,3 +125,19 @@ it("keeps plain and legacy files usable without a key and checks the session", a
     MetadataConflict,
   );
 });
+
+it("checks newly fetched rows but does not re-observe cached cursor pages", async () => {
+  const first = data(file);
+  const result = await observeLibrary(scope, first, signal);
+  await observeLibrary(scope, data({ ...file, revision: 3 }), signal);
+  const second = { ...file, id: uuid(), version: uuid() };
+  const previous = { ...result, data: first };
+  await observeLibrary(scope, data(file, second), signal, previous);
+  await requireFiles(scope, [second], signal);
+  await expect(requireFiles(scope, [file], signal)).rejects.toThrow(
+    MetadataConflict,
+  );
+  await expect(
+    observeLibrary(scope, data({ ...file }, second), signal, previous),
+  ).rejects.toThrow(MetadataConflict);
+});

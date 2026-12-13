@@ -72,11 +72,22 @@ const table = "items";
 function connect() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("crypcloud-high-water", 1);
+    let blocked = false;
+    request.addEventListener("blocked", () => {
+      blocked = true;
+      reject(Error("다른 탭에서 파일 기록을 사용 중입니다."));
+    });
     request.addEventListener("upgradeneeded", () =>
       request.result.createObjectStore(table),
     );
     request.addEventListener("error", () => reject(request.error));
-    request.addEventListener("success", () => resolve(request.result));
+    request.addEventListener("success", () => {
+      const db = request.result;
+      // An open request can finish after the blocked caller has given up.
+      if (blocked) return db.close();
+      db.addEventListener("versionchange", () => db.close());
+      resolve(db);
+    });
   });
 }
 

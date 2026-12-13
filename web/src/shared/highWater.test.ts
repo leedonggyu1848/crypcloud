@@ -1,4 +1,10 @@
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import {
+  IDBFactory,
+  IDBObjectStore,
+  IDBDatabase,
+  IDBOpenDBRequest,
+  IDBVersionChangeEvent,
+} from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
 import { highWater, MetadataConflict } from "./highWater";
 
@@ -168,4 +174,35 @@ it("stores only identifiers and counters and refuses a malformed local record", 
   await expect(highWater("observe", rows(newer))).rejects.toThrow(
     "기록을 확인할 수 없습니다",
   );
+});
+
+it("reports a blocked open and closes the eventual connection without recording", async () => {
+  const request = new IDBOpenDBRequest();
+  const close = vi.fn();
+  Object.defineProperty(request, "result", { value: { close } });
+  vi.spyOn(indexedDB, "open").mockReturnValueOnce(request);
+  const pending = highWater("observe", current);
+  request.dispatchEvent(new IDBVersionChangeEvent("blocked"));
+  await expect(pending).rejects.toThrow("기록을 확인할 수 없습니다");
+  request.dispatchEvent(new IDBVersionChangeEvent("success"));
+  expect(close).toHaveBeenCalledOnce();
+  await expect(highWater("requireCurrent", current)).rejects.toThrow(
+    MetadataConflict,
+  );
+});
+
+it("releases the connection on versionchange even before transaction settlement", async () => {
+  const close = vi.spyOn(IDBDatabase.prototype, "close");
+  // oxlint-disable-next-line typescript/unbound-method -- call below keeps the original database receiver.
+  const transaction = IDBDatabase.prototype.transaction;
+  vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(
+    function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args);
+      this.dispatchEvent(new IDBVersionChangeEvent("versionchange"));
+      expect(close).toHaveBeenCalledOnce();
+      return tx;
+    },
+  );
+  await highWater("observe", current);
+  await highWater("requireCurrent", current);
 });

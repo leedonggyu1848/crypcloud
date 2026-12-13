@@ -48,18 +48,23 @@ export async function observeLibrary(
   scope: Scope,
   data: Library,
   signal: AbortSignal,
-  cache?: Map<string, string>,
+  previous?: { data: Library; names: Map<string, string> },
 ) {
   if (scope.vaultId !== data.vaultId) throw new MetadataConflict();
   const result = scope.opened
-    ? await openNames(data.files, () => !signal.aborted, cache)
+    ? await openNames(data.files, () => !signal.aborted, previous?.names)
     : { names: new Map<string, string>(), failed: new Set<string>() };
   signal.throwIfAborted();
   if (!result || result.failed.size)
     throw Error(
       "파일명 인증 실패로 변경을 중지했습니다. 목록을 새로 고치세요.",
     );
-  await compare(scope, data.files, "observe", signal);
+  // Appending a page retains earlier row objects. A network refetch always
+  // supplies new objects, even for equal JSON (structuralSharing is off).
+  const received = data.files.filter(
+    (file, i) => file !== previous?.data.files[i],
+  );
+  await compare(scope, received, "observe", signal);
   return result;
 }
 
