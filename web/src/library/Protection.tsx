@@ -35,7 +35,8 @@ function QualityOptions({
               )
             }
           />
-          {height}p · {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
+          최대 {height}p ·{" "}
+          {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
         </label>
       ))}
     </fieldset>

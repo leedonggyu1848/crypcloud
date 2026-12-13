@@ -100,6 +100,7 @@ export async function upload(page: Page, path: string, failed = false) {
   expect(file).toMatchObject({
     mode: "ENCRYPTED",
     playback: null,
+    hasRenditions: true,
     thumbnail: false,
   });
   const copies = z
@@ -136,7 +137,7 @@ export async function upload(page: Page, path: string, failed = false) {
   return { copies, source: file.version, replace };
 }
 
-export function encodeFixture(path: string, seconds = 10) {
+export function encodeFixture(path: string, seconds = 10, audio = false) {
   execFileSync("ffmpeg", [
     "-y",
     "-loglevel",
@@ -145,10 +146,9 @@ export function encodeFixture(path: string, seconds = 10) {
     "lavfi",
     "-i",
     "testsrc2=size=1280x720:rate=30",
-    "-f",
-    "lavfi",
-    "-i",
-    "sine=frequency=440:sample_rate=48000",
+    ...(audio
+      ? ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]
+      : []),
     "-t",
     String(seconds),
     "-c:v",
@@ -159,8 +159,7 @@ export function encodeFixture(path: string, seconds = 10) {
     "3",
     "-g",
     "150",
-    "-c:a",
-    "aac",
+    ...(audio ? ["-c:a", "aac"] : []),
     "-movflags",
     "+faststart",
     path,
@@ -172,6 +171,7 @@ export async function verifyTiming(
   source: string,
   { id, height }: { id: string; height: number },
   decrypt: ReturnType<typeof fixtureCipher>,
+  audio: boolean,
 ) {
   const url = origin + "/api/versions/" + id;
   const scope = `rendition/${source}/${height}/${id}`;
@@ -242,11 +242,14 @@ export async function verifyTiming(
         ),
       })
       .parse(JSON.parse(probe.toString()));
-    expect(streams.map((track) => track.codec_name)).toEqual(["h264", "aac"]);
+    expect(streams.map((track) => track.codec_name)).toEqual(
+      audio ? ["h264", "aac"] : ["h264"],
+    );
     expect(streams[0]!.height).toBe(height);
     const first = packets.find((packet) => packet.stream_index === 0)!;
     expect(first.flags).toContain("K");
     expect(first.pts_time).toBe((i - 1) * 4);
+    if (!audio) continue;
     const offset = streams[1]!.start_time - first.pts_time;
     expect(Math.abs(offset)).toBeLessThan(1 / 30);
     offsets.push(offset);

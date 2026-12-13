@@ -1,3 +1,4 @@
+import type { PlaybackError } from "./playback";
 import { useEffect, useRef, useState } from "react";
 import {
   Maximize,
@@ -11,7 +12,7 @@ import {
 export type Stream = ((
   video: HTMLVideoElement,
   start?: number,
-  onFailure?: () => void,
+  onFailure?: (error?: PlaybackError) => void,
 ) => () => void) & {
   preview: (seconds: number, signal: AbortSignal) => Promise<Blob>;
 };
@@ -133,8 +134,8 @@ function Preview({
 
 function useStream(
   ref: React.RefObject<HTMLVideoElement | null>,
-  source: Source,
-  onFailure?: () => void,
+  source: Source | null,
+  onFailure?: (error?: PlaybackError) => void,
 ) {
   const resume = useRef<{ time: number; playing: boolean } | undefined>(
     undefined,
@@ -159,8 +160,8 @@ export default function Video({
   quality,
 }: {
   quality?: React.ReactNode;
-  source: Source;
-  onFailure?: () => void;
+  source: Source | null;
+  onFailure?: (error?: PlaybackError) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [duration, setDuration] = useState(0);
@@ -200,15 +201,17 @@ export default function Video({
         onTimeUpdate={({ currentTarget: v }) => setCurrent(v.currentTime)}
       />
       {quality}
-      <Timeline
-        source={source}
-        current={current}
-        duration={duration}
-        seek={(seconds) => {
-          ref.current!.currentTime = seconds;
-          setCurrent(seconds);
-        }}
-      />
+      {source && (
+        <Timeline
+          source={source}
+          current={current}
+          duration={duration}
+          seek={(seconds) => {
+            ref.current!.currentTime = seconds;
+            setCurrent(seconds);
+          }}
+        />
+      )}
       <div className="flex">
         <button aria-label={playing ? "일시정지" : "재생"} onClick={toggle}>
           {playing ? <Pause /> : <Play />}

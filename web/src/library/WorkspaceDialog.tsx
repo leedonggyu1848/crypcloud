@@ -147,6 +147,7 @@ function text(values: FormData, name: string) {
 function FileActions(state: WorkspaceState) {
   const { item, busy, run, open, save, start, folders, needsKey } = state;
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
   if (!item) return null;
   const favorite = item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가";
   const video = isVideoItem(item);
@@ -204,7 +205,10 @@ function FileActions(state: WorkspaceState) {
         </div>
       )}
       <Versions file={item} state={state} />
-      <details className="more">
+      <details
+        className="more"
+        onToggle={(event) => setMore(event.currentTarget.open)}
+      >
         <summary>
           <Ellipsis />
           더보기
@@ -213,7 +217,7 @@ function FileActions(state: WorkspaceState) {
           <Replace />
           원본 교체
         </button>
-        {mayHaveCopies(item) && (
+        {more && mayHaveCopies(item) && (
           <CopyActions key={item.version} item={item} busy={busy} run={run} />
         )}
         <button

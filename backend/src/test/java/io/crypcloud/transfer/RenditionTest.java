@@ -121,15 +121,18 @@ class RenditionTest {
         var id = source(null);
         var copy = upload(id, 720, 21);
         var open = upload(id, 360, 18);
+        assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
         transfers.commit(copy, "ready");
         var item = library.browse().files().getFirst();
         assertThat(item.playback()).isNull();
+        assertThat(item.hasRenditions()).isTrue();
         source(item);
         assertThatThrownBy(() -> transfers.renditions(id))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(ResponseStatusException.class);
         transfers.restoreVersion(item.id(), library.browse().files().getFirst().revision(), id);
         assertThat(transfers.renditions(id)).isEmpty();
+        assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
         assertThatThrownBy(() -> transfers.commit(open, "stale"))
                 .isInstanceOf(ResponseStatusException.class);
     }

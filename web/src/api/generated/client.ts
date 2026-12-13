@@ -187,6 +187,7 @@ export const ItemMode = {
 export interface Item {
   favorite?: boolean;
   folderId?: string;
+  hasRenditions?: boolean;
   id?: string;
   metadataId?: string;
   metadataRevision?: number;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Item } from "../api/schemas";
-import { loadRendition, type Copy } from "./playback";
+import { loadRendition, PlaybackError, type Copy } from "./playback";
 import { hlsStream } from "./hls";
 import Video, { type Stream } from "./Video";
 
@@ -19,14 +19,26 @@ export default function Player({
   const [failed, fail] = useState<Set<string>>(new Set());
   const available = copies.filter((copy) => !failed.has(copy.id));
   const wanted = target ?? active?.copy ?? available[0];
-  const reject = useCallback((id: string) => {
-    fail((prev) => new Set(prev).add(id));
-    select((prev) => (prev?.id === id ? undefined : prev));
-    setActive((prev) => (prev?.copy.id === id ? undefined : prev));
-  }, []);
-  const handleFailure = useCallback(() => {
-    if (active) reject(active.copy.id);
-  }, [active, reject]);
+  const reject = useCallback(
+    (id: string, error?: unknown) => {
+      if (error instanceof PlaybackError && error.fatal) {
+        fail(new Set(copies.map((copy) => copy.id)));
+        select(undefined);
+        setActive(undefined);
+        return;
+      }
+      fail((prev) => new Set(prev).add(id));
+      select((prev) => (prev?.id === id ? undefined : prev));
+      setActive((prev) => (prev?.copy.id === id ? undefined : prev));
+    },
+    [copies],
+  );
+  const handleFailure = useCallback(
+    (error?: PlaybackError) => {
+      if (active) reject(active.copy.id, error);
+    },
+    [active, reject],
+  );
 
   useEffect(() => () => active?.controller.abort(), [active]);
   useEffect(() => {
@@ -43,8 +55,8 @@ export default function Player({
         attached = true;
         setActive({ copy, stream, controller });
         select(undefined);
-      } catch {
-        if (!signal.aborted) reject(copy.id);
+      } catch (error) {
+        if (!signal.aborted) reject(copy.id, error);
       }
     }
     void prepare(wanted);
@@ -59,7 +71,12 @@ export default function Player({
         이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.
       </p>
     );
-  if (!active) return <output>재생 사본 확인 중…</output>;
+  // Keep the media element mounted during recovery so detachment records
+  // its position and play intent before the browser pauses it.
+  if (!active)
+    return (
+      <Video source={null} quality={<output>재생 사본 확인 중…</output>} />
+    );
   const quality = copies.length > 1 && (
     <div className="flex">
       <label>

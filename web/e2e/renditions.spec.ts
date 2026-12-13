@@ -9,97 +9,104 @@ import {
 
 test.use({ channel: "chrome" });
 const origin = process.env.E2E_ORIGIN!;
-test.beforeEach(async ({ page }) => {
-  test.skip(!process.env.E2E_VIDEO, "Needs local ffmpeg");
+test.beforeEach(() => {
   if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
     throw Error("Use isolated localhost");
-  await page.goto(origin);
-  test.skip(
-    !(await page.evaluate(
-      async () =>
-        typeof AudioEncoder !== "undefined" &&
-        (
-          await AudioEncoder.isConfigSupported({
-            codec: "mp4a.40.2",
-            sampleRate: 48000,
-            numberOfChannels: 2,
-            bitrate: 128000,
-          })
-        ).supported,
-    )),
-    "AAC encoder unavailable",
-  );
 });
-test("switch authenticated qualities at the playhead and stop after replacement", async ({
-  page,
-}, info) => {
-  test.setTimeout(150000);
-  const { click, decrypt } = await setup(page);
-  const path = info.outputPath("movie.mp4");
-  encodeFixture(path);
-  const { copies, source, replace } = await upload(page, path);
-  const ids = copies.map((copy) => copy.id);
-  for (const copy of copies) {
-    const offsets = await verifyTiming(page, source, copy, decrypt);
-    await info.attach(copy.height + "p audio offsets in seconds", {
-      body: JSON.stringify(offsets),
-      contentType: "application/json",
+for (const audio of [false, true]) {
+  test(`switch authenticated ${audio ? "AVC/AAC" : "silent AVC"} qualities at the playhead and stop after replacement`, async ({
+    page,
+  }, info) => {
+    test.setTimeout(150000);
+    if (audio) {
+      await page.goto(origin);
+      test.skip(
+        !(await page.evaluate(
+          async () =>
+            typeof AudioEncoder !== "undefined" &&
+            (
+              await AudioEncoder.isConfigSupported({
+                codec: "mp4a.40.2",
+                sampleRate: 48000,
+                numberOfChannels: 2,
+                bitrate: 128000,
+              })
+            ).supported,
+        )),
+        "AAC encoder unavailable",
+      );
+    }
+    const { click, decrypt } = await setup(page);
+    const path = info.outputPath("movie.mp4");
+    encodeFixture(path, 10, audio);
+    const { copies, source, replace } = await upload(page, path);
+    const ids = copies.map((copy) => copy.id);
+    for (const copy of copies) {
+      const offsets = await verifyTiming(page, source, copy, decrypt, audio);
+      if (audio)
+        await info.attach(copy.height + "p audio offsets in seconds", {
+          body: JSON.stringify(offsets),
+          contentType: "application/json",
+        });
+    }
+    const open = async () => {
+      await page.getByText("movie.mp4", { exact: true }).first().click();
+      await click("재생");
+    };
+    await open();
+    const quality = page.getByRole("combobox", { name: "화질" });
+    const player = page.locator(".video-player > video");
+    const height = () =>
+      player.evaluate((video: HTMLVideoElement) => video.videoHeight);
+    const time = () =>
+      player.evaluate((video: HTMLVideoElement) => video.currentTime);
+    await expect.poll(height).toBe(360);
+    await player.evaluate((video: HTMLVideoElement) => {
+      video.pause();
+      video.currentTime = 5.25;
     });
-  }
-  const open = async () => {
-    await page.getByText("movie.mp4", { exact: true }).first().click();
-    await click("재생");
-  };
-  await open();
-  const quality = page.getByRole("combobox", { name: "화질" });
-  const player = page.locator(".video-player > video");
-  const height = () =>
-    player.evaluate((video: HTMLVideoElement) => video.videoHeight);
-  const time = () =>
-    player.evaluate((video: HTMLVideoElement) => video.currentTime);
-  await expect.poll(height).toBe(360);
-  await player.evaluate((video: HTMLVideoElement) => {
-    video.pause();
-    video.currentTime = 5.25;
-  });
-  await expect.poll(time).toBeCloseTo(5.25, 1);
-  await quality.selectOption(ids[1]!);
-  await expect.poll(height).toBe(720);
-  await expect.poll(time).toBeCloseTo(5.25, 1);
-  expect(await player.evaluate((video: HTMLVideoElement) => video.paused)).toBe(
-    true,
-  );
-  await click("재생");
-  await expect.poll(time).toBeGreaterThan(5.5);
-  await quality.selectOption(ids[0]!);
-  await expect.poll(height).toBe(360);
-  await expect.poll(time).toBeGreaterThan(5.6);
-  expect(await player.evaluate((video: HTMLVideoElement) => video.paused)).toBe(
-    false,
-  );
-  const alternate = "**/versions/" + ids[1] + "/parts/0";
-  await page.route(alternate, (r) => r.fulfill({ body: "bad" }));
-  await quality.selectOption(ids[1]!);
-  await expect(page.getByText("720p 사용 불가", { exact: true })).toBeVisible();
-  await expect(quality).toHaveValue(ids[0]!);
-  expect(await height()).toBe(360);
-  await page.unroute(alternate);
-  await page.keyboard.press("Escape");
-  const broken = "**/versions/" + ids[0] + "/parts/0";
-  await page.route(broken, (r) => r.fulfill({ body: "bad" }));
-  await open();
-  await expect.poll(height).toBe(720);
-  await expect(page.getByText("360p 사용 불가", { exact: true })).toBeVisible();
-  await replace();
-  await expect(player).toHaveCount(0, { timeout: 8000 });
-  for (const id of ids)
+    await expect.poll(time).toBeCloseTo(5.25, 1);
+    await quality.selectOption(ids[1]!);
+    await expect.poll(height).toBe(720);
+    await expect.poll(time).toBeCloseTo(5.25, 1);
     expect(
-      (
-        await page.request.get(origin + "/api/versions/" + id + "/parts/1")
-      ).status(),
-    ).toBe(404);
-});
-
+      await player.evaluate((video: HTMLVideoElement) => video.paused),
+    ).toBe(true);
+    await click("재생");
+    await expect.poll(time).toBeGreaterThan(5.5);
+    await quality.selectOption(ids[0]!);
+    await expect.poll(height).toBe(360);
+    await expect.poll(time).toBeGreaterThan(5.6);
+    expect(
+      await player.evaluate((video: HTMLVideoElement) => video.paused),
+    ).toBe(false);
+    const alternate = "**/versions/" + ids[1] + "/parts/0";
+    await page.route(alternate, (r) => r.fulfill({ status: 503 }));
+    await quality.selectOption(ids[1]!);
+    await expect(
+      page.getByText("720p 사용 불가", { exact: true }),
+    ).toBeVisible();
+    await expect(quality).toHaveValue(ids[0]!);
+    expect(await height()).toBe(360);
+    await page.unroute(alternate);
+    await page.keyboard.press("Escape");
+    const broken = "**/versions/" + ids[0] + "/parts/0";
+    await page.route(broken, (r) => r.fulfill({ status: 503 }));
+    await open();
+    await expect.poll(height).toBe(720);
+    await expect(
+      page.getByText("360p 사용 불가", { exact: true }),
+    ).toBeVisible();
+    await replace();
+    await expect(player).toHaveCount(0, { timeout: 8000 });
+    for (const id of ids)
+      expect(
+        (
+          await page.request.get(origin + "/api/versions/" + id + "/parts/1")
+        ).status(),
+      ).toBe(404);
+  });
+}
 test("a failed first encode leaves the second copy playable and removable", async ({
   page,
 }, info) => {
@@ -153,4 +160,76 @@ test("a failed first encode leaves the second copy playable and removable", asyn
   expect(await readFile(await (await download).path())).toEqual(
     await readFile(path),
   );
+});
+
+test("lost active copy resumes a verified alternate and security failures stop playback", async ({
+  page,
+}, info) => {
+  test.setTimeout(150000);
+  const { click } = await setup(page);
+  const path = info.outputPath("recover.mp4");
+  encodeFixture(path);
+  const { copies, source } = await upload(page, path);
+  const listing = "**/versions/" + source + "/playback";
+  const player = page.locator(".video-player > video");
+  const open = async () => {
+    await click("recover.mp4");
+    await click("재생");
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
+      .toBe(360);
+  };
+  for (const paused of [true, false]) {
+    await open();
+    await player.evaluate(async (v: HTMLVideoElement, pause) => {
+      if (pause) v.pause();
+      else {
+        v.playbackRate = 0.5;
+        await v.play();
+      }
+      v.currentTime = 3.25;
+    }, paused);
+    await expect
+      .poll(() =>
+        player.evaluate(
+          (v: HTMLVideoElement) => !v.seeking && v.currentTime >= 3.24,
+        ),
+      )
+      .toBe(true);
+    await page.route(listing, (route) => route.fulfill({ json: [copies[1]] }));
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight), {
+        timeout: 10000,
+      })
+      .toBe(720);
+    const state = await player.evaluate((v: HTMLVideoElement) => ({
+      paused: v.paused,
+      time: v.currentTime,
+    }));
+    expect(state.paused).toBe(paused);
+    if (paused) expect(state.time).toBeCloseTo(3.25, 1);
+    else expect(state.time).toBeGreaterThan(3.25);
+    await page.keyboard.press("Escape");
+    await page.unroute(listing);
+  }
+  let alternateRequests = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/versions/" + copies[1]!.id)) alternateRequests++;
+  });
+  await open();
+  await page.route(listing, (route) => route.fulfill({ status: 403 }));
+  await expect(page.getByRole("alert")).toContainText("스트리밍", {
+    timeout: 10000,
+  });
+  await expect(player).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.unroute(listing);
+  await page.route("**/versions/" + copies[0]!.id + "/parts/0", (route) =>
+    route.fulfill({ body: "bad" }),
+  );
+  await click("recover.mp4");
+  await click("재생");
+  await expect(page.getByRole("alert")).toContainText("스트리밍");
+  await expect(player).toHaveCount(0);
+  expect(alternateRequests).toBe(0);
 });

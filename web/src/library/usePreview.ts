@@ -1,4 +1,4 @@
-import { listRenditions, type Copy } from "../media/playback";
+import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { useEffect, useState } from "react";
 import type { Item } from "../api/schemas";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
@@ -6,19 +6,27 @@ import type { Panel, View } from "./library";
 
 export function isVideoItem(item: View) {
   return (
-    !!item.playback ||
+    mayHaveCopies(item) ||
     item.mime.startsWith("video/") ||
     /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(item.display)
   );
 }
 
 export function mayHaveCopies(item: View) {
-  // Encrypted files and some desktop uploads have no useful MIME type.
-  return (
-    item.mode === "ENCRYPTED" ||
-    item.mime === "application/octet-stream" ||
-    isVideoItem(item)
-  );
+  return !!item.playback || !!item.hasRenditions;
+}
+
+async function discover(item: View, signal: AbortSignal) {
+  if (!mayHaveCopies(item)) return [];
+  try {
+    return await listRenditions(item, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof PlaybackError) || error.kind !== "network")
+      throw error;
+    // The original still goes through restore's manifest, size and part checks.
+    return [];
+  }
 }
 
 export function usePreview(
@@ -51,7 +59,7 @@ export function usePreview(
     }
     void run(
       async (signal) => {
-        const copies = mayHaveCopies(f) ? await listRenditions(f, signal) : [];
+        const copies = await discover(f, signal);
         if (copies.length) {
           display({ mime: "stream", copies });
           show("원본 열기");

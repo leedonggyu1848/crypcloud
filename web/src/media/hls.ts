@@ -22,7 +22,7 @@ function playlist(durations: number[]) {
 export function hlsStream(playback: Playback): Stream {
   const { timeline, segment } = playback;
   const list = playlist(timeline.map(({ duration }) => duration));
-  let fatal: (() => void) | undefined;
+  let fatal: ((error?: PlaybackError) => void) | undefined;
   async function preview(seconds: number, abort: AbortSignal) {
     const index =
       timeline.find((t) => t.start + t.duration > seconds)?.index ??
@@ -68,7 +68,7 @@ export function hlsStream(playback: Playback): Stream {
             error instanceof PlaybackError &&
             error.fatal
           ) {
-            fatal?.();
+            fatal?.(error);
             return;
           }
           if (!this.stats.aborted)
@@ -84,11 +84,11 @@ export function hlsStream(playback: Playback): Stream {
   const attach = (
     video: HTMLVideoElement,
     start?: number,
-    onFailure?: () => void,
+    onFailure?: (error?: PlaybackError) => void,
   ) => {
     let stopped = false;
-    fatal = () => {
-      if (!stopped) onFailure?.();
+    fatal = (error) => {
+      if (!stopped) onFailure?.(error);
     };
     const checks = new AbortController();
     let timer: number;
@@ -96,7 +96,8 @@ export function hlsStream(playback: Playback): Stream {
       try {
         if (!(await playback.visible(checks.signal))) return fatal?.();
       } catch (error) {
-        if (error instanceof PlaybackError && error.fatal) return fatal?.();
+        if (error instanceof PlaybackError && error.fatal)
+          return fatal?.(error);
       }
       if (!stopped) timer = window.setTimeout(() => void check(), 4000);
     }

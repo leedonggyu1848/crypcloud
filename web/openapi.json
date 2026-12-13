@@ -1827,6 +1827,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "hasRenditions": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
