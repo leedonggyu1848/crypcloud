@@ -1,3 +1,4 @@
+import { verifyMoves } from "./move.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
@@ -245,6 +246,9 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await expect(page.locator("article")).toHaveCount(3);
   await failIndex();
   await scope.selectOption("vault");
+  await expect(page.getByRole("alert")).toContainText("준비하지 못했습니다");
+  await page.getByLabel("정렬 기준").selectOption("name");
+  await expect(page.locator("article")).toHaveCount(0);
   await press("다시 시도");
   await expect(page.locator("article .location")).toHaveCount(3);
   await expect(page.getByText("Reports")).toHaveCount(0);
@@ -254,6 +258,9 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   page.once("dialog", (d) => d.accept());
   await press("3개 휴지통 이동");
   await expect(page.getByRole("alert")).toContainText("이전 검색 결과");
+  await expect(page.locator(".filename").first()).toHaveText("z.txt");
+  await page.getByText("내림차순 ↓").click();
+  await expect(page.locator(".filename").first()).toHaveText("a.txt");
   await expect(page.locator("article")).toHaveCount(3);
   await press("다시 시도");
   await expect(page.locator("article")).toHaveCount(0);
@@ -284,4 +291,12 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await expect(page.locator(".capacity strong")).toHaveText("0 B");
   await page.getByPlaceholder("휴지통 검색").clear();
   await expect(page.getByText("휴지통이 비어 있습니다.")).toBeVisible();
+});
+
+test("batch move rechecks files and nested destinations, retaining failures", async ({
+  page,
+}) => {
+  await page.goto(origin);
+  await signup(page, "move-" + randomBytes(5).toString("hex"));
+  await verifyMoves(page, origin);
 });

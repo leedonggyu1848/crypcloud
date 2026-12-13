@@ -54,6 +54,7 @@ function Selection(state: WorkspaceState) {
   if (trash) keys.push(...state.dirs.map((f) => "folder:" + f.id));
   const count = keys.filter((id) => selected.has(id)).length;
   const batch = items.filter((f) => selected.has(f.id));
+  const disabled = busy || !batch.length;
   return (
     <div className="actions flex">
       <input
@@ -68,11 +69,17 @@ function Selection(state: WorkspaceState) {
         onChange={(e) => mark(new Set(e.target.checked ? keys : []))}
       />
       <span>{count}개</span>
-      {trash && <PurgeButton state={state} />}
+      {trash ? (
+        <PurgeButton state={state} />
+      ) : (
+        <button disabled={disabled} onClick={() => state.show("파일 이동")}>
+          파일 이동
+        </button>
+      )}
       <button
         title={trash ? "복원" : "휴지통 이동"}
         aria-label={batch.length + "개 " + (trash ? "복원" : "휴지통 이동")}
-        disabled={busy || batch.length === 0 || count !== batch.length}
+        disabled={disabled || count !== batch.length}
         onClick={() => {
           if (
             !trash &&

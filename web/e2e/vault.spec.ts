@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { snapshotSchema, keySchema } from "../src/api/schemas.ts";
-import { verifyVaultSearch } from "./search.ts";
+import { verifyPageSort, verifyVaultSearch } from "./search.ts";
 test.use({ channel: "chrome" });
 test("private vault, encrypted multi-part file and authenticated thumbnail", async ({
   page,
@@ -258,7 +258,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
     folderId: null,
     revision: 0,
     name: "row-" + index + ".txt",
-    size: 12,
+    size: index + 1,
     mime: "text/plain",
     mode: "PLAIN",
     modified: new Date(1800000000000 - index).toISOString(),
@@ -298,6 +298,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(page.getByText("row-404.txt", { exact: true })).toBeVisible();
   expect(await page.locator("article").count()).toBeLessThan(60);
+  await verifyPageSort(page);
   await page.locator('[title="격자 보기"]').click();
   await page.getByPlaceholder("현재 폴더 검색").fill("row-404");
   await expect(page.locator(".card")).toHaveCount(1);

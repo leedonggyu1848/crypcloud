@@ -1,4 +1,5 @@
 import { Versions } from "./Versions";
+import { MovePanel } from "./MovePanel";
 import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
 import { lazy, useState, Suspense, type ReactNode } from "react";
@@ -323,6 +324,7 @@ export function WorkspaceDialog({
               }}
             />
           )}
+          {panel === "파일 이동" && <MovePanel {...state} />}
           {panel === "업로드" && <UploadPanel {...state} />}
           {panel === "파일 정보" ? (
             <FileActions {...state} />

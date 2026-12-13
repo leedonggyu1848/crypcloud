@@ -36,7 +36,13 @@ export function size(bytes: number) {
   );
 }
 export type Panel =
-  "키 관리" | "업로드" | "새 폴더" | "폴더 관리" | "파일 정보" | "원본 열기";
+  | "파일 이동"
+  | "키 관리"
+  | "업로드"
+  | "새 폴더"
+  | "폴더 관리"
+  | "파일 정보"
+  | "원본 열기";
 export type View = Item & { display: string };
 
 function folderTrail(tree: Map<string, Folder>, current: string) {

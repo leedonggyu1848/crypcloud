@@ -83,6 +83,13 @@ class LibraryController {
         library.favorite(id, revision, enabled);
     }
 
+    @PostMapping("/files/move")
+    java.util.List<UUID> moveFiles(
+            @RequestParam(required = false) UUID folderId,
+            @RequestBody @Size(min = 1, max = 500) java.util.List<Library.Revision> files) {
+        return library.moveFiles(folderId, files);
+    }
+
     @PostMapping("/files/trash-batch")
     void trashBatch(
             @RequestParam boolean restore,

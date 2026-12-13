@@ -45,7 +45,9 @@ export async function verifyVaultSearch(
     const files = url.searchParams.has("trash")
       ? url.searchParams.get("folder") === leaf.id
         ? [nested]
-        : snapshot.files
+        : url.searchParams.get("folder") === root.id
+          ? [first[0]]
+          : snapshot.files
       : url.searchParams.has("after")
         ? second
         : first;
@@ -56,6 +58,12 @@ export async function verifyVaultSearch(
   const search = page.getByPlaceholder("전체 저장소 검색");
   await scope.selectOption("vault");
   await expect(page.getByText("201개", { exact: true })).toBeVisible();
+  // Browse a folder without the encrypted file, then sort the independent index.
+  await page.getByRole("button", { name: "Trips", exact: true }).click();
+  await expect(page.locator(".filename")).toHaveText("image-0");
+  await scope.selectOption("vault");
+  await page.getByLabel("정렬 기준").selectOption("name");
+  await expect(page.locator(".filename").first()).toHaveText("secret.txt");
   await search.fill("Photos");
   await expect(page.locator(".dirs .location")).toHaveText("내 저장소 / Trips");
   await search.fill("SECRET.txt");
@@ -87,9 +95,24 @@ export async function verifyVaultSearch(
   await expect(page.getByPlaceholder("현재 폴더 검색")).toHaveValue("");
   await expect(page.locator(".filename")).toHaveText("암호화된 파일");
   await scope.selectOption("vault");
+  await expect(page.locator(".filename").first()).toHaveText("image-199");
   await search.fill("secret.txt");
   await expect(page.getByText("검색 결과가 없습니다.")).toBeVisible();
   expect(requests.join("").toLowerCase()).not.toContain("secret.txt");
   await page.unroute(route);
   await page.unroute("**/api/directories");
+}
+
+export async function verifyPageSort(page: Page) {
+  await page.reload();
+  const sort = page.getByLabel("정렬 기준");
+  await sort.selectOption("size");
+  const first = page.locator(".filename").first();
+  await expect(first).toHaveText("row-404.txt");
+  await sort.selectOption("name");
+  await expect(first).toHaveText("row-404.txt");
+  await page.getByText("내림차순 ↓").click();
+  await expect(first).toHaveText("row-0.txt");
+  await sort.selectOption("modified");
+  await expect(first).toHaveText("row-404.txt");
 }

@@ -4,6 +4,8 @@ import { emptyFilters, type Filters } from "./search";
 import type { WorkspaceState } from "./useWorkspace";
 
 export function SearchControls({
+  sort,
+  setSort,
   trash,
   vaultSearch,
   requestIndex,
@@ -17,7 +19,7 @@ export function SearchControls({
   busy,
 }: WorkspaceState) {
   const [expanded, expand] = useState(false);
-  function field(key: keyof Filters) {
+  function filterField(key: keyof Filters) {
     return {
       value: filters[key],
       onChange: (
@@ -42,6 +44,29 @@ export function SearchControls({
             <option value="vault">전체 저장소</option>
           </select>
         )}
+        <select
+          aria-label="정렬 기준"
+          value={sort.field}
+          onChange={(event) => {
+            const field = event.target.value;
+            if (field === "name" || field === "size" || field === "modified")
+              setSort({ ...sort, field });
+          }}
+        >
+          <option value="modified">수정일</option>
+          <option value="name">파일명</option>
+          <option value="size">크기</option>
+        </select>
+        <button
+          onClick={() => setSort({ ...sort, ascending: !sort.ascending })}
+        >
+          {sort.ascending ? "오름차순 ↑" : "내림차순 ↓"}
+        </button>
+        {sort.field === "name" && (
+          <small>
+            잠기거나 인증에 실패한 이름은 마지막에 ID순으로 표시합니다.
+          </small>
+        )}
         <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
           <SlidersHorizontal />
           파일 필터{filtered && " 적용 중"}
@@ -55,7 +80,7 @@ export function SearchControls({
         <div className="search-fields">
           <label>
             유형
-            <select {...field("kind")}>
+            <select {...filterField("kind")}>
               <option value="">전체</option>
               <option value="1">동영상</option>
               <option value="2">이미지</option>
@@ -64,7 +89,7 @@ export function SearchControls({
           </label>
           <label>
             보호
-            <select {...field("mode")}>
+            <select {...filterField("mode")}>
               <option value="">전체</option>
               <option value="ENCRYPTED">암호화</option>
               <option value="PLAIN">일반</option>
@@ -72,19 +97,19 @@ export function SearchControls({
           </label>
           <label>
             최소 크기 (B)
-            <input type="number" min="0" {...field("min")} />
+            <input type="number" min="0" {...filterField("min")} />
           </label>
           <label>
             최대 크기 (B)
-            <input type="number" min="0" {...field("max")} />
+            <input type="number" min="0" {...filterField("max")} />
           </label>
           <label>
             수정 시작일
-            <input type="date" {...field("since")} />
+            <input type="date" {...filterField("since")} />
           </label>
           <label>
             수정 종료일
-            <input type="date" {...field("until")} />
+            <input type="date" {...filterField("until")} />
           </label>
         </div>
       )}
