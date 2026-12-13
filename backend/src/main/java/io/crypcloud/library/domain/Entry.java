@@ -98,11 +98,4 @@ public class Entry {
     public void favorite(boolean enabled) {
         favorite = enabled;
     }
-
-    public void detach() {
-        require(trashed != null);
-        folderId = null;
-        currentId = null;
-        trashed = null;
-    }
 }
