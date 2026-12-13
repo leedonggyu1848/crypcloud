@@ -3,9 +3,9 @@
     <Match>
         <Bug pattern="URF_UNREAD_FIELD"/>
         <Or>
-            <And><Class name="io.crypcloud.library.Entry"/><Field name="~^(favorite|modified|name|ownerId)$"/></And>
-            <And><Class name="io.crypcloud.library.Folder"/><Field name="~^(ownerId|trashed)$"/></And>
-            <And><Class name="io.crypcloud.transfer.Part"/><Field name="originalId"/></And>
+            <And><Class name="io.crypcloud.library.domain.Entry"/><Field name="~^(favorite|modified|name|ownerId)$"/></And>
+            <And><Class name="io.crypcloud.library.domain.Folder"/><Field name="~^(ownerId|trashed)$"/></And>
+            <And><Class name="io.crypcloud.transfer.domain.Part"/><Field name="~^(originalId|ordinal)$"/></And>
         </Or>
     </Match>
 </FindBugsFilter>

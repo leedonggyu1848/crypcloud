@@ -12,7 +12,7 @@ public final class Identity extends User {
     public final long generation;
     public final boolean admin;
 
-    Identity(
+    public Identity(
             UUID id,
             String owner,
             String login,

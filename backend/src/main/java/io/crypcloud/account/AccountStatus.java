@@ -1,6 +1,6 @@
 package io.crypcloud.account;
 
-enum AccountStatus {
+public enum AccountStatus {
     ACTIVE,
     SUSPENDED
 }

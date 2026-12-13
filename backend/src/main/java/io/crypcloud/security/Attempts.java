@@ -1,6 +1,6 @@
 package io.crypcloud.security;
 
-import io.crypcloud.account.Accounts;
+import io.crypcloud.account.LoginId;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,7 +49,7 @@ final class Attempts {
         String prefix = (signup ? "signup" : "login") + "/ip/" + address;
         var source = bucket(prefix, now);
         if (source.count >= perSource) return blocked(source, now);
-        String name = Accounts.normalize(login);
+        String name = LoginId.normalize(login);
         // A single source must not exhaust another source's retries for the same login.
         var identity = bucket(prefix + "/id/" + (name.length() > 32 ? "<invalid>" : name), now);
         if (identity.count >= perLogin) return blocked(identity, now);
