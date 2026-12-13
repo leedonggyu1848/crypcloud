@@ -33,7 +33,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   const chooser = page.locator("input[type=file]");
   const download = page.waitForEvent("download");
   await keyPassword.fill(pass);
-  await click("키 파일 생성 및 저장");
+  await click("키 생성");
   const key = {
     name: "test.key",
     mimeType: "application/octet-stream",
@@ -77,7 +77,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   ]);
   await page.locator("select").last().selectOption("plain");
   await click("2개 업로드");
-  await page.click('[title="미리보기 보기"]');
+  await page.click('[title="격자 보기"]');
   await expect(page.locator(".tile img")).toHaveCount(1);
   expect(firstParts).toBe(2);
   await verifySelection(page, click);
@@ -100,14 +100,14 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await login();
   await expect(page.getByText("secret.txt")).toHaveCount(0);
   await click("picture.png");
-  await click("원본 열기");
+  await click("미리보기");
   await expect(page.locator("[role=dialog] img")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.click('[title="키 관리"]');
   await keyPassword.fill(pass);
   await chooser.setInputFiles(key);
   await click("secret.txt");
-  await click("원본 열기");
+  await click("미리보기");
   await expect(page.locator("pre")).toContainText("original content");
   if (process.env.E2E_VIDEO) await verifyStreaming(page, process.env.E2E_VIDEO);
 });
@@ -119,8 +119,8 @@ async function verifyStreaming(page: Page, video: string) {
   await page.getByLabel(/MP4 재생용 사본/).check();
   await page.getByRole("button", { name: "1개 업로드" }).click();
   await page.getByText("video.mp4", { exact: true }).first().click();
-  await expect(page.getByText("재생용 사본만 삭제")).toBeVisible();
-  await page.getByRole("button", { name: "원본 열기" }).click();
+  await expect(page.getByText("재생용 사본만 삭제")).toBeHidden();
+  await page.getByRole("button", { name: "재생" }).click();
   const player = page.locator("video");
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -153,10 +153,12 @@ async function verifyStreaming(page: Page, video: string) {
   const openInfo = () =>
     page.getByText("video.mp4", { exact: true }).first().click();
   await openInfo();
+  await page.getByText("더보기").click();
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "재생용 사본만 삭제" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await openInfo();
-  await page.getByRole("button", { name: "원본 열기" }).click();
+  await page.getByRole("button", { name: "재생" }).click();
   await expect(bar).toBeEnabled();
   await bar.hover({ position });
   await expect(frame).toBeVisible();
@@ -173,7 +175,7 @@ async function verifySelection(
   click: (name: string) => Promise<void>,
 ) {
   await click("선택");
-  await click("전체 선택");
+  await page.getByRole("checkbox", { name: "전체 선택" }).check();
   await expect(
     page.getByRole("button", { name: "2개 휴지통 이동" }),
   ).toBeEnabled();

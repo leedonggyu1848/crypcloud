@@ -1,8 +1,11 @@
 import type { WorkspaceState } from "./useWorkspace";
+import { ProtectionIcon } from "./ProtectionIcon";
 import { motion } from "motion/react";
 import {
   Folder as FolderIcon,
   Lock,
+  Square,
+  SquareCheck,
   RotateCcw,
   Ellipsis,
   Download,
@@ -126,7 +129,7 @@ export function FileList(state: WorkspaceState) {
             <span>파일 이름</span>
             <span>크기</span>
             <span className="date">수정일</span>
-            <span>보호 방식</span>
+            <span>보호</span>
           </div>
         )}
         {items.map((f) => {
@@ -154,6 +157,7 @@ export function FileList(state: WorkspaceState) {
                   show("파일 정보");
                 }}
               >
+                {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
                 <Tile file={f} grid={grid} trash={trash} />{" "}
                 <b>
                   {f.favorite ? "★ " : ""}
@@ -166,16 +170,7 @@ export function FileList(state: WorkspaceState) {
                   {new Date(f.modified).toLocaleDateString("ko")}
                 </small>
               )}
-              <span className="mode">
-                {f.mode === "ENCRYPTED" ? (
-                  <>
-                    <Lock />
-                    암호화
-                  </>
-                ) : (
-                  "비암호화"
-                )}
-              </span>
+              <ProtectionIcon mode={f.mode} />
               {trash ? (
                 <button
                   title="복원"

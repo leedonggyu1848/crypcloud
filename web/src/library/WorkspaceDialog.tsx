@@ -1,7 +1,20 @@
+import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, useState, Suspense, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X, Star } from "lucide-react";
+import {
+  X,
+  Star,
+  Trash2,
+  Play,
+  Eye,
+  Download,
+  Replace,
+  Ellipsis,
+  Pencil,
+  File,
+  Folder,
+} from "lucide-react";
 import * as api from "../api/generated/client";
 import KeyPanel from "../vault/KeyPanel";
 import { keys } from "../vault/keys";
@@ -109,12 +122,14 @@ function Editor({
             </label>
           )}
           <button className="primary" disabled={busy || locked}>
-            {isEdit ? "변경 저장" : "만들기"}
+            {isEdit ? "저장" : "만들기"}
           </button>
         </form>
       )}
-      {dir && (
+      {dir && panel === "폴더 관리" && (
         <button
+          title="폴더를 휴지통으로 이동"
+          className="danger"
           disabled={busy}
           onClick={() =>
             window.confirm(
@@ -122,7 +137,7 @@ function Editor({
             ) && run(() => api.deleteFolder(dir.id, { revision: dir.revision }))
           }
         >
-          폴더를 휴지통으로 이동
+          <Trash2 />
         </button>
       )}
     </>
@@ -133,86 +148,137 @@ function text(values: FormData, name: string) {
   const field = values.get(name);
   return typeof field === "string" ? field : "";
 }
-function FileActions({
-  panel,
-  item,
-  busy,
-  run,
-  needsKey,
-  show,
-  open,
-  save,
-  start,
-}: Pick<
-  WorkspaceState,
-  | "panel"
-  | "item"
-  | "busy"
-  | "run"
-  | "needsKey"
-  | "show"
-  | "open"
-  | "save"
-  | "start"
->) {
+function isVideo(item: NonNullable<WorkspaceState["item"]>) {
+  return (
+    !!item.playback ||
+    item.mime.startsWith("video/") ||
+    (item.mode === "ENCRYPTED" &&
+      /\.(mp4|webm|mov|m4v|ogv)$/i.test(item.display))
+  );
+}
+function FileActions(state: WorkspaceState) {
+  const { item, busy, run, open, save, start, folders, needsKey } = state;
+  const [editing, setEditing] = useState(false);
+  if (!item) return null;
+  const favorite = item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가";
+  const video = isVideo(item);
+
+  const playback = item.playback;
   return (
     <>
-      {" "}
-      {panel === "파일 정보" && item?.playback && (
-        <button
-          disabled={busy}
-          onClick={() => run(() => api.removePlayback(item.playback!))}
-        >
-          재생용 사본만 삭제
-        </button>
-      )}
-      {panel === "파일 정보" && item && (
-        <>
-          <p>
-            {size(item.size)} · {item.mode === "PLAIN" ? "비암호화" : "암호화"}
-          </p>
-          <div className="flex flex-wrap">
-            <button
-              disabled={busy}
-              onClick={() => (needsKey(item) ? show("키 관리") : open(item))}
-            >
-              원본 열기
-            </button>
-            <button disabled={busy} onClick={() => save(item)}>
-              다운로드
-            </button>
-            <button disabled={busy} onClick={() => start([], item)}>
-              원본 교체
-            </button>
-            <button
-              disabled={busy}
-              onClick={() =>
-                run(() =>
-                  api.favorite(item.id, {
-                    revision: item.revision,
-                    enabled: !item.favorite,
-                  }),
-                )
-              }
-            >
-              <Star />
-              {item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-            </button>
+      <div className="file-summary">
+        <File />
+        <div>
+          <strong>{item.display}</strong>
+          <div className="flex">
+            <small>{size(item.size)}</small>
+            <ProtectionIcon mode={item.mode} />
           </div>
+        </div>
+        <button
+          title={favorite}
+          aria-pressed={item.favorite}
+          disabled={busy}
+          onClick={() =>
+            run(() =>
+              api.favorite(item.id, {
+                revision: item.revision,
+                enabled: !item.favorite,
+              }),
+            )
+          }
+        >
+          <Star fill={item.favorite ? "currentColor" : "none"} />
+        </button>
+      </div>
+      <div className="file-tools">
+        <button className="primary" disabled={busy} onClick={() => open(item)}>
+          {video ? <Play /> : <Eye />}
+          {video ? "재생" : "미리보기"}
+        </button>
+        <button title="다운로드" disabled={busy} onClick={() => save(item)}>
+          <Download />
+        </button>
+        <button
+          title="이름 및 위치 편집"
+          disabled={busy || needsKey(item)}
+          aria-expanded={editing}
+          onClick={() => setEditing(!editing)}
+        >
+          <Pencil />
+        </button>
+      </div>
+      {editing ? (
+        <Editor {...state} />
+      ) : (
+        <div className="flex location">
+          <Folder />
+          {folders.find((f) => f.id === item.folderId)?.name || "내 저장소"}
+        </div>
+      )}
+      <details className="more">
+        <summary>
+          <Ellipsis />
+          더보기
+        </summary>
+        <button disabled={busy} onClick={() => start([], item)}>
+          <Replace />
+          원본 교체
+        </button>
+        {playback && (
           <button
             disabled={busy}
             onClick={() =>
-              run(() => api.trash(item.id, { revision: item.revision }))
+              window.confirm("원본을 유지하고 재생용 사본만 삭제할까요?") &&
+              run(() => api.removePlayback(playback))
             }
           >
-            휴지통으로 이동
+            <Trash2 />
+            재생용 사본만 삭제
           </button>
-        </>
-      )}
+        )}
+        <button
+          className="danger"
+          disabled={busy}
+          onClick={() =>
+            window.confirm("파일을 휴지통으로 이동할까요?") &&
+            run(() => api.trash(item.id, { revision: item.revision }))
+          }
+        >
+          <Trash2 />
+          휴지통으로 이동
+        </button>
+      </details>
     </>
   );
 }
 
+function dialogTitle({ panel, item, preview }: WorkspaceState) {
+  return panel === "원본 열기"
+    ? preview?.mime === "stream" || preview?.mime.startsWith("video/")
+      ? "재생"
+      : "미리보기"
+    : panel === "업로드" && item
+      ? "원본 교체"
+      : panel;
+}
+function Preview({ panel, item, preview }: WorkspaceState) {
+  return (
+    panel === "원본 열기" &&
+    preview &&
+    (preview.mime === "stream" && item ? (
+      <Suspense fallback="재생 준비 중…">
+        <Player key={item.playback} file={item} />
+      </Suspense>
+    ) : preview.text != null ? (
+      <pre>{preview.text}</pre>
+    ) : preview.mime.startsWith("video/") ? (
+      <Video key={preview.url} source={preview.url!} />
+    ) : (
+      <img alt={item?.display} src={preview.url} />
+    ))
+  );
+}
 export function WorkspaceDialog({
   state,
   status,
@@ -220,19 +286,8 @@ export function WorkspaceDialog({
   state: WorkspaceState;
   status: ReactNode;
 }) {
-  const {
-    panel,
-    busy,
-    close,
-    notify,
-    data,
-    run,
-    files,
-    setOpened,
-    show,
-    preview,
-    item,
-  } = state;
+  const { panel, busy, close, notify, data, run, files, setOpened, show } =
+    state;
   return (
     <Dialog.Root
       open={!!panel}
@@ -246,7 +301,7 @@ export function WorkspaceDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="veil" />
         <Dialog.Content aria-describedby={undefined} className="box modal">
-          <Dialog.Title>{panel}</Dialog.Title>
+          <Dialog.Title>{dialogTitle(state)}</Dialog.Title>
           <Dialog.Close disabled={busy} title="닫기">
             <X />
           </Dialog.Close>
@@ -263,21 +318,12 @@ export function WorkspaceDialog({
             />
           )}
           {panel === "업로드" && <UploadPanel {...state} />}
-          <Editor {...state} />
-          <FileActions {...state} />{" "}
-          {panel === "원본 열기" &&
-            preview &&
-            (preview.mime === "stream" && item ? (
-              <Suspense fallback="재생 준비 중…">
-                <Player key={item.playback} file={item} />
-              </Suspense>
-            ) : preview.text != null ? (
-              <pre>{preview.text}</pre>
-            ) : preview.mime.startsWith("video/") ? (
-              <Video key={preview.url} source={preview.url!} />
-            ) : (
-              <img alt={item?.display} src={preview.url} />
-            ))}
+          {panel === "파일 정보" ? (
+            <FileActions {...state} />
+          ) : (
+            <Editor {...state} />
+          )}{" "}
+          <Preview {...state} />
           {status}
         </Dialog.Content>
       </Dialog.Portal>

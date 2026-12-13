@@ -6,6 +6,12 @@ import {
   LayoutGrid,
   FolderPlus,
   Upload,
+  Lock,
+  LockOpen,
+  SquareCheck,
+  X,
+  Trash2,
+  RotateCcw,
 } from "lucide-react";
 import { useLayout, size, sections } from "./library";
 import * as api from "../api/generated/client";
@@ -39,13 +45,26 @@ function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
       {" "}
       <div className="hero">
         <Wave />
-        <small>VAULT STORAGE</small>
+
         <div>
+          <span
+            className="key-state"
+
+            title={opened ? "로컬 키 사용 중" : "로컬 키 잠김"}
+          >
+            <span className="sr-only">
+              {opened ? "로컬 키 사용 중" : "로컬 키 잠김"}
+            </span>
+            {opened ? <LockOpen /> : <Lock />}
+          </span>
           <strong>{size(data?.used || 0)}</strong>{" "}
           <small>/ {size(data?.limit || 0)}</small>
         </div>
-        <progress value={data?.used || 0} max={data?.limit || 1} />
-        <small>{opened ? "로컬 키 사용 중" : "로컬 키 잠김"}</small>
+        <progress
+          aria-label="저장 공간"
+          value={data?.used || 0}
+          max={data?.limit || 1}
+        />
       </div>
     </>
   );
@@ -67,10 +86,25 @@ function Selection({
   const batch = items.filter((f) => selected.has(f.id));
   return (
     <div className="actions flex">
-      <button onClick={() => mark(new Set(items.map((f) => f.id)))}>
-        전체 선택
-      </button>
+      <input
+        type="checkbox"
+        title="전체 선택"
+        aria-label="전체 선택"
+        disabled={busy || !items.length}
+        checked={!!items.length && batch.length === items.length}
+        ref={(node) => {
+          if (node)
+            node.indeterminate =
+              batch.length > 0 && batch.length < items.length;
+        }}
+        onChange={(e) =>
+          mark(new Set(e.target.checked ? items.map((f) => f.id) : []))
+        }
+      />
+      <span>{batch.length}개</span>
       <button
+        title={trash ? "복원" : "휴지통 이동"}
+        aria-label={batch.length + "개 " + (trash ? "복원" : "휴지통 이동")}
         disabled={busy || batch.length === 0}
         onClick={() => {
           if (
@@ -92,7 +126,7 @@ function Selection({
           });
         }}
       >
-        {batch.length}개 {trash ? "복원" : "휴지통 이동"}
+        {trash ? <RotateCcw /> : <Trash2 />}
       </button>
     </div>
   );
@@ -133,15 +167,16 @@ export function LibraryHeader(state: WorkspaceState) {
       <div className="tools flex">
         <h2>{sections[filter]}</h2>
         <small>{items.length}개</small>
-        {!!items.length && (
+        {(!!items.length || multi) && (
           <button
+            title={multi ? "선택 해제" : "선택"}
             disabled={busy}
             onClick={() => {
               toggle(!multi);
               mark(new Set());
             }}
           >
-            {multi ? "선택 해제" : "선택"}
+            {multi ? <X /> : <SquareCheck />}
           </button>
         )}
         <label className="search flex">
@@ -164,14 +199,14 @@ export function LibraryHeader(state: WorkspaceState) {
           <List />
         </button>
         <button
-          title="미리보기 보기"
+          title="격자 보기"
           aria-pressed={grid}
           onClick={() => useLayout.setState({ grid: true })}
         >
           <LayoutGrid />
         </button>
         {trash ? (
-          <p>삭제 후 30일간 보관합니다.</p>
+          <span className="badge">30일 보관</span>
         ) : (
           <>
             <button

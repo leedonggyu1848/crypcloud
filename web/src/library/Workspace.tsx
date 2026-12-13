@@ -83,7 +83,6 @@ function Sidebar({
             }}
           >
             {opened ? <Lock /> : <KeyRound />}
-            <span>{opened ? "키 잠금" : "키 관리"}</span>
           </button>
           <button
             title="로그아웃"
@@ -93,7 +92,6 @@ function Sidebar({
             }}
           >
             <LogOut />
-            <span>로그아웃</span>
           </button>
         </section>
       </aside>
@@ -105,12 +103,14 @@ function Status({ busy, percent, control, message, notify }: WorkspaceState) {
   const status = busy ? (
     <div className="notice">
       <progress max="1" value={percent} />
-      <button onClick={() => control.current.abort()}>취소</button>
+      <button title="취소" onClick={() => control.current.abort()}>
+        <X />
+      </button>
     </div>
   ) : message ? (
     <div className="notice" role="alert">
       {message}
-      <button onClick={() => notify("")}>
+      <button title="알림 닫기" onClick={() => notify("")}>
         <X />
       </button>
     </div>

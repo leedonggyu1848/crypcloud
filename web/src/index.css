@@ -166,6 +166,7 @@ nav {
 
 aside section {
   margin-top: auto;
+  grid-template-columns: repeat(2, 1fr);
 }
 
 nav button {
@@ -233,6 +234,7 @@ kbd {
   width: 70%;
   color: var(--mint);
   mask-image: linear-gradient(90deg, transparent, #000 35%);
+  pointer-events: none;
 }
 
 progress {
@@ -386,7 +388,7 @@ b {
 }
 
 .mode svg {
-  width: 14px;
+  width: 17px;
 }
 
 .row .filename,
@@ -629,7 +631,7 @@ b {
   }
 
   .row {
-    grid-template-columns: minmax(0, 1fr) 56px 51px 34px;
+    grid-template-columns: minmax(0, 1fr) 70px 37px 34px;
     padding: 0;
   }
 
@@ -637,8 +639,7 @@ b {
     padding: 5px;
   }
 
-  .date,
-  .mode svg {
+  .date {
     display: none;
   }
 
@@ -708,11 +709,18 @@ b {
 .box .stream {
   display: flex;
   align-items: center;
+  flex: 1;
+  justify-content: space-between;
 }
 
 .stream input {
-  width: auto;
-  accent-color: var(--mint);
+  appearance: none;
+  border-radius: 20px;
+  background: var(--line);
+  width: 40px;
+  height: 23px;
+  padding: 3px;
+  cursor: pointer;
 }
 
 @media (width <= 820px) {
@@ -809,4 +817,206 @@ button.filename[aria-pressed="true"] {
   border: none;
   border-radius: 50%;
   background: var(--mint);
+}
+
+.key-state {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 10px;
+  color: var(--mint);
+}
+
+.compact aside section {
+  grid-template-columns: 1fr;
+}
+
+.badge,
+.steps [aria-current] {
+  background: var(--active);
+  color: var(--mint);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.actions input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--mint);
+}
+
+.actions:has(input) {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 6px 12px;
+}
+
+.actions input + span {
+  margin-right: auto;
+}
+
+.card .filename > svg {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: var(--panel);
+  color: var(--mint);
+}
+
+.box .picker,
+.steps,
+summary,
+.file-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.box .picker {
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.picker:hover,
+label:focus-within .picker,
+.picker:focus-within {
+  border-color: var(--mint);
+  background: var(--active);
+}
+
+.picker:has(:disabled) {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+.warning {
+  font-size: 13px;
+  color: #ffd095;
+}
+
+.drop {
+  border: 1px dashed #49555a;
+  border-radius: 12px;
+  background: var(--bg);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 22px 6px;
+}
+
+.drop > svg {
+  color: var(--mint);
+  width: 28px;
+  height: 28px;
+}
+
+.drop > span,
+.location,
+details,
+.steps {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.box .upload-row,
+.file-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.upload-row small {
+  display: block;
+}
+
+.upload-row select {
+  width: auto;
+}
+
+.upload-row + .upload-row {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.stream input::before {
+  content: "";
+  display: block;
+  background: var(--text);
+  height: 15px;
+  width: 15px;
+  border-radius: 50%;
+}
+
+.stream input:checked {
+  background: var(--mint);
+}
+
+.stream input:checked::before {
+  transform: translateX(17px);
+  background: var(--bg);
+}
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary:hover,
+details[open] summary {
+  color: var(--mint);
+}
+
+.file-summary {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+}
+
+.file-summary > svg {
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  background: var(--active);
+  border-radius: 10px;
+  color: var(--mint);
+}
+
+.file-summary span {
+  color: var(--muted);
+}
+
+.file-tools button:first-child {
+  flex: 1;
+}
+
+.more {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.more button {
+  width: 100%;
+  justify-content: start;
+  border: none;
+  margin-top: 4px;
+}
+
+.danger {
+  color: #ffaca6;
+}
+
+@media (width<=380px) {
+  .drop .picker,
+  .drop button {
+    padding: 9px 6px;
+    font-size: 13px;
+  }
 }

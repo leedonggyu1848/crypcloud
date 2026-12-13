@@ -93,7 +93,6 @@ export default function App() {
           <Layers />
           CrypCloud
         </h1>
-        <p>개인 저장소에 로그인하세요.</p>
         <label>
           아이디
           <input
