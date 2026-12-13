@@ -1,0 +1,51 @@
+# 프론트엔드 구조
+
+[main.tsx](../web/src/main.tsx)가 React 앱을 시작한다. [App.tsx](../web/src/App.tsx)는 세션을 조회해 로그인 화면, 개인 파일 공간, `#admin` 관리 화면을 선택한다. 세션 변경은 BroadcastChannel로 다른 탭에 알린다. 계정이 바뀌면 이전 계정의 키와 재개 기록을 정리한다.
+
+## 모듈
+
+| 경로 | 역할 |
+|---|---|
+| [library](../web/src/library) | 파일 탐색 화면과 상태, 폴더 경로, 목록·미리보기, 업로드 대화상자 |
+| [vault](../web/src/vault) | 키 관리 화면, 키 파일 생성·잠금 해제, 암호화 워커 |
+| [transfer](../web/src/transfer) | 업로드, 이어 올리기, 조각 전송, 다운로드와 원본 복원 |
+| [media](../web/src/media) | 썸네일 생성, MP4 분할, 기기 내 변환, HLS·DASH 재생 |
+| [api](../web/src/api) | HTTP·CSRF 처리, 런타임 스키마, [OpenAPI](../web/openapi.json) 기반 [Orval 클라이언트](../web/src/api/generated/client.ts) |
+| [shared](../web/src/shared) | 브라우저에서 파일 저장과 SHA-256 계산에 쓰는 공통 함수 |
+
+## 파일 탐색 기능 추가
+
+파일 탐색 기능은 [library/features](../web/src/library/features) 아래에서 기능별로 관리한다. [경계 검사](../web/scripts/check-boundaries.mts)는 기능 모듈에서 `useWorkspace`를 직접 가져오거나 다른 기능의 내부 파일을 참조하면 `npm run lint`를 실패시킨다. 모듈 간에 공개할 계약은 디렉터리의 `index.ts`로 제공한다.
+
+화면별 입력은 [viewProps.ts](../web/src/library/viewProps.ts)에서 선택한다. 기능별로는 [featureProps.ts](../web/src/library/featureProps.ts)의 `fileAction`, `headerAction`, `panelBody`에 필요한 필드만 선언한다. 예를 들어 [즐겨찾기 버튼](../web/src/library/features/favorite/actions.tsx)은 대상 파일과 `busy`, `run`만 받는다. 이 제한은 타입 검사와 실행 시 모두 적용된다.
+
+| 기능 안에 추가할 파일 | 자동으로 연결되는 위치 |
+|---|---|
+| [section.ts](../web/src/library/features/favorite/section.ts) | 사이드바 항목, 파일 필터 조건, 목록 배지. 메뉴 ID는 고유해야 한다. |
+| [actions.tsx](../web/src/library/features/download/actions.tsx) | [ActionSlot](../web/src/library/ActionSlot.tsx) 이름과 일치하는 컴포넌트를 내보내면 해당 위치에 표시된다. |
+| [panel.ts](../web/src/library/features/move/panel.ts) | `feature:`로 시작하는 고유 ID와 제목, 본문 컴포넌트를 등록한다. 버튼에서 `state.show(id)`로 연다. |
+| [listing.tsx](../web/src/library/features/search/listing.tsx) | 기본 폴더 탐색에 검색창과 필터·정렬을 추가한다. |
+
+목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](../web/src/library/useListing.ts)을 사용한다. 업로드 대기 목록은 [업로드 패널](../web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. 패널을 닫으면 대기 목록을 해제한다.
+
+`web`에서 `node scripts/check-optional.mts`를 실행하면 임시 복사본에서 모든 기능 모듈을 제외하고 타입 검사와 프로덕션 빌드를 수행한다. Chrome에서 모의 API로 폴더 진입과 루트 복귀를 확인한다. CI에서도 이 검사를 실행한다.
+
+검색 조건은 [search.ts](../web/src/library/features/search/search.ts)의 `criteria`에 입력 형식과 판별 함수를 함께 정의한다. 초기값과 화면 입력 필드는 이 정의에서 생성한다. 파일 변경 작업에는 기존 `state.run`을 사용하고 여러 파일을 변경할 때는 대상 목록을 넘겨 리비전을 검증한다.
+
+웹 단위 테스트는 대상 코드 옆에 `*.test.ts`로 두고, 브라우저 통합 테스트는 [e2e](../web/e2e)에 둔다. [Oxlint](../web/.oxlintrc.json)는 전송이나 미디어 처리 코드가 파일 탐색 화면을 직접 가져오는 등의 역방향 참조를 검사한다.
+
+## 목록에서 검색까지
+
+[useWorkspace](../web/src/library/useWorkspace.ts)가 화면 상태와 작업을 연결한다. 일반 탐색은 현재 폴더를 페이지 단위로 읽고, 저장소 전체 검색은 [indexSync](../web/src/library/indexSync.ts)가 별도로 동기화한다. 두 결과를 섞지 않는다.
+
+- 웹은 스크롤할 때 다음 페이지를 읽는다. 검색, 파일 필터, 즐겨찾기와 다중 선택은 해당 범위의 남은 페이지도 읽는다.
+- 파일명·크기·수정일을 오름차순이나 내림차순으로 정렬한다. 기본 수정일 내림차순 외에는 모든 페이지를 읽어 정렬한다. 동률은 ID 오름차순이며 파일명 정렬에서는 잠긴 이름을 양방향 모두 맨 뒤에 ID순으로 둔다. 이름 인증에 실패하면 해당 목록 대신 경고를 표시한다. 복호화한 이름은 브라우저 메모리에서만 처리한다.
+- ‘선택’ → ‘파일 이동’에서 루트(내 저장소)나 하위 폴더를 고른다. 500개씩 처리하며 변경된 파일이나 삭제된 대상 등으로 이동하지 못한 항목은 결과에 표시하고 선택을 유지한다. 연결이 끊기면 이동 여부를 목록에서 확인한다.
+- 검색 범위를 ‘현재 폴더’에서 ‘전체 저장소’로 바꾸면 휴지통을 제외한 모든 폴더와 파일을 검색한다. 결과 아래의 상위 경로를 누르면 해당 폴더로 이동한다. 보호된 폴더명과 암호화된 파일명은 키를 연 브라우저에서만 검색할 수 있으며 키를 잠그면 검색어와 복호화한 이름을 지운다.
+- ‘파일 필터’에서 유형, 크기(바이트), 수정일, 보호 방식을 조합할 수 있다. 크기와 수정일은 양쪽 경계를 포함하고 날짜는 브라우저의 현지 시간 기준이다. ‘필터 초기화’는 검색어와 검색 범위를 유지한다.
+
+동기화 중 오류가 나면 이전 결과를 읽기 전용으로 유지한다. [검증 기록](../web/src/shared/highWater.ts)은 선택 후 다른 탭에서 파일이 바뀐 경우를 감지한다. [암호화 구조](encryption.md)에 기록의 범위와 한계를 설명한다.
+
+## 검증
+
+`web/`에서 `npm ci` 후 `npm run check`로 포맷, 린트, 타입과 단위 테스트를 확인한다. Chrome에서 `node scripts/check-index.mjs`는 모의 응답으로 전체 검색과 키 잠금 동작을 확인한다. 통합 검증은 [루트 안내](../README.md)를 따른다.
