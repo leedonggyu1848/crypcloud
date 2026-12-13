@@ -13,6 +13,8 @@ import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Records;
+import org.jooq.SQLDialect;
+import org.jooq.Table;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
@@ -57,7 +59,7 @@ public class LibraryQueries {
                         .orderBy(ENTRY.MODIFIED.desc(), ENTRY.ID)
                         .limit(PAGE_SIZE)
                         .asTable("page");
-        return project(page);
+        return project(page, pageOriginal(page));
     }
 
     public List<Library.Item> indexRows(String owner, List<UUID> ids) {
@@ -66,10 +68,31 @@ public class LibraryQueries {
                 DSL.selectFrom(ENTRY)
                         .where(scope(owner, null, null))
                         .and(ENTRY.ID.in(ids))
-                        .asTable("page"));
+                        .asTable("page"),
+                ORIGINAL);
     }
 
-    private List<Library.Item> project(org.jooq.Table<?> page) {
+    private Table<?> pageOriginal(Table<?> page) {
+        var o = ORIGINAL;
+        if (db.dialect().family() != SQLDialect.POSTGRES) return o;
+        // Only load the current primary key for each of the at most 200 page rows.
+        // The index sync path can use a larger set and retains a normal join.
+        return DSL.lateral(
+                        DSL.select(
+                                        o.ID,
+                                        o.OWNER_ID,
+                                        o.MODE,
+                                        o.SIZE_BYTES,
+                                        o.MIME,
+                                        o.THUMBNAIL_BYTES,
+                                        o.STATE)
+                                .from(o)
+                                .where(o.ID.eq(page.field(ENTRY.CURRENT_ID)))
+                                .limit(DSL.inline(1)))
+                .as(o.getUnqualifiedName());
+    }
+
+    private List<Library.Item> project(Table<?> page, Table<?> originals) {
         var o = ORIGINAL;
         var p = ORIGINAL.as("playback");
         var r = ORIGINAL.as("rendition");
@@ -100,7 +123,7 @@ public class LibraryQueries {
                         page.field(ENTRY.METADATA_ID),
                         page.field(ENTRY.METADATA_REVISION))
                 .from(page)
-                .join(o)
+                .join(originals)
                 .on(o.ID.eq(page.field(ENTRY.CURRENT_ID)))
                 .and(o.OWNER_ID.eq(page.field(ENTRY.OWNER_ID)))
                 .leftJoin(p)
