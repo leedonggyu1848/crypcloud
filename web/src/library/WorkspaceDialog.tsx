@@ -1,3 +1,4 @@
+import { Versions } from "./Versions";
 import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
 import { lazy, useState, Suspense, type ReactNode } from "react";
@@ -216,6 +217,7 @@ function FileActions(state: WorkspaceState) {
           {folders.find((f) => f.id === item.folderId)?.name || "내 저장소"}
         </div>
       )}
+      <Versions file={item} state={state} />
       <details className="more">
         <summary>
           <Ellipsis />

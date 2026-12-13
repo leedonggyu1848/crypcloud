@@ -99,6 +99,17 @@ class StorageIsolationTest {
         return version;
     }
 
+    private void rejectForeignHistory(MockHttpSession actor, String id, String version)
+            throws Exception {
+        var history = "/api/files/" + id + "/versions";
+        mvc.perform(get(history).session(actor)).andExpect(status().isNotFound());
+        mvc.perform(
+                        post(history + "/" + version + "/restore?revision=1")
+                                .session(actor)
+                                .with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
     private void rejectForeignPurge(MockHttpSession actor, String batch) throws Exception {
         mvc.perform(
                         post("/api/trash/purge")
@@ -131,6 +142,7 @@ class StorageIsolationTest {
                         .get("id")
                         .asText();
         for (var actor : List.of(login("peer"), login("admin"))) {
+            rejectForeignHistory(actor, id, version);
             rejectForeignPurge(actor, batch);
             mvc.perform(get(LIBRARY).session(actor).param("folder", folder))
                     .andExpect(status().isNotFound());

@@ -23,5 +23,15 @@ interface Originals extends JpaRepository<Original, UUID> {
             jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<Original> findLockedByEntryIdAndOwnerId(UUID id, String owner);
 
+    record History(UUID id, long sizeBytes, io.crypcloud.vault.Mode mode, Instant expires) {}
+
+    @org.springframework.data.jpa.repository.Query(
+            """
+            select o.id, o.sizeBytes, o.mode, o.expires from Original o
+            where o.entryId = :entry and o.ownerId = :owner and o.sourceId is null
+            and o.state = RETIRED and o.expires > :now order by o.expires desc
+            """)
+    List<History> history(UUID entry, String owner, Instant now);
+
     List<Original> findByEntryId(UUID id);
 }

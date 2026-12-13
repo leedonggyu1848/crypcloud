@@ -49,6 +49,17 @@ class TransferController {
         cleanup.purge(request.files(), request.folders());
     }
 
+    @GetMapping("/files/{id}/versions")
+    List<Transfers.Version> versions(@PathVariable UUID id) {
+        return transfers.versions(id);
+    }
+
+    @PostMapping("/files/{id}/versions/{version}/restore")
+    void restoreVersion(
+            @PathVariable UUID id, @PathVariable UUID version, @RequestParam long revision) {
+        transfers.restoreVersion(id, revision, version);
+    }
+
     @PostMapping("/uploads")
     Transfers.Ticket begin(@Valid @RequestBody Begin body) {
         return transfers.begin(body);

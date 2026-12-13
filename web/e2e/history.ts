@@ -1,0 +1,82 @@
+import { readFile } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+export async function verifyHistory(
+  page: Page,
+  click: (name: string) => Promise<void>,
+  original: Buffer,
+) {
+  await page.keyboard.press("Escape");
+  await page.evaluate(() =>
+    Reflect.deleteProperty(window, "showSaveFilePicker"),
+  );
+  await click("secret.txt");
+  await page.getByText("이전 버전", { exact: true }).click();
+  await expect(
+    page.getByText("복원 가능한 이전 버전이 없습니다."),
+  ).toBeVisible();
+  await page.getByText("더보기", { exact: true }).click();
+  await click("원본 교체");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "changed.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("new plain content"),
+  });
+  await page.locator(".upload-row select").selectOption("plain");
+  page.once("dialog", (d) => d.accept());
+  await click("교체");
+  for (const [name, next, content] of [
+    ["changed.txt", "secret.txt", "original content"],
+    ["secret.txt", "changed.txt", "new plain content"],
+  ] as const) {
+    await click(name);
+    await page.getByText("이전 버전", { exact: true }).click();
+    page.once("dialog", (d) => d.accept());
+    await click("버전 복원");
+    await click(next);
+    const download = page.waitForEvent("download");
+    await click("다운로드");
+    const bytes = await readFile(await (await download).path());
+    expect(
+      bytes.equals(next === "secret.txt" ? original : Buffer.from(content)),
+    ).toBe(true);
+    await click(next);
+    await click("미리보기");
+    await expect(page.locator("pre")).toContainText(content);
+    await page.keyboard.press("Escape");
+  }
+  await raceTabs(page);
+}
+
+async function raceTabs(page: Page) {
+  const other = await page.context().newPage();
+  try {
+    await other.goto(page.url());
+    const tabs = [page, other];
+    await Promise.all(
+      tabs.map(async (tab) => {
+        await tab
+          .getByRole("button", { name: "changed.txt", exact: true })
+          .click();
+        await tab.getByText("이전 버전", { exact: true }).click();
+        await expect(
+          tab.getByRole("button", { name: "버전 복원" }),
+        ).toBeVisible();
+        tab.once("dialog", (dialog) => dialog.accept());
+      }),
+    );
+    const responses = tabs.map((tab) =>
+      tab.waitForResponse((response) =>
+        response.url().includes("/restore?revision="),
+      ),
+    );
+    await Promise.all(
+      tabs.map((tab) => tab.getByRole("button", { name: "버전 복원" }).click()),
+    );
+    const statuses = (await Promise.all(responses)).map((response) =>
+      response.status(),
+    );
+    expect(statuses.toSorted((a, b) => a - b)).toEqual([200, 409]);
+  } finally {
+    await other.close();
+  }
+}

@@ -1,0 +1,197 @@
+package io.crypcloud.transfer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.crypcloud.library.Library;
+import io.crypcloud.vault.Mode;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.web.server.ResponseStatusException;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class HistoryTest {
+    @Autowired Library library;
+    @Autowired Transfers transfers;
+    @Autowired Cleanup cleanup;
+    @Autowired ContentReader reader;
+    @Autowired JdbcTemplate db;
+    @Autowired Parts parts;
+
+    private Library.Item publish(UUID folder, Library.Item prior, Mode mode) {
+        var t =
+                transfers.begin(
+                        new Begin(
+                                folder,
+                                prior == null ? null : prior.id(),
+                                prior == null ? 0 : prior.revision(),
+                                mode,
+                                mode == Mode.PLAIN ? "plain" : "sealed",
+                                "image/jpeg",
+                                1L));
+        byte[] bytes = mode == Mode.PLAIN ? new byte[] {42} : new byte[17];
+        transfers.upload(t.id(), 0, bytes, Part.digest(bytes));
+        transfers.commit(t.id(), t.id().toString());
+        return library.browse().files().stream()
+                .filter(i -> i.id().equals(t.entryId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    @WithMockUser("restore-two")
+    void restoreOnlyOnceAndPreserveIdentity() throws Exception {
+        library.registerKey("check");
+        var expired = publish(null, null, Mode.PLAIN);
+        var a = publish(null, expired, Mode.ENCRYPTED);
+        var part = parts.findByOriginalIdAndOrdinal(a.version(), 0).orElseThrow().id;
+        db.update("update original set expires=current_timestamp where id=?", expired.version());
+        var b = publish(null, a, Mode.PLAIN);
+        db.update("update vault set quota=19 where owner_id=?", "restore-two");
+        assertThat(library.browse().used()).isEqualTo(19);
+        var history = transfers.versions(a.id());
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().id()).isEqualTo(a.version());
+        assertThat(history.getFirst().expires()).isAfter(Instant.now());
+        assertThat(history.getFirst().replaced().plus(java.time.Duration.ofDays(1)))
+                .isEqualTo(history.getFirst().expires());
+        var wins = new AtomicInteger();
+        Runnable restore =
+                () -> {
+                    try {
+                        transfers.restoreVersion(a.id(), b.revision(), a.version());
+                        wins.incrementAndGet();
+                    } catch (ResponseStatusException conflict) {
+                        assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+                    }
+                };
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(new DelegatingSecurityContextRunnable(restore));
+            var second = pool.submit(new DelegatingSecurityContextRunnable(restore));
+            var sweep = pool.submit(() -> cleanup.sweepOwner("restore-two"));
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+            sweep.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(wins.get()).isOne();
+        var restored = library.browse().files().getFirst();
+        assertThat(restored.version()).isEqualTo(a.version());
+        assertThat(parts.findByOriginalIdAndOrdinal(a.version(), 0).orElseThrow().id)
+                .isEqualTo(part);
+        assertThat(library.browse().used()).isEqualTo(18);
+        assertThat(
+                        db.queryForObject(
+                                "select count(*) from original where entry_id=? and state='ACTIVE'",
+                                Integer.class,
+                                a.id()))
+                .isOne();
+        assertThat(restored.name()).isEqualTo("sealed");
+        assertThat(reader.read(a.version(), 0)).isEqualTo(new byte[17]);
+        assertThat(reader.describe(a.version()).manifest()).isEqualTo(a.version().toString());
+        assertThatThrownBy(() -> reader.describe(b.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        transfers.restoreVersion(a.id(), restored.revision(), b.version());
+        assertThat(reader.read(b.version(), 0)).containsExactly(42);
+        assertThat(library.browse().used()).isEqualTo(18);
+        db.update("update original set expires=current_timestamp where id=?", a.version());
+        assertThat(transfers.versions(a.id())).isEmpty();
+        assertThatThrownBy(
+                        () ->
+                                transfers.restoreVersion(
+                                        a.id(), restored.revision() + 1, a.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        cleanup.sweepOwner("restore-two");
+        assertThat(library.browse().used()).isOne();
+    }
+
+    @Test
+    @WithMockUser("history-derivatives")
+    void keepMetadataAndOnlyTheRestoredThumbnail() {
+        var folder = library.saveFolder(null, null, "destination", 0);
+        var a = publish(null, null, Mode.PLAIN);
+        byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        transfers.thumbnail(a.version(), cover, Part.digest(cover));
+        var incomplete = transfers.beginPlayback(a.version(), 2);
+        for (int i = 0; i < 2; i++) transfers.upload(incomplete.id(), i, cover, Part.digest(cover));
+        var playback = transfers.beginPlayback(a.version(), 2);
+        for (int i = 0; i < 2; i++) transfers.upload(playback.id(), i, cover, Part.digest(cover));
+        transfers.commit(playback.id(), "playlist");
+        var b = publish(null, a, Mode.PLAIN);
+        assertThat(b.thumbnail()).isFalse();
+        assertThatThrownBy(() -> reader.read(a.version(), -1))
+                .isInstanceOf(ResponseStatusException.class);
+        library.change(b.id(), b.revision(), folder.id(), "renamed");
+        library.favorite(b.id(), b.revision() + 1, true);
+        assertThatThrownBy(() -> transfers.restoreVersion(a.id(), b.revision(), a.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        transfers.restoreVersion(a.id(), b.revision() + 2, a.version());
+        var item = library.browse().files().getFirst();
+        assertThat(item.name()).isEqualTo("renamed");
+        assertThat(item.favorite()).isTrue();
+        assertThat(item.folderId()).isEqualTo(folder.id());
+        assertThat(item.playback()).isNull();
+        assertThatThrownBy(() -> transfers.commit(incomplete.id(), "stale"))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.describe(playback.id()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(reader.read(a.version(), -1)).isEqualTo(cover);
+        assertThat(transfers.versions(item.id()))
+                .extracting(Transfers.Version::id)
+                .containsExactly(b.version());
+    }
+
+    @Test
+    @WithMockUser("history-trash")
+    void rejectWrongEntryTrashAndRetriesEvenAfterAnotherRestore() {
+        var a = publish(null, null, Mode.PLAIN);
+        var b = publish(null, a, Mode.PLAIN);
+        var other = publish(null, null, Mode.PLAIN);
+        assertThatThrownBy(
+                        () -> transfers.restoreVersion(other.id(), other.revision(), a.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        library.trash(a.id(), b.revision(), false);
+        assertThatThrownBy(() -> transfers.versions(a.id()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.restoreVersion(a.id(), b.revision() + 1, a.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        library.trash(a.id(), b.revision() + 1, true);
+        long revision = b.revision() + 2;
+        transfers.restoreVersion(a.id(), revision, a.version());
+        transfers.restoreVersion(a.id(), revision + 1, b.version());
+        assertThatThrownBy(() -> transfers.restoreVersion(a.id(), revision, a.version()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(reader.read(b.version(), 0)).containsExactly(42);
+        assertThat(library.browse().used()).isEqualTo(3);
+    }
+
+    @Test
+    @WithMockUser("history-cover")
+    void plainThumbnailIsHiddenDuringEncryptedActivation() {
+        library.registerKey("check");
+        var a = publish(null, null, Mode.PLAIN);
+        byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        transfers.thumbnail(a.version(), cover, Part.digest(cover));
+        var b = publish(null, a, Mode.ENCRYPTED);
+        transfers.restoreVersion(a.id(), b.revision(), a.version());
+        assertThat(reader.read(a.version(), -1)).isEqualTo(cover);
+        transfers.restoreVersion(a.id(), b.revision() + 1, b.version());
+        var item = library.browse().files().getFirst();
+        assertThat(item.name()).isEqualTo("sealed");
+        assertThat(item.thumbnail()).isFalse();
+        assertThatThrownBy(() -> reader.read(a.version(), -1))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.thumbnail(b.version(), cover, Part.digest(cover)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+}
