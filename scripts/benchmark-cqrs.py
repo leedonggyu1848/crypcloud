@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
+from verify_index import verify_index
+
 WARMUP = 10
 SAMPLES = 30
 
@@ -186,7 +188,7 @@ def contention(sql, client):
     )
 
 
-def run(jar, work):
+def run(jar, work, verify):
     print(jar, flush=True)
     password = secrets.token_hex(24)
     db = docker(
@@ -264,6 +266,8 @@ def run(jar, work):
             try:
                 client.login(password, server)
                 measure(sql, client)
+                if verify:
+                    verify_index(sql, client)
             finally:
                 client.http.close()
                 server.terminate()
@@ -273,7 +277,9 @@ def run(jar, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-index", action="store_true")
     parser.add_argument("jars", type=Path, nargs="+")
-    for jar in parser.parse_args().jars:
+    args = parser.parse_args()
+    for jar in args.jars:
         with tempfile.TemporaryDirectory() as work:
-            run(jar, work)
+            run(jar, work, args.verify_index)

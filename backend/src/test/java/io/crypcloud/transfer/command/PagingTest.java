@@ -24,6 +24,30 @@ import org.springframework.security.test.context.support.WithMockUser;
 @AutoConfigureMockMvc
 class PagingTest {
     @Autowired Library library;
+    @Autowired io.crypcloud.library.query.search.SearchIndex index;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    @WithMockUser("sync")
+    void indexScopeAndRemovedIds() {
+        var folder = folderEdits.saveFolder(null, null, "root", 0).id();
+        var id = add(folder);
+        var foreign = UUID.randomUUID();
+        // H2 does not install the PostgreSQL change triggers.
+        jdbc.update(
+                "insert into index_change values ('sync',?,false,0,false),('sync',?,true,0,false),('other',?,true,0,false)",
+                id,
+                folder,
+                foreign);
+        var first = index.load(null, null, false);
+        assertThat(first.files()).extracting(Library.Item::id).containsExactly(id);
+        assertThat(first.folders()).hasSize(1);
+        assertThat(index.load(0L, null, true).files()).isEmpty();
+        trash.trash(folder, 0);
+        assertThat(index.load(0L, null, false).removedFiles()).containsExactly(id);
+        assertThatThrownBy(() -> index.load(-1L, null, true)).isInstanceOf(Failure.class);
+    }
+
     @Autowired FileTrash fileTrash;
     @Autowired MoveFiles move;
     @Autowired SetFavorite favorite;

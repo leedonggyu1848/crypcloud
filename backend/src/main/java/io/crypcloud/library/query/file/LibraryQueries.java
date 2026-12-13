@@ -17,7 +17,7 @@ import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class LibraryQueries {
+public class LibraryQueries {
     private static final int PAGE_SIZE = 200;
     private final DSLContext db;
 
@@ -57,6 +57,19 @@ class LibraryQueries {
                         .orderBy(ENTRY.MODIFIED.desc(), ENTRY.ID)
                         .limit(PAGE_SIZE)
                         .asTable("page");
+        return project(page);
+    }
+
+    public List<Library.Item> indexRows(String owner, List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        return project(
+                DSL.selectFrom(ENTRY)
+                        .where(scope(owner, null, null))
+                        .and(ENTRY.ID.in(ids))
+                        .asTable("page"));
+    }
+
+    private List<Library.Item> project(org.jooq.Table<?> page) {
         var o = ORIGINAL;
         var p = ORIGINAL.as("playback");
         var r = ORIGINAL.as("rendition");
