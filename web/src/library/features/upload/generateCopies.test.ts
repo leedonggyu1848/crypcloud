@@ -1,9 +1,9 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { packageVideo, type VideoOptions } from "../media/packageVideo";
+import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import { generateCopies } from "./generateCopies";
 import type { UploadRow } from "./uploads";
 
-vi.mock("../media/packageVideo", () => ({ packageVideo: vi.fn() }));
+vi.mock("../../../media/packageVideo", () => ({ packageVideo: vi.fn() }));
 const encode = vi.mocked(packageVideo);
 const row: UploadRow = {
   file: new File([], "movie.mp4"),

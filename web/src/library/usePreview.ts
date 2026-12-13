@@ -57,7 +57,7 @@ export function usePreview(
   );
   function open(f: View, dash = false) {
     if (needsKey(f)) {
-      show("키 관리");
+      show("keys");
       return;
     }
     void run(
@@ -65,7 +65,7 @@ export function usePreview(
         const copies = await discover(f, signal, dash);
         if (copies.length) {
           display({ mime: "stream", copies, dash });
-          show("원본 열기");
+          show("preview");
           return;
         }
         if (dash)
@@ -86,7 +86,7 @@ export function usePreview(
           display({ url: URL.createObjectURL(blob), mime });
         else
           throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
-        show("원본 열기");
+        show("preview");
       },
       true,
       [f],

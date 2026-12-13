@@ -2,30 +2,12 @@ import { nameKey } from "./names";
 import { unknownName } from "./folderNames";
 import type { nameIndex } from "./nameIndex";
 import { create } from "zustand";
-import {
-  Folder as FolderIcon,
-  Film,
-  Image,
-  FileText,
-  Trash2,
-  Star,
-} from "lucide-react";
+import { allFiles, trashSection, type Section } from "./sections";
 import type { Library, Folder, Item } from "../api/schemas";
 export const useLayout = create<{ compact: boolean; grid: boolean }>(() => ({
   compact: false,
   grid: false,
 }));
-export const sections = [
-  "전체 파일",
-  "동영상",
-  "이미지",
-  "문서",
-  "휴지통",
-  "즐겨찾기",
-];
-export const icons = [FolderIcon, Film, Image, FileText, Trash2, Star];
-export const category = (i: Item) =>
-  i.mime.startsWith("video/") ? 1 : i.mime.startsWith("image/") ? 2 : 3;
 export function size(bytes: number) {
   const scale = Math.min(
     4,
@@ -37,14 +19,16 @@ export function size(bytes: number) {
     ["B", "KiB", "MiB", "GiB", "TiB"][scale]
   );
 }
-export type Panel =
-  | "파일 이동"
-  | "키 관리"
-  | "업로드"
-  | "새 폴더"
-  | "폴더 관리"
-  | "파일 정보"
-  | "원본 열기";
+export const panelTitles = {
+  keys: "키 관리",
+  upload: "업로드",
+  newFolder: "새 폴더",
+  folder: "폴더 관리",
+  file: "파일 정보",
+  preview: "원본 열기",
+} as const;
+export type ExtensionId = `feature:${string}`;
+export type Panel = keyof typeof panelTitles | ExtensionId;
 export type View = Item & { display: string };
 
 function folderTrail(tree: Map<string, Folder>, current: string) {
@@ -73,14 +57,14 @@ export function visibleEntries(
   data: Library | undefined,
   folder: string,
   search: string,
-  filter: number,
+  filter: Section,
   names: Record<string, string>,
   failed?: ReadonlySet<string>,
   global?: ReturnType<ReturnType<typeof nameIndex>["search"]> & {
     tree?: ReadonlyMap<string, Folder>;
   },
 ) {
-  const trash = filter === 4;
+  const trash = filter.id === trashSection.id;
   const folders = activeFolders(data, global?.tree);
   const tree = new Map(folders.map((f) => [f.id, f]));
   const trail = folderTrail(tree, folder);
@@ -90,21 +74,16 @@ export function visibleEntries(
     );
   const query = search.trim().toLowerCase();
   const matches = (name: string) => name.toLowerCase().includes(query);
-  const dirs: Folder[] = global
-    ? filter === 0
-      ? global.dirs
-      : []
-    : trash
-      ? data?.folders.filter(
-          (f) => f.trashed && (!query || (!unknownName(f) && matches(f.name))),
-        ) || []
-      : filter === 0
-        ? folders.filter(
-            (f) =>
-              (f.parentId || "") === folder &&
-              (!query || (!unknownName(f) && matches(f.name))),
-          )
-        : [];
+  const matchFolder = (f: Folder) =>
+    !query || (!unknownName(f) && matches(f.name));
+  const dirs = visibleFolders(
+    filter,
+    folder,
+    folders,
+    matchFolder,
+    global?.dirs,
+    data,
+  );
   const candidates = global
     ? global.items.map(({ file, name, failed: invalid }) => ({
         ...file,
@@ -126,9 +105,20 @@ export function visibleEntries(
                   : "암호화된 파일",
         }))
         .filter((f) => matches(f.display));
-  const items = candidates.filter(
-    (f) =>
-      !filter || trash || (filter === 5 ? f.favorite : category(f) === filter),
-  );
+  const items = filter.matches ? candidates.filter(filter.matches) : candidates;
   return { folders, trail, items, dirs, trash, path };
+}
+function visibleFolders(
+  filter: Section,
+  folder: string,
+  folders: Folder[],
+  matchFolder: (f: Folder) => boolean,
+  global: Folder[] | undefined,
+  data?: Library,
+): Folder[] {
+  if (global) return filter.id === allFiles.id ? global : [];
+  if (filter.id === trashSection.id)
+    return data?.folders.filter((f) => f.trashed && matchFolder(f)) ?? [];
+  if (filter.id !== allFiles.id) return [];
+  return folders.filter((f) => (f.parentId || "") === folder && matchFolder(f));
 }

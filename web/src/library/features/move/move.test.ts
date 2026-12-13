@@ -1,9 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { moveSelection } from "./move";
-import { moveFiles } from "../api/generated/client";
-import { ApiError } from "../api/http";
+import { moveFiles } from "../../../api/generated/client";
+import { ApiError } from "../../../api/http";
 
-vi.mock("../api/generated/client", () => ({ moveFiles: vi.fn() }));
+vi.mock("../../../api/generated/client", () => ({ moveFiles: vi.fn() }));
 
 test("a lost response keeps unresolved selections without resending committed batches or names", async () => {
   const files = Array.from({ length: 1001 }, (_, i) => ({

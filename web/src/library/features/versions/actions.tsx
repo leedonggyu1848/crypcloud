@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { activeAccount, ApiError } from "../api/http";
-import { versions, restoreVersion } from "../api/generated/client";
-import type { WorkspaceState } from "./useWorkspace";
-import { size, type View } from "./library";
+import { activeAccount, ApiError } from "../../../api/http";
+import { versions, restoreVersion } from "../../../api/generated/client";
+import type { FileAction } from "../../ActionSlot";
+import { size, type View } from "../../library";
 const schema = z.array(
   z.object({
     id: z.uuid(),
@@ -19,13 +19,24 @@ function describe(v: Pick<View, "size" | "mode">) {
 }
 const date = (time: string) => new Date(time).toLocaleString("ko");
 
-export function Versions({
-  file,
-  state,
-}: {
-  file: View;
-  state: WorkspaceState;
-}) {
+function confirmRestore(file: View, v: z.infer<typeof schema>[number]) {
+  const policy =
+    file.mode === v.mode
+      ? "현재 이름을 유지합니다."
+      : "보호 방식이 바뀌므로 선택한 원본의 업로드 이름을 사용합니다.";
+  return window.confirm(
+    [
+      `현재 원본 · ${describe(file)} · ${date(file.modified)} 수정`,
+      `선택한 원본 · ${describe(v)} · ${date(v.replaced)} 교체`,
+      `복원 기한 · ${date(v.expires)}`,
+      "",
+      "현재 원본은 24시간 보관하며 위치와 즐겨찾기는 유지됩니다.",
+      policy,
+      "선택한 버전을 복원할까요?",
+    ].join("\n"),
+  );
+}
+export function Details({ file, state }: FileAction) {
   const [expanded, setExpanded] = useState(false);
   const { data, error } = useQuery({
     queryKey: ["library", activeAccount(), "versions", file.id, file.revision],
@@ -35,24 +46,7 @@ export function Versions({
     refetchInterval: 60000,
   });
   function restore(v: z.infer<typeof schema>[number]) {
-    const policy =
-      file.mode === v.mode
-        ? "현재 이름을 유지합니다."
-        : "보호 방식이 바뀌므로 선택한 원본의 업로드 이름을 사용합니다.";
-    if (
-      !window.confirm(
-        [
-          `현재 원본 · ${describe(file)} · ${date(file.modified)} 수정`,
-          `선택한 원본 · ${describe(v)} · ${date(v.replaced)} 교체`,
-          `복원 기한 · ${date(v.expires)}`,
-          "",
-          "현재 원본은 24시간 보관하며 위치와 즐겨찾기는 유지됩니다.",
-          policy,
-          "선택한 버전을 복원할까요?",
-        ].join("\n"),
-      )
-    )
-      return;
+    if (!confirmRestore(file, v)) return;
     void state.run(async (signal) => {
       try {
         await restoreVersion(

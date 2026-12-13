@@ -7,7 +7,8 @@ import type { Item } from "../api/schemas";
 import { PlaybackError, type Copy } from "./playback";
 import { hlsStream } from "./hls";
 import { qualitySession, type View } from "./quality";
-import Video, { type StreamFactory } from "./Video";
+import Video from "./Video";
+import type { StreamFactory } from "./stream";
 
 const label = (copy: Copy) => (copy.height ? copy.height + "p" : "기본");
 
@@ -69,41 +70,8 @@ export default function Player({
     return (
       <Video source={null} quality={<output>재생 사본 확인 중…</output>} />
     );
-  const { active, preference, pending, failed, temporary, choose, copies } =
-    view;
+  const { active } = view;
   if (!active) return failure(dash, download, view.error);
-  const unavailable = copies.filter((c) => failed.has(c.id));
-  const quality = copies.length > 1 && (
-    <div className="flex">
-      <label>
-        화질{" "}
-        <select
-          value={preference}
-          onChange={(event) => choose(event.target.value)}
-        >
-          <option value="auto">자동</option>
-          {copies.map((copy) => (
-            <option
-              key={copy.id}
-              value={copy.id}
-              disabled={failed.has(copy.id)}
-            >
-              {label(copy)}
-              {failed.has(copy.id) ? " (사용 불가)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      <output>
-        현재 {label(active.copy)}
-        {pending ? " · " + label(pending) + " 확인 중…" : ""}
-      </output>
-      {temporary && <output>{label(temporary)} 사용 불가</output>}
-      {unavailable.length > 0 && (
-        <output>{unavailable.map(label).join(", ")} 사용 불가</output>
-      )}
-    </div>
-  );
   return (
     <Video
       source={active.stream}
@@ -111,9 +79,48 @@ export default function Player({
       quality={
         <>
           {dash && <output>{transportLabel(transport)}</output>}
-          {quality}
+          <Quality view={view} current={active.copy} />
         </>
       }
     />
+  );
+}
+
+function Quality({ view, current }: { view: View; current: Copy }) {
+  const { preference, pending, failed, temporary, choose, copies } = view;
+
+  const unavailable = copies.filter((c) => failed.has(c.id));
+  return (
+    copies.length > 1 && (
+      <div className="flex">
+        <label>
+          화질{" "}
+          <select
+            value={preference}
+            onChange={(event) => choose(event.target.value)}
+          >
+            <option value="auto">자동</option>
+            {copies.map((copy) => (
+              <option
+                key={copy.id}
+                value={copy.id}
+                disabled={failed.has(copy.id)}
+              >
+                {label(copy)}
+                {failed.has(copy.id) ? " (사용 불가)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <output>
+          현재 {label(current)}
+          {pending ? " · " + label(pending) + " 확인 중…" : ""}
+        </output>
+        {temporary && <output>{label(temporary)} 사용 불가</output>}
+        {unavailable.length > 0 && (
+          <output>{unavailable.map(label).join(", ")} 사용 불가</output>
+        )}
+      </div>
+    )
   );
 }

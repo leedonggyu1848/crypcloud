@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
-/** @param {import("@playwright/test").Page} page */
-export async function measurePlayback(page, touch, audio) {
-  const play = page.getByRole("button", { name: "재생", exact: true });
+/** @param {import("@playwright/test").Locator} play */
+async function observeFirstFrame(play) {
   await play.evaluate((el) => {
     el.addEventListener(
       "click",
@@ -21,6 +20,11 @@ export async function measurePlayback(page, touch, audio) {
     );
     window.first = null;
   });
+}
+/** @param {import("@playwright/test").Page} page */
+export async function measurePlayback(page, touch, audio) {
+  const play = page.getByRole("button", { name: "재생", exact: true });
+  await observeFirstFrame(play);
   await play.click();
   const video = page.locator(".video-player video");
   await page.waitForFunction(

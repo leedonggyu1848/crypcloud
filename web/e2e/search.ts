@@ -2,12 +2,7 @@ import { verifyRename } from "./display.ts";
 import { expect, type Page } from "@playwright/test";
 import type { Library, Item } from "../src/api/schemas.ts";
 
-export async function verifyVaultSearch(
-  page: Page,
-  snapshot: Library,
-  initial: Item,
-) {
-  const encrypted = await verifyRename(page, initial);
+async function mockPages(page: Page, snapshot: Library, encrypted: Item) {
   const root = {
     id: crypto.randomUUID(),
     parentId: null,
@@ -60,6 +55,15 @@ export async function verifyVaultSearch(
     return r.fulfill({ json: { ...snapshot, folders, files } });
   });
   await page.route("**/api/directories", (r) => r.fulfill({ json: folders }));
+  return { route, requests };
+}
+export async function verifyVaultSearch(
+  page: Page,
+  snapshot: Library,
+  initial: Item,
+) {
+  const encrypted = await verifyRename(page, initial);
+  const { route, requests } = await mockPages(page, snapshot, encrypted);
   const scope = page.getByLabel("검색 범위");
   const search = page.getByPlaceholder("전체 저장소 검색");
   await scope.selectOption("vault");
@@ -76,7 +80,7 @@ export async function verifyVaultSearch(
   const path = page.locator("article .location");
   await expect(path).toHaveText("내 저장소 / Trips / Photos");
   await page.getByRole("button", { name: "파일 필터" }).click();
-  await page.getByRole("combobox", { name: "유형" }).selectOption("3");
+  await page.getByRole("combobox", { name: "유형" }).selectOption("document");
   await page.getByRole("combobox", { name: "보호" }).selectOption("ENCRYPTED");
   await page.getByLabel("최소 크기 (B)").fill(String(encrypted.size));
   await page.getByLabel("최대 크기 (B)").fill(String(encrypted.size));

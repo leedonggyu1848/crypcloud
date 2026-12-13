@@ -84,30 +84,7 @@ export default function App() {
       sessions?.removeEventListener("message", clear);
     };
   }, [client]);
-  useEffect(() => {
-    if (!session.data?.username) return undefined;
-    let timeout: number;
-    function reset() {
-      clearTimeout(timeout);
-      timeout = window.setTimeout(
-        () => {
-          void endSession({ signal: AbortSignal.timeout(5000) })
-            .catch(() => undefined)
-            .finally(() => window.dispatchEvent(new Event("expired")));
-        },
-        30 * 60 * 1000,
-      );
-    }
-    reset();
-    window.addEventListener("pointerdown", reset);
-    window.addEventListener("keydown", reset);
-    return () => {
-      clearTimeout(timeout);
-      window.removeEventListener("pointerdown", reset);
-      window.removeEventListener("keydown", reset);
-      lock();
-    };
-  }, [session.data?.username]);
+  useIdleLogout(session.data?.username);
   if (session.data?.username) {
     const admin = session.data.admin;
     return (
@@ -143,4 +120,31 @@ async function logout() {
   broadcast();
   history.replaceState(null, "", "/");
   window.dispatchEvent(new Event("signed-out"));
+}
+
+function useIdleLogout(username?: string | null) {
+  useEffect(() => {
+    if (!username) return undefined;
+    let timeout: number;
+    function reset() {
+      clearTimeout(timeout);
+      timeout = window.setTimeout(
+        () => {
+          void endSession({ signal: AbortSignal.timeout(5000) })
+            .catch(() => undefined)
+            .finally(() => window.dispatchEvent(new Event("expired")));
+        },
+        30 * 60 * 1000,
+      );
+    }
+    reset();
+    window.addEventListener("pointerdown", reset);
+    window.addEventListener("keydown", reset);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener("pointerdown", reset);
+      window.removeEventListener("keydown", reset);
+      lock();
+    };
+  }, [username]);
 }

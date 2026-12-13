@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { emptyFilters, type Filters } from "./search";
-import type { WorkspaceState } from "./useWorkspace";
+import { emptyFilters, criteria, type Filters } from "./search";
+import type { WorkspaceState } from "../../useWorkspace";
 
 export function SearchControls({
   sort,
@@ -19,21 +19,13 @@ export function SearchControls({
   busy,
 }: WorkspaceState) {
   const [expanded, expand] = useState(false);
-  function filterField(key: keyof Filters) {
-    return {
-      value: filters[key],
-      onChange: (
-        event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-      ) => setFilters({ ...filters, [key]: event.target.value }),
-    };
-  }
   return (
     <>
       <div className="search-controls flex">
         {!trash && (
           <select
             aria-label="검색 범위"
-            disabled={busy || (!data && !vaultSearch)}
+            disabled={scopeDisabled(busy, !!data, vaultSearch)}
             value={vaultSearch ? "vault" : "folder"}
             onChange={(e) => {
               mark(new Set());
@@ -74,47 +66,14 @@ export function SearchControls({
         )}
         {vaultSearch && <IndexStatus index={index} indexQuery={indexQuery} />}
       </div>
-      {expanded && (
-        <div className="search-fields">
-          <label>
-            유형
-            <select {...filterField("kind")}>
-              <option value="">전체</option>
-              <option value="1">동영상</option>
-              <option value="2">이미지</option>
-              <option value="3">문서 및 기타</option>
-            </select>
-          </label>
-          <label>
-            보호
-            <select {...filterField("mode")}>
-              <option value="">전체</option>
-              <option value="ENCRYPTED">암호화</option>
-              <option value="PLAIN">일반</option>
-            </select>
-          </label>
-          <label>
-            최소 크기 (B)
-            <input type="number" min="0" {...filterField("min")} />
-          </label>
-          <label>
-            최대 크기 (B)
-            <input type="number" min="0" {...filterField("max")} />
-          </label>
-          <label>
-            수정 시작일
-            <input type="date" {...filterField("since")} />
-          </label>
-          <label>
-            수정 종료일
-            <input type="date" {...filterField("until")} />
-          </label>
-        </div>
-      )}
+      {expanded && <SearchFields filters={filters} setFilters={setFilters} />}
     </>
   );
 }
 
+function scopeDisabled(busy: boolean, loaded: boolean, vaultSearch: boolean) {
+  return busy || (!loaded && !vaultSearch);
+}
 function IndexStatus({
   index,
   indexQuery,
@@ -135,5 +94,43 @@ function IndexStatus({
       </span>
       <button onClick={() => void indexQuery.retry()}>다시 시도</button>
     </>
+  );
+}
+function SearchFields({
+  filters,
+  setFilters,
+}: Pick<WorkspaceState, "filters" | "setFilters">) {
+  function filterField(key: keyof Filters) {
+    return {
+      value: filters[key],
+      onChange: (
+        event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+      ) => setFilters({ ...filters, [key]: event.target.value }),
+    };
+  }
+  return (
+    <div className="search-fields">
+      {criteria.map(({ id, label, input }) => (
+        <label key={id}>
+          {label}
+          {typeof input === "string" ? (
+            <input
+              type={input}
+              min={input === "number" ? "0" : undefined}
+              {...filterField(id)}
+            />
+          ) : (
+            <select {...filterField(id)}>
+              <option value="">전체</option>
+              {input.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </label>
+      ))}
+    </div>
   );
 }

@@ -2,10 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
 
-export async function verifyMoves(page: Page, origin: string) {
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  const api = origin + "/api";
+async function prepareMove(page: Page, api: string) {
   const session = z
     .object({ csrf: z.string() })
     .parse(await (await page.request.get(api + "/session")).json());
@@ -41,6 +38,13 @@ export async function verifyMoves(page: Page, origin: string) {
     await (await page.request.get(api + "/library")).json(),
   );
   const stale = snapshot.files.find((f) => f.name === "stale")!;
+  return { headers, parent, child, gone, stale };
+}
+export async function verifyMoves(page: Page, origin: string) {
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const api = origin + "/api";
+  const { headers, parent, child, gone, stale } = await prepareMove(page, api);
   await page.reload();
   await click("archive");
   await click("nested");

@@ -36,6 +36,7 @@ class PurgeTest {
     @Autowired Library library;
     @Autowired FolderTrash folders;
     @Autowired Transfers transfers;
+    @Autowired PartWriter writer;
     @Autowired Cleanup cleanup;
     @Autowired ContentReader reader;
     @Autowired JdbcTemplate db;
@@ -53,7 +54,7 @@ class PurgeTest {
                                 "image/jpeg",
                                 1L));
         byte[] bytes = new byte[] {42};
-        transfers.upload(t.id(), 0, bytes, Part.digest(bytes));
+        writer.upload(t.id(), 0, bytes, Part.digest(bytes));
         transfers.commit(t.id(), t.id().toString());
         return library.browse().files().stream()
                 .filter(i -> i.id().equals(t.entryId()))
@@ -166,9 +167,9 @@ class PurgeTest {
         var file = publish(null, null);
         var keep = publish(null, null);
         byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-        transfers.thumbnail(nested.version(), cover, Part.digest(cover));
+        writer.thumbnail(nested.version(), cover, Part.digest(cover));
         var playback = transfers.beginPlayback(nested.version(), 2);
-        for (int i = 0; i < 2; i++) transfers.upload(playback.id(), i, cover, Part.digest(cover));
+        for (int i = 0; i < 2; i++) writer.upload(playback.id(), i, cover, Part.digest(cover));
         transfers.commit(playback.id(), "playlist");
         folders.trash(root.id(), root.revision());
         library.trash(file.id(), file.revision(), false);

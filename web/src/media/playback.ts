@@ -37,9 +37,27 @@ export class PlaybackError extends Error {
   }
 }
 
+type Visibility = (signal: AbortSignal) => Promise<boolean>;
+async function apiFailure(
+  error: ApiError,
+  signal: AbortSignal,
+  visible?: Visibility,
+): Promise<never> {
+  if ([401, 403].includes(error.status)) throw new PlaybackError("auth", error);
+  if (error.status === 404 && visible) {
+    // A missing part is recoverable only after proving the copy was retired.
+    const listed = await visible(signal);
+    signal.throwIfAborted();
+    throw new PlaybackError(listed ? "integrity" : "missing-copy", error);
+  }
+  if (error.status === 404) throw new PlaybackError("stale", error);
+  if (error.status === 409) throw new PlaybackError("integrity", error);
+  throw new PlaybackError("network", error);
+}
+
 async function checked<T>(
   signal: AbortSignal,
-  visible: ((signal: AbortSignal) => Promise<boolean>) | undefined,
+  visible: Visibility | undefined,
   job: () => Promise<T>,
 ): Promise<T> {
   signal.throwIfAborted();
@@ -50,20 +68,8 @@ async function checked<T>(
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof PlaybackError) throw error;
-    if (error instanceof ApiError) {
-      if ([401, 403].includes(error.status))
-        throw new PlaybackError("auth", error);
-      if (error.status === 404 && visible) {
-        // A missing part is recoverable only after proving the copy was retired.
-        const listed = await visible(signal);
-        signal.throwIfAborted();
-        throw new PlaybackError(listed ? "integrity" : "missing-copy", error);
-      }
-      if (error.status === 404) throw new PlaybackError("stale", error);
-      if (error.status === 409) throw new PlaybackError("integrity", error);
-    }
-    if (error instanceof TypeError || error instanceof ApiError)
-      throw new PlaybackError("network", error);
+    if (error instanceof ApiError) return apiFailure(error, signal, visible);
+    if (error instanceof TypeError) throw new PlaybackError("network", error);
     throw new PlaybackError("integrity", error);
   }
 }
@@ -132,7 +138,7 @@ function descriptor(
   item: Item,
   copy: Copy,
   signal: AbortSignal,
-  visible: (signal: AbortSignal) => Promise<boolean>,
+  visible: Visibility,
 ) {
   return checked(signal, visible, async () => {
     renditionSchema.parse(copy);
@@ -160,6 +166,45 @@ function descriptor(
   });
 }
 
+function segmentCache(signal: AbortSignal) {
+  const cached = new Map<number, Blob>();
+  let retained = 0;
+  function clear() {
+    cached.clear();
+    retained = 0;
+  }
+  signal.addEventListener("abort", clear, { once: true });
+  function retain(index: number, data: ArrayBuffer) {
+    if (cached.has(index)) return;
+    while (retained + data.byteLength > MAX_CACHE_BYTES) {
+      const oldest = cached.keys().next().value;
+      if (oldest === undefined) return;
+      retained -= cached.get(oldest)!.size;
+      cached.delete(oldest);
+    }
+    cached.set(index, new Blob([data]));
+    retained += data.byteLength;
+  }
+  return {
+    get: (index: number) => cached.get(index),
+    retain,
+    clear,
+    get bytes() {
+      return retained;
+    },
+  };
+}
+function buildTimeline(durations: number[]) {
+  let duration = 0;
+  const timeline = durations.map((seconds, i) => {
+    const start = duration;
+    duration += seconds;
+    if (duration <= start || duration > Number.MAX_SAFE_INTEGER / 1e6)
+      throw new PlaybackError("integrity");
+    return { index: i + 1, start, duration: seconds };
+  });
+  return { timeline, duration };
+}
 export type Playback = Awaited<ReturnType<typeof loadRendition>>;
 
 // The caller owns the lifetime signal. A request signal only cancels that read.
@@ -186,39 +231,15 @@ export async function loadRendition(
     return !!row;
   }
   const { meta, digests } = await descriptor(item, copy, signal, visible);
-  let duration = 0;
-  const timeline = meta.durations.map((seconds, i) => {
-    const start = duration;
-    duration += seconds;
-    if (duration <= start || duration > Number.MAX_SAFE_INTEGER / 1e6)
-      throw new PlaybackError("integrity");
-    return { index: i + 1, start, duration: seconds };
-  });
-  const cached = new Map<number, Blob>();
-  let retained = 0;
-  function clear() {
-    cached.clear();
-    retained = 0;
-  }
-  signal.addEventListener("abort", clear, { once: true });
-  function retain(index: number, data: ArrayBuffer) {
-    if (cached.has(index)) return;
-    while (retained + data.byteLength > MAX_CACHE_BYTES) {
-      const oldest = cached.keys().next().value;
-      if (oldest === undefined) return;
-      retained -= cached.get(oldest)!.size;
-      cached.delete(oldest);
-    }
-    cached.set(index, new Blob([data]));
-    retained += data.byteLength;
-  }
+  const { duration, timeline } = buildTimeline(meta.durations);
+  const cache = segmentCache(signal);
   function segment(index: number, request: AbortSignal, measurement = options) {
     const abort = AbortSignal.any([signal, request]);
     return checked(abort, visible, async () => {
       const expected = digests[index];
       if (!Number.isInteger(index) || !expected)
         throw new PlaybackError("integrity");
-      const hit = cached.get(index);
+      const hit = cache.get(index);
       if (hit) {
         if (!(await visible(abort))) throw new PlaybackError("missing-copy");
         return hit.arrayBuffer();
@@ -251,7 +272,7 @@ export async function loadRendition(
         elapsedMs: end - start,
       });
       abort.throwIfAborted();
-      retain(index, data);
+      cache.retain(index, data);
       return data;
     });
   }
@@ -262,8 +283,8 @@ export async function loadRendition(
     segment,
     visible,
     get cachedBytes() {
-      return retained;
+      return cache.bytes;
     },
-    clear,
+    clear: cache.clear,
   };
 }

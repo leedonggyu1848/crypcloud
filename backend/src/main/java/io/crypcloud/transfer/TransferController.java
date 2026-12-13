@@ -37,7 +37,18 @@ class TransferController {
     private final ContentReader reader;
     private final Cleanup cleanup;
 
-    TransferController(Transfers transfers, ContentReader reader, Cleanup cleanup) {
+    private final VersionHistory historyService;
+
+    private final PartWriter writer;
+
+    TransferController(
+            PartWriter writer,
+            VersionHistory historyService,
+            Transfers transfers,
+            ContentReader reader,
+            Cleanup cleanup) {
+        this.historyService = historyService;
+        this.writer = writer;
         this.cleanup = cleanup;
         this.transfers = transfers;
         this.reader = reader;
@@ -52,14 +63,14 @@ class TransferController {
     }
 
     @GetMapping("/files/{id}/versions")
-    List<Transfers.Version> versions(@PathVariable UUID id) {
-        return transfers.versions(id);
+    List<VersionHistory.Version> versions(@PathVariable UUID id) {
+        return historyService.versions(id);
     }
 
     @PostMapping("/files/{id}/versions/{version}/restore")
     void restoreVersion(
             @PathVariable UUID id, @PathVariable UUID version, @RequestParam long revision) {
-        transfers.restoreVersion(id, revision, version);
+        historyService.restoreVersion(id, revision, version);
     }
 
     @PostMapping("/uploads")
@@ -106,7 +117,7 @@ class TransferController {
             @RequestHeader("X-SHA256") String sha,
             HttpServletRequest request)
             throws IOException {
-        transfers.upload(id, index, bounded(request, 32 * 1024 * 1024), sha);
+        writer.upload(id, index, bounded(request, 32 * 1024 * 1024), sha);
     }
 
     @PostMapping("/uploads/{id}/commit")
@@ -144,7 +155,7 @@ class TransferController {
             @RequestHeader("X-SHA256") String sha,
             HttpServletRequest request)
             throws IOException {
-        transfers.thumbnail(id, bounded(request, 524288), sha);
+        writer.thumbnail(id, bounded(request, 524288), sha);
     }
 
     @GetMapping("/versions/{id}/thumbnail")

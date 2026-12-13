@@ -154,35 +154,8 @@ function Detail({
   self: string;
   close: () => void;
 }) {
-  const client = useQueryClient();
-  const { data: r, isError } = useQuery({
-    queryKey: ["admin", "account", id],
-    queryFn: ({ signal }) => account(id, { signal }),
-  });
-  const [reason, set] = useState("");
-  const [message, notify] = useState("");
-  const [busy, pending] = useState(false);
-  async function save(action: string, change: Change, revoke = false) {
-    if (
-      !reason.trim() ||
-      !r ||
-      !window.confirm(r.loginId + " · " + action + " 확인")
-    )
-      return;
-    pending(true);
-    const body = { ...change, reason, revision: r.revision, confirm: true };
-    try {
-      if (revoke) await revokeSessions(id, body);
-      else await updateAccount(id, body);
-      notify("처리했습니다.");
-      set("");
-    } catch {
-      notify("변경하지 못했습니다. 최신 상태와 사용량을 확인하세요.");
-    } finally {
-      await client.invalidateQueries({ queryKey: ["admin"] });
-      pending(false);
-    }
-  }
+  const { r, isError, busy, message, save, reason, set } =
+    useAccountActions(id);
   if (isError) return <p role="alert">계정 조회 실패 · 새로고침하세요.</p>;
   if (!r) return <p>상세 불러오는 중…</p>;
   const suspended = r.status === "SUSPENDED";
@@ -250,4 +223,37 @@ function Detail({
       <output>{busy ? "처리 중…" : message}</output>
     </section>
   );
+}
+
+function useAccountActions(id: string) {
+  const client = useQueryClient();
+  const { data: r, isError } = useQuery({
+    queryKey: ["admin", "account", id],
+    queryFn: ({ signal }) => account(id, { signal }),
+  });
+  const [reason, set] = useState("");
+  const [message, notify] = useState("");
+  const [busy, pending] = useState(false);
+  async function save(action: string, change: Change, revoke = false) {
+    if (
+      !reason.trim() ||
+      !r ||
+      !window.confirm(r.loginId + " · " + action + " 확인")
+    )
+      return;
+    pending(true);
+    const body = { ...change, reason, revision: r.revision, confirm: true };
+    try {
+      if (revoke) await revokeSessions(id, body);
+      else await updateAccount(id, body);
+      notify("처리했습니다.");
+      set("");
+    } catch {
+      notify("변경하지 못했습니다. 최신 상태와 사용량을 확인하세요.");
+    } finally {
+      await client.invalidateQueries({ queryKey: ["admin"] });
+      pending(false);
+    }
+  }
+  return { r, isError, busy, message, save, reason, set };
 }

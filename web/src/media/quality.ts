@@ -1,20 +1,13 @@
 import type { Item } from "../api/schemas";
-import { adaptivePolicy } from "./adaptive";
+import { bindStream, measurements, type Active } from "./qualityTracking";
 import {
   loadRendition,
   PlaybackError,
   type Copy,
   type Playback,
 } from "./playback";
-import type { Stream, StreamEvents, StreamFactory } from "./Video";
+import type { StreamFactory } from "./stream";
 
-type Active = {
-  stream: Stream;
-  copy: Copy;
-  stop: () => void;
-  resetTracking: () => void;
-  onFailure: (error?: PlaybackError) => void;
-};
 export interface View {
   error?: PlaybackError;
   copies: readonly Copy[];
@@ -24,96 +17,6 @@ export interface View {
   failed: ReadonlySet<string>;
   preference: string;
   choose: (id: string) => void;
-}
-
-// Renditions share the source duration. Use actual aggregate bytes including
-// audio. Equal-sized encodes are still independently selectable by hand.
-function policyFor(copies: Copy[], duration: number) {
-  let last = 0;
-  return adaptivePolicy(
-    copies.map((copy) => {
-      last = Math.max(last + 1, Math.ceil((copy.size * 8) / duration));
-      return last;
-    }),
-  );
-}
-
-function measurements(
-  copies: Copy[],
-  playback: Playback,
-  switchTo: (copy: Copy) => void,
-  warming: boolean,
-) {
-  const policy = policyFor(copies, playback.duration);
-  const level = copies.findIndex((c) => c.id === playback.copy.id);
-  let state = { ...policy.initial, level };
-  // A freshly attached loader can fill the entire buffer in a burst.
-  // Observe at least one keyframe interval before discarding it for an upgrade.
-  let promoteAfter = performance.now() + 4000;
-  const events: StreamEvents = {
-    onSeek() {
-      state = { ...policy.reset(state), level };
-      warming = true;
-      promoteAfter = performance.now() + 4000;
-    },
-    onBuffered(sample, aheadSeconds) {
-      if (sample.id !== playback.copy.id || !sample.index) return;
-      // The first append after a switch/seek starts with an empty MSE
-      // buffer. Only use low buffer as a distress signal after that.
-      if (warming && aheadSeconds <= 4) {
-        warming = false;
-        return;
-      }
-      warming = false;
-      const next = policy.observe(state, {
-        ...sample,
-        generation: state.generation,
-        kind: "verified-network",
-        aheadSeconds,
-      });
-      if (next.level > level && performance.now() < promoteAfter) return;
-      state = next;
-      if (state.level !== level && sample.index < playback.timeline.length)
-        switchTo(copies[state.level]!);
-    },
-  };
-  return events;
-}
-
-function bindStream(
-  playback: Playback,
-  createStream: StreamFactory,
-  controller: AbortController,
-  track: (warming: boolean) => StreamEvents,
-  automatic: () => boolean,
-  onSeek: () => void,
-  onFailure: Active["onFailure"],
-): Active {
-  const { signal } = controller;
-  let events = track(true);
-  let generation = 0;
-  return {
-    copy: playback.copy,
-    stream: createStream(playback, {
-      onSeek() {
-        if (signal.aborted) return;
-        generation++;
-        events.onSeek();
-        onSeek();
-      },
-      onBuffered(sample, ahead) {
-        if (!signal.aborted && automatic() && sample.generation === generation)
-          events.onBuffered(sample, ahead);
-      },
-    }),
-    resetTracking() {
-      events = track(false);
-    },
-    stop: () => controller.abort(),
-    onFailure: (error) => {
-      if (!controller.signal.aborted) onFailure(error);
-    },
-  };
 }
 
 function retryPolicy() {
@@ -160,6 +63,13 @@ function sorted(rows: Copy[], previous: Copy[] = []) {
       throw new PlaybackError("integrity");
   }
   return rows.toSorted((a, b) => a.size - b.size || a.height - b.height);
+}
+
+function sameListing(current: Copy[], next: Copy[]) {
+  return (
+    next.length === current.length &&
+    next.every((c, i) => c.id === current[i]?.id)
+  );
 }
 
 class Session {
@@ -230,11 +140,7 @@ class Session {
   // restart the stream, reset promotion history or cancel a pending switch.
   refresh(rows: Copy[]) {
     const next = sorted(rows, this.copies);
-    if (
-      next.length === this.copies.length &&
-      next.every((c, i) => c.id === this.copies[i]?.id)
-    )
-      return;
+    if (sameListing(this.copies, next)) return;
     this.copies = next;
     if (!this.listed(this.temporary)) this.temporary = undefined;
     // A 404 recheck reports the listing before classifying the failed read.
@@ -292,12 +198,13 @@ class Session {
     if (!this.active || error?.fatal) return this.fatal(error);
     this.active.stop();
     const { copy } = this.active;
-    if (error?.kind === "missing-copy") this.remove(copy);
-    else if (error?.kind === "network") this.retry.failure(copy, error);
+    const kind = error?.kind;
+    if (kind === "missing-copy") this.remove(copy);
+    else if (kind === "network") this.retry.failure(copy, error);
     // Native decode errors and untyped HLS failures disqualify this copy for the session.
     else this.failed.add(copy.id);
     this.active = undefined;
-    if (error?.kind === "missing-copy" && this.listed(this.pending))
+    if (kind === "missing-copy" && this.listed(this.pending))
       return this.publish();
     this.request?.abort();
     this.alternate(error);
@@ -321,12 +228,14 @@ class Session {
     if (action === "retry") return;
     if (action === "remove") this.remove(copy);
     else this.temporary = copy;
+    this.resumeAfterFailure(cause, action === "remove");
+  }
+  resumeAfterFailure(cause: PlaybackError | undefined, removed: boolean) {
     if (!this.active) return this.alternate(cause);
     if (!this.listed(this.active.copy))
       return this.recover(new PlaybackError("missing-copy"));
     if (this.preference !== "auto")
-      this.preference =
-        action === "remove" && this.wasAuto ? "auto" : this.active.copy.id;
+      this.preference = removed && this.wasAuto ? "auto" : this.active.copy.id;
     this.active.resetTracking();
     this.publish();
   }

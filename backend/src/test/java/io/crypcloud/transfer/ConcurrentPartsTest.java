@@ -17,6 +17,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 @AutoConfigureMockMvc
 class ConcurrentPartsTest {
     @Autowired Transfers transfers;
+    @Autowired PartWriter writer;
     @Autowired Library library;
     @Autowired ContentReader reader;
     @Autowired Staging staging;
@@ -32,7 +33,7 @@ class ConcurrentPartsTest {
                         .begin(new Begin(null, null, 0, Mode.PLAIN, "test", "text/plain", 2L))
                         .id();
         byte[] data = {7, 8};
-        Runnable put = () -> transfers.upload(id, 0, data, Part.digest(data));
+        Runnable put = () -> writer.upload(id, 0, data, Part.digest(data));
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = pool.submit(new DelegatingSecurityContextRunnable(put));
             var second = pool.submit(new DelegatingSecurityContextRunnable(put));

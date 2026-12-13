@@ -1,3 +1,4 @@
+import { verifyMemberLogout } from "./memberSession.ts";
 import { verifyMoves } from "./move.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -81,6 +82,26 @@ async function encrypted(p: Page) {
   expect(library.files[0]!.mode).toBe("ENCRYPTED");
   return origin + "/api/versions/" + library.files[0]!.version + "/parts/0";
 }
+async function prepareTrash(page: Page) {
+  const press = (name: string) => click(page, name);
+  await press("새 폴더");
+  await page.fill("[name=title]", "Reports");
+  await press("만들기");
+  await press("폴더 관리");
+  page.once("dialog", (d) => d.accept());
+  await press("폴더를 휴지통으로 이동");
+  await press("업로드");
+  await page.locator("input[type=file]").setInputFiles(
+    ["a.txt", "b.txt", "z.txt"].map((name) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(name),
+    })),
+  );
+  for (const select of await page.locator(".upload-row select").all())
+    await select.selectOption("plain");
+  await press("3개 업로드");
+}
 test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   test.setTimeout(60000);
   const name = "user-" + randomBytes(4).toString("hex");
@@ -90,39 +111,7 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   const device = await browser.newPage();
   await device.goto(origin);
   await login(device, name);
-  const tab = await page.context().newPage();
-  await tab.goto(origin + "/#admin");
-  await expect(tab.getByText(/관리 권한이 없습니다/)).toBeVisible();
-  expect((await tab.request.get(origin + "/api/admin/accounts")).status()).toBe(
-    403,
-  );
-  const checkpoint = await page.evaluate(async () => {
-    const session = await fetch("/api/session");
-    const account: unknown = await session.json();
-    if (
-      !account ||
-      typeof account !== "object" ||
-      !("accountId" in account) ||
-      typeof account.accountId !== "string"
-    )
-      throw Error("Missing account");
-    const key = "crypcloud:pending:v3:" + account.accountId + ":vault:test";
-    localStorage.setItem(key, "test");
-    localStorage.setItem("crypcloud:pending:v3:other:vault:test", "keep");
-    return key;
-  });
-  await page.click("[title=로그아웃]");
-  await expect(tab.locator("[name=password]")).toBeVisible();
-  expect(
-    await tab.evaluate(
-      (key) => [
-        localStorage.getItem(key),
-        localStorage.getItem("crypcloud:pending:v3:other:vault:test"),
-      ],
-      checkpoint,
-    ),
-  ).toEqual([null, "keep"]);
-  await tab.close();
+  await verifyMemberLogout(page, origin);
   await signup(page, name + "b");
   expect((await page.request.get(part)).status()).toBe(404);
   await expect(page.getByText("member.txt")).toHaveCount(0);
@@ -214,23 +203,7 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await page.goto(origin);
   await signup(page, "trash-" + randomBytes(5).toString("hex"));
   const press = (name: string) => click(page, name);
-  await press("새 폴더");
-  await page.fill("[name=title]", "Reports");
-  await press("만들기");
-  await press("폴더 관리");
-  page.once("dialog", (d) => d.accept());
-  await press("폴더를 휴지통으로 이동");
-  await press("업로드");
-  await page.locator("input[type=file]").setInputFiles(
-    ["a.txt", "b.txt", "z.txt"].map((name) => ({
-      name,
-      mimeType: "text/plain",
-      buffer: Buffer.from(name),
-    })),
-  );
-  for (const select of await page.locator(".upload-row select").all())
-    await select.selectOption("plain");
-  await press("3개 업로드");
+  await prepareTrash(page);
   const scope = page.getByLabel("검색 범위");
   const failIndex = () =>
     page.route("**/api/library", (r) => r.fulfill({ status: 503 }), {

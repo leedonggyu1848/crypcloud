@@ -1,6 +1,7 @@
 import { buildDash } from "./dash";
-import { attachDash, retryDashRead } from "./dashBuffer";
-import type { Stream, StreamEvents as DashEvents } from "./Video";
+import { attachDash } from "./dashBuffer";
+import { retryDashRead } from "./dashRead";
+import type { Stream, StreamEvents as DashEvents } from "./stream";
 import { MAX_PART_BYTES, PlaybackError, type Playback } from "./playback";
 
 type Observation = Parameters<Playback["segment"]>[2];

@@ -105,10 +105,9 @@ function duration(bytes, at) {
   return ms;
 }
 
-/** @param {import("playwright").Browser} browser
+/** @param {import("playwright").Page} page
  * @param {Awaited<ReturnType<typeof encode>>[]} variants */
-async function run(browser, variants, mode) {
-  const page = await browser.newPage();
+async function serveVariants(page, variants, mode) {
   const copies = variants.map((v) => v.copy);
   let start;
   async function throttle(bytes) {
@@ -140,6 +139,13 @@ async function run(browser, variants, mode) {
     await throttle(body.length);
     return route.fulfill({ body });
   });
+  return copies;
+}
+/** @param {import("playwright").Browser} browser
+ * @param {Awaited<ReturnType<typeof encode>>[]} variants */
+async function run(browser, variants, mode) {
+  const page = await browser.newPage();
+  const copies = await serveVariants(page, variants, mode);
   page.on("pageerror", (error) => process.stderr.write(error.stack + "\n"));
   await page.goto(origin + "/scripts/adaptive.html");
   await page.evaluate(

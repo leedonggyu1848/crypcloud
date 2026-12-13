@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 class LifecycleTest {
     @Autowired Library library;
     @Autowired Transfers transfers;
+    @Autowired PartWriter writer;
     @Autowired ContentReader reader;
     @Autowired CleanupSchedule scheduler;
     @Autowired FolderTrash trash;
@@ -65,7 +66,7 @@ class LifecycleTest {
         var copy = transfers.beginPlayback(id, 2).id();
         byte[] bytes = {42};
         for (int index = 0; index < 2; index++) {
-            transfers.upload(copy, index, bytes, Part.digest(bytes));
+            writer.upload(copy, index, bytes, Part.digest(bytes));
         }
         transfers.commit(copy, "playback");
         transfers.commit(id, "source");
@@ -95,7 +96,7 @@ class LifecycleTest {
                                 "image/jpeg",
                                 1L));
         byte[] bytes = {17};
-        transfers.upload(replacement.id(), 0, bytes, Part.digest(bytes));
+        writer.upload(replacement.id(), 0, bytes, Part.digest(bytes));
         assertThat(library.browse().used()).isOne();
 
         library.change(
@@ -128,7 +129,7 @@ class LifecycleTest {
         assertThat(transfers.progress(ticket.id()))
                 .isEqualTo(new Transfers.Progress(0, false, ticket.entryId()));
         byte[] block = new byte[Original.CHUNK];
-        transfers.upload(ticket.id(), 0, block, Part.digest(block));
+        writer.upload(ticket.id(), 0, block, Part.digest(block));
         assertThat(transfers.progress(ticket.id()).completed()).isOne();
         transfers.cancel(ticket.id());
         assertThatThrownBy(() -> transfers.progress(ticket.id()))
@@ -181,7 +182,7 @@ class LifecycleTest {
         assertThatThrownBy(() -> trash.trash(dir.id(), 0))
                 .isInstanceOf(ResponseStatusException.class);
         byte[] data = {42};
-        transfers.upload(file.id(), 0, data, Part.digest(data));
+        writer.upload(file.id(), 0, data, Part.digest(data));
         transfers.commit(file.id(), "ok");
         trash.trash(dir.id(), 0);
         assertThat(library.browse().files()).isEmpty();
@@ -208,11 +209,11 @@ class LifecycleTest {
                 .isInstanceOf(ResponseStatusException.class);
         var id = transfers.begin(begin).id();
         byte[] data = new byte[17];
-        assertThatThrownBy(() -> transfers.upload(id, 0, data, "wrong"))
+        assertThatThrownBy(() -> writer.upload(id, 0, data, "wrong"))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> transfers.upload(id, 1, data, Part.digest(data)))
+        assertThatThrownBy(() -> writer.upload(id, 1, data, Part.digest(data)))
                 .isInstanceOf(ResponseStatusException.class);
-        transfers.upload(id, 0, data, Part.digest(data));
+        writer.upload(id, 0, data, Part.digest(data));
         transfers.commit(id, "manifest", HistoryTest.sealed(id));
         assertThat(reader.read(id, 0)).isEqualTo(data);
         assertThat(library.browse().used()).isEqualTo(17);

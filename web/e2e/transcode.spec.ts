@@ -1,10 +1,15 @@
+import {
+  canEncodeAudio,
+  sample,
+  encodeOpusFixture,
+} from "./transcodeFixtures.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { z } from "zod";
-import { snapshotSchema } from "../src/api/schemas.ts";
+import { type Item, snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
 const origin = process.env.E2E_ORIGIN!;
@@ -14,21 +19,6 @@ const click = (p: Page, name: string) =>
 async function library(p: Page) {
   return snapshotSchema.parse(
     await (await p.request.get(origin + "/api/library")).json(),
-  );
-}
-
-function canEncodeAudio(p: Page) {
-  return p.evaluate(
-    async () =>
-      typeof AudioEncoder !== "undefined" &&
-      (
-        await AudioEncoder.isConfigSupported({
-          codec: "mp4a.40.2",
-          sampleRate: 48000,
-          numberOfChannels: 2,
-          bitrate: 128000,
-        })
-      ).supported,
   );
 }
 
@@ -48,29 +38,7 @@ test("encrypted VP9 and Opus playback seeks and preserves original", async ({
   await prepare(p);
   test.skip(!(await canEncodeAudio(p)), "AAC encoder unavailable");
   const path = info.outputPath("audio.webm");
-  execFileSync("ffmpeg", [
-    "-loglevel",
-    "error",
-    "-f",
-    "lavfi",
-    "-i",
-    "testsrc2=size=320x180:rate=24",
-    "-f",
-    "lavfi",
-    "-i",
-    "sine=frequency=440",
-    "-t",
-    "12",
-    "-c:v",
-    "libvpx-vp9",
-    "-speed",
-    "8",
-    "-threads",
-    "4",
-    "-c:a",
-    "libopus",
-    path,
-  ]);
+  encodeOpusFixture(path);
   await verifyEncrypted(p, path, "audio.webm", /vp9.*opus.*H\.264.*변환/);
 });
 
@@ -106,32 +74,7 @@ async function verifyEncrypted(
   expect(item.name).not.toContain(name);
   expect(item.playback).toBeTruthy();
   expect(item.playback).not.toBe(item.version);
-  for (const [id, count] of [
-    [item.version, 1],
-    [item.playback, 4],
-  ] as const) {
-    const base = origin + "/api/versions/" + id;
-    const description = await p.request.get(base);
-    expect(description.ok()).toBe(true);
-    const { digests } = z
-      .object({
-        manifest: z.string().regex(/^[A-Za-z0-9+/]{43}=\.[A-Za-z0-9+/]+=*$/),
-        digests: z.array(z.string()).length(count),
-      })
-      .parse(await description.json());
-    for (const index of digests.keys()) {
-      const part = uploads.get("/api/uploads/" + id + "/parts/" + index);
-      expect(part?.length).toBeGreaterThan(16);
-      expect(createHash("sha256").update(part!).digest("hex")).toBe(
-        digests[index],
-      );
-      expect(
-        (await (await p.request.get(base + "/parts/" + index)).body()).equals(
-          part!,
-        ),
-      ).toBe(true);
-    }
-  }
+  await verifyDigests(p, item, uploads);
   expect(uploads.get("/api/uploads/" + item.version + "/parts/0")?.length).toBe(
     original.length + 16,
   );
@@ -166,28 +109,37 @@ async function verifyEncrypted(
   );
 }
 
-function sample(path: string, codec: string, seconds: number, audio = false) {
-  execFileSync("ffmpeg", [
-    "-loglevel",
-    "error",
-    "-f",
-    "lavfi",
-    "-i",
-    "testsrc2=size=160x90:rate=10",
-    ...(audio
-      ? ["-f", "lavfi", "-i", "sine=frequency=440", "-c:a", "aac"]
-      : []),
-    "-t",
-    String(seconds),
-    "-c:v",
-    codec,
-    "-threads",
-    "4",
-    "-g",
-    "40",
-    ...(audio ? ["-preset", "ultrafast", "-ar", "48000"] : []),
-    path,
-  ]);
+async function verifyDigests(
+  p: Page,
+  item: Item,
+  uploads: Map<string, Buffer>,
+) {
+  for (const [id, count] of [
+    [item.version, 1],
+    [item.playback, 4],
+  ] as const) {
+    const base = origin + "/api/versions/" + id;
+    const description = await p.request.get(base);
+    expect(description.ok()).toBe(true);
+    const { digests } = z
+      .object({
+        manifest: z.string().regex(/^[A-Za-z0-9+/]{43}=\.[A-Za-z0-9+/]+=*$/),
+        digests: z.array(z.string()).length(count),
+      })
+      .parse(await description.json());
+    for (const index of digests.keys()) {
+      const part = uploads.get("/api/uploads/" + id + "/parts/" + index);
+      expect(part?.length).toBeGreaterThan(16);
+      expect(createHash("sha256").update(part!).digest("hex")).toBe(
+        digests[index],
+      );
+      expect(
+        (await (await p.request.get(base + "/parts/" + index)).body()).equals(
+          part!,
+        ),
+      ).toBe(true);
+    }
+  }
 }
 
 async function select(p: Page, path: string) {

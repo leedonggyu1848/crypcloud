@@ -1,5 +1,5 @@
-import type { WorkspaceState } from "./useWorkspace";
-import { purge, type Revision } from "../api/generated/client";
+import type { WorkspaceState } from "../../useWorkspace";
+import { purge, type Revision } from "../../../api/generated/client";
 
 function ref({ id, revision }: Revision) {
   return { id, revision };
@@ -15,7 +15,7 @@ function targets(state: WorkspaceState, all: boolean) {
   return { files, folders };
 }
 
-export function PurgeButton({
+function PurgeButton({
   state,
   all = false,
 }: {
@@ -75,4 +75,11 @@ export function PurgeButton({
       {all ? "휴지통 비우기" : "영구 삭제"}
     </button>
   );
+}
+
+export function Toolbar({ state }: { state: WorkspaceState }) {
+  return state.trash ? <PurgeButton state={state} all /> : null;
+}
+export function Selection({ state }: { state: WorkspaceState }) {
+  return state.trash ? <PurgeButton state={state} /> : null;
 }

@@ -26,6 +26,8 @@ class HistoryTest {
     @Autowired Library library;
     @Autowired FolderTrash folders;
     @Autowired Transfers transfers;
+    @Autowired PartWriter writer;
+    @Autowired VersionHistory historyService;
     @Autowired Cleanup cleanup;
     @Autowired ContentReader reader;
     @Autowired JdbcTemplate db;
@@ -47,7 +49,7 @@ class HistoryTest {
                                 "image/jpeg",
                                 1L));
         byte[] bytes = mode == Mode.PLAIN ? new byte[] {42} : new byte[17];
-        transfers.upload(t.id(), 0, bytes, Part.digest(bytes));
+        writer.upload(t.id(), 0, bytes, Part.digest(bytes));
         transfers.commit(t.id(), t.id().toString(), mode == Mode.PLAIN ? null : sealed(t.id()));
         return library.browse().files().stream()
                 .filter(i -> i.id().equals(t.entryId()))
@@ -79,10 +81,10 @@ class HistoryTest {
         var source = publish(null, null, Mode.ENCRYPTED);
         var copy = transfers.beginPlayback(source.version(), 2).id();
         byte[] bytes = {42};
-        transfers.upload(copy, 0, bytes, Part.digest(bytes));
-        transfers.upload(copy, 1, bytes, Part.digest(bytes));
+        writer.upload(copy, 0, bytes, Part.digest(bytes));
+        writer.upload(copy, 1, bytes, Part.digest(bytes));
         var current = publish(null, source, Mode.ENCRYPTED);
-        assertThatThrownBy(() -> transfers.upload(copy, 1, bytes, Part.digest(bytes)))
+        assertThatThrownBy(() -> writer.upload(copy, 1, bytes, Part.digest(bytes)))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> transfers.commit(copy, "stale"))
                 .isInstanceOf(ResponseStatusException.class);
@@ -102,7 +104,7 @@ class HistoryTest {
         var b = publish(null, a, Mode.PLAIN);
         db.update("update vault set quota=19 where owner_id=?", "restore-two");
         assertThat(library.browse().used()).isEqualTo(19);
-        var history = transfers.versions(a.id());
+        var history = historyService.versions(a.id());
         assertThat(history).hasSize(1);
         assertThat(history.getFirst().id()).isEqualTo(a.version());
         assertThat(history.getFirst().expires()).isAfter(Instant.now());
@@ -112,7 +114,7 @@ class HistoryTest {
         Runnable restore =
                 () -> {
                     try {
-                        transfers.restoreVersion(a.id(), b.revision(), a.version());
+                        historyService.restoreVersion(a.id(), b.revision(), a.version());
                         wins.incrementAndGet();
                     } catch (ResponseStatusException conflict) {
                         assertThat(conflict.getStatusCode().value()).isEqualTo(409);
@@ -143,14 +145,14 @@ class HistoryTest {
         assertThat(reader.describe(a.version()).manifest()).isEqualTo(a.version().toString());
         assertThatThrownBy(() -> reader.describe(b.version()))
                 .isInstanceOf(ResponseStatusException.class);
-        transfers.restoreVersion(a.id(), restored.revision(), b.version());
+        historyService.restoreVersion(a.id(), restored.revision(), b.version());
         assertThat(reader.read(b.version(), 0)).containsExactly(42);
         assertThat(library.browse().used()).isEqualTo(18);
         db.update("update original set expires=current_timestamp where id=?", a.version());
-        assertThat(transfers.versions(a.id())).isEmpty();
+        assertThat(historyService.versions(a.id())).isEmpty();
         assertThatThrownBy(
                         () ->
-                                transfers.restoreVersion(
+                                historyService.restoreVersion(
                                         a.id(), restored.revision() + 1, a.version()))
                 .isInstanceOf(ResponseStatusException.class);
         cleanup.sweepOwner("restore-two");
@@ -163,11 +165,11 @@ class HistoryTest {
         var folder = library.saveFolder(null, null, "destination", 0);
         var a = publish(null, null, Mode.PLAIN);
         byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-        transfers.thumbnail(a.version(), cover, Part.digest(cover));
+        writer.thumbnail(a.version(), cover, Part.digest(cover));
         var incomplete = transfers.beginPlayback(a.version(), 2);
-        for (int i = 0; i < 2; i++) transfers.upload(incomplete.id(), i, cover, Part.digest(cover));
+        for (int i = 0; i < 2; i++) writer.upload(incomplete.id(), i, cover, Part.digest(cover));
         var playback = transfers.beginPlayback(a.version(), 2);
-        for (int i = 0; i < 2; i++) transfers.upload(playback.id(), i, cover, Part.digest(cover));
+        for (int i = 0; i < 2; i++) writer.upload(playback.id(), i, cover, Part.digest(cover));
         transfers.commit(playback.id(), "playlist");
         var b = publish(null, a, Mode.PLAIN);
         assertThat(b.thumbnail()).isFalse();
@@ -176,9 +178,9 @@ class HistoryTest {
         library.change(
                 b.id(), b.revision(), folder.id(), "renamed", b.metadataId(), b.metadataRevision());
         library.favorite(b.id(), b.revision() + 1, true);
-        assertThatThrownBy(() -> transfers.restoreVersion(a.id(), b.revision(), a.version()))
+        assertThatThrownBy(() -> historyService.restoreVersion(a.id(), b.revision(), a.version()))
                 .isInstanceOf(ResponseStatusException.class);
-        transfers.restoreVersion(a.id(), b.revision() + 2, a.version());
+        historyService.restoreVersion(a.id(), b.revision() + 2, a.version());
         var item = library.browse().files().getFirst();
         assertThat(item.name()).isEqualTo("renamed");
         assertThat(item.favorite()).isTrue();
@@ -189,8 +191,8 @@ class HistoryTest {
         assertThatThrownBy(() -> reader.describe(playback.id()))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(reader.read(a.version(), -1)).isEqualTo(cover);
-        assertThat(transfers.versions(item.id()))
-                .extracting(Transfers.Version::id)
+        assertThat(historyService.versions(item.id()))
+                .extracting(VersionHistory.Version::id)
                 .containsExactly(b.version());
     }
 
@@ -201,18 +203,21 @@ class HistoryTest {
         var b = publish(null, a, Mode.PLAIN);
         var other = publish(null, null, Mode.PLAIN);
         assertThatThrownBy(
-                        () -> transfers.restoreVersion(other.id(), other.revision(), a.version()))
+                        () ->
+                                historyService.restoreVersion(
+                                        other.id(), other.revision(), a.version()))
                 .isInstanceOf(ResponseStatusException.class);
         library.trash(a.id(), b.revision(), false);
-        assertThatThrownBy(() -> transfers.versions(a.id()))
+        assertThatThrownBy(() -> historyService.versions(a.id()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> transfers.restoreVersion(a.id(), b.revision() + 1, a.version()))
+        assertThatThrownBy(
+                        () -> historyService.restoreVersion(a.id(), b.revision() + 1, a.version()))
                 .isInstanceOf(ResponseStatusException.class);
         library.trash(a.id(), b.revision() + 1, true);
         long revision = b.revision() + 2;
-        transfers.restoreVersion(a.id(), revision, a.version());
-        transfers.restoreVersion(a.id(), revision + 1, b.version());
-        assertThatThrownBy(() -> transfers.restoreVersion(a.id(), revision, a.version()))
+        historyService.restoreVersion(a.id(), revision, a.version());
+        historyService.restoreVersion(a.id(), revision + 1, b.version());
+        assertThatThrownBy(() -> historyService.restoreVersion(a.id(), revision, a.version()))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(reader.read(b.version(), 0)).containsExactly(42);
         assertThat(library.browse().used()).isEqualTo(3);
@@ -224,17 +229,17 @@ class HistoryTest {
         library.registerKey("check");
         var a = publish(null, null, Mode.PLAIN);
         byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-        transfers.thumbnail(a.version(), cover, Part.digest(cover));
+        writer.thumbnail(a.version(), cover, Part.digest(cover));
         var b = publish(null, a, Mode.ENCRYPTED);
-        transfers.restoreVersion(a.id(), b.revision(), a.version());
+        historyService.restoreVersion(a.id(), b.revision(), a.version());
         assertThat(reader.read(a.version(), -1)).isEqualTo(cover);
-        transfers.restoreVersion(a.id(), b.revision() + 1, b.version());
+        historyService.restoreVersion(a.id(), b.revision() + 1, b.version());
         var item = library.browse().files().getFirst();
         assertThat(item.name()).isEqualTo(sealed(b.version()));
         assertThat(item.thumbnail()).isFalse();
         assertThatThrownBy(() -> reader.read(a.version(), -1))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> transfers.thumbnail(b.version(), cover, Part.digest(cover)))
+        assertThatThrownBy(() -> writer.thumbnail(b.version(), cover, Part.digest(cover)))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -247,17 +252,22 @@ class HistoryTest {
         var current = publish(child.id(), first, Mode.PLAIN);
         var id = current.id();
         folders.trash(parent.id(), parent.revision());
-        assertThatThrownBy(() -> transfers.versions(id))
+        assertThatThrownBy(() -> historyService.versions(id))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(
-                        () -> transfers.restoreVersion(id, current.revision() + 1, first.version()))
+                        () ->
+                                historyService.restoreVersion(
+                                        id, current.revision() + 1, first.version()))
                 .isInstanceOf(ResponseStatusException.class);
         folders.restore(parent.id(), parent.revision() + 1);
-        assertThatThrownBy(() -> transfers.restoreVersion(id, current.revision(), first.version()))
+        assertThatThrownBy(
+                        () ->
+                                historyService.restoreVersion(
+                                        id, current.revision(), first.version()))
                 .isInstanceOf(ResponseStatusException.class);
         var refreshed = library.browse().files().getFirst();
         assertThat(refreshed.version()).isEqualTo(current.version());
-        transfers.restoreVersion(id, refreshed.revision(), first.version());
+        historyService.restoreVersion(id, refreshed.revision(), first.version());
         var restored = library.browse().files().getFirst();
         assertThat(restored.version()).isEqualTo(first.version());
         assertThat(restored.folderId()).isEqualTo(child.id());

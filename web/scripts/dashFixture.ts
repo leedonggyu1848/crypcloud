@@ -115,6 +115,29 @@ function monitor(video: HTMLVideoElement, reads: number[]) {
   return { wait, fail };
 }
 
+async function verifySeeking(
+  video: HTMLVideoElement,
+  wait: ReturnType<typeof monitor>["wait"],
+) {
+  video.playbackRate = 4;
+  await video.play();
+  await wait(() => video.currentTime > 9 && video.buffered.start(0) > 0);
+  video.pause();
+  video.playbackRate = 1;
+  for (const target of [21.1, 4.2, 24.1]) {
+    video.currentTime = target;
+    await wait(
+      () =>
+        !video.seeking &&
+        video.readyState >= 2 &&
+        Math.abs(video.currentTime - target) < 0.1,
+    );
+  }
+  await video.play();
+  await wait(() => video.ended);
+  video.currentTime = 2;
+  await wait(() => !video.seeking && video.readyState >= 2);
+}
 export async function check() {
   const files = document.querySelector("input")!.files!;
   const low = await packageFixture(files[0]);
@@ -139,24 +162,7 @@ export async function check() {
   video.pause();
   heights.push(video.videoHeight);
   const initial = reads.slice();
-  video.playbackRate = 4;
-  await video.play();
-  await wait(() => video.currentTime > 9 && video.buffered.start(0) > 0);
-  video.pause();
-  video.playbackRate = 1;
-  for (const target of [21.1, 4.2, 24.1]) {
-    video.currentTime = target;
-    await wait(
-      () =>
-        !video.seeking &&
-        video.readyState >= 2 &&
-        Math.abs(video.currentTime - target) < 0.1,
-    );
-  }
-  await video.play();
-  await wait(() => video.ended);
-  video.currentTime = 2;
-  await wait(() => !video.seeking && video.readyState >= 2);
+  await verifySeeking(video, wait);
   const preview = await stream.preview(8, lifetime.signal);
   const previewMatches =
     preview.size === parts[0].byteLength + parts[3].byteLength;

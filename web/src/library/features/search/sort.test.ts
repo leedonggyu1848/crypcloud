@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { sortFiles } from "./sort";
-import type { View } from "./library";
+import type { View } from "../../library";
 
 const file: View = {
   id: "b",

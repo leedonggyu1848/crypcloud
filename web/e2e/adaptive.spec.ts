@@ -84,6 +84,18 @@ async function verifyAdaptive(
   });
   await expect.poll(pausedAtSeek).toBe(true);
 
+  await cancelQualitySwitch(page, low, high);
+  expect(await height()).toBe(360);
+  await quality.selectOption(high);
+  await expect.poll(height, { timeout: 15000 }).toBe(720);
+  await expect.poll(pausedAtSeek).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(player).toHaveCount(0);
+
+  await verifyCorruptPart(page, low, high, open, transport);
+}
+async function cancelQualitySwitch(page: Page, low: string, high: string) {
+  const quality = page.getByRole("combobox", { name: "화질" });
   const init = "**/versions/" + high + "/parts/0";
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -106,13 +118,15 @@ async function verifyAdaptive(
   release();
   await cancelled;
   await expect(quality).toHaveValue(low);
-  expect(await height()).toBe(360);
-  await quality.selectOption(high);
-  await expect.poll(height, { timeout: 15000 }).toBe(720);
-  await expect.poll(pausedAtSeek).toBe(true);
-  await page.keyboard.press("Escape");
-  await expect(player).toHaveCount(0);
-
+}
+async function verifyCorruptPart(
+  page: Page,
+  low: string,
+  high: string,
+  open: () => Promise<void>,
+  transport: "재생" | "MPEG-DASH",
+) {
+  const player = page.locator(".video-player > video");
   let alternateRequests = 0;
   page.on("request", (r) => {
     if (r.url().includes("/versions/" + high)) alternateRequests++;
