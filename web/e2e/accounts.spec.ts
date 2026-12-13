@@ -237,7 +237,14 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
     });
   await failIndex();
   await scope.selectOption("vault");
-  await expect(page.getByRole("alert")).toContainText("준비하지 못했습니다");
+  const failed = page.getByRole("alert");
+  await expect(failed).toContainText("준비하지 못했습니다");
+  await expect(page.locator("article")).toHaveCount(0);
+  await scope.selectOption("folder");
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator("article")).toHaveCount(3);
+  await failIndex();
+  await scope.selectOption("vault");
   await press("다시 시도");
   await expect(page.locator("article .location")).toHaveCount(3);
   await expect(page.getByText("Reports")).toHaveCount(0);

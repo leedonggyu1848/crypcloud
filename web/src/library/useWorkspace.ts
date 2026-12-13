@@ -139,14 +139,14 @@ function useSearch(
     filter === 4,
     filtered || !!search.trim() || multi || filter !== 0,
   );
-  const { data } = library;
+  const { data, vaultSearch } = library;
   const { index, opened, setOpened, names, failed } = useNameIndex(library);
   const results = useMemo(() => {
-    if (index.status === "idle") return undefined;
+    if (!vaultSearch) return undefined;
     return index.status === "complete"
       ? { ...index.search(search), tree: index.folders }
       : { items: [], dirs: [] };
-  }, [index, search]);
+  }, [vaultSearch, index, search]);
   const entries = useMemo(
     () => visibleEntries(data, folder, search, filter, names, failed, results),
     [data, folder, search, filter, names, failed, results],
@@ -207,7 +207,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     toggle(false);
     mark(new Set());
     // The index can include folders created after the browse tree was loaded.
-    if (library.requested) void library.refreshDirectories();
+    if (library.vaultSearch) void library.refreshDirectories();
     library.requestIndex(false);
     setFilters(emptyFilters);
     go(id);

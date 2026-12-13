@@ -1,9 +1,9 @@
-import { verifyVaultSearch } from "./search.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { snapshotSchema, keySchema } from "../src/api/schemas.ts";
+import { verifyVaultSearch } from "./search.ts";
 test.use({ channel: "chrome" });
 test("private vault, encrypted multi-part file and authenticated thumbnail", async ({
   page,

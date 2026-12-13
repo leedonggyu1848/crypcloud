@@ -38,7 +38,7 @@ function Location({
   parent: string | null;
   state: WorkspaceState;
 }) {
-  if (!state.requested) return null;
+  if (!state.vaultSearch) return null;
   const label = state.path(parent);
   return (
     <button
@@ -144,12 +144,13 @@ export function FileList(state: WorkspaceState) {
     save,
   } = state;
   const { ref, style, visible } = useWindowedRows(items);
+  const status = state.vaultSearch ? state.index.status : "idle";
   return (
     <>
       <Directories {...state} />{" "}
-      {state.index.status !== "error" && !items.length && !dirs.length && (
+      {status !== "error" && !items.length && !dirs.length && (
         <p className="empty">
-          {!data || state.index.status === "syncing"
+          {!data || status === "syncing"
             ? "불러오는 중…"
             : search
               ? "검색 결과가 없습니다."

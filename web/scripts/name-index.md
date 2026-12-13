@@ -1,6 +1,6 @@
 # 브라우저 이름 인덱스 검증
 
-일반 탐색과 현재 폴더 검색은 기존 페이지 조회를 사용한다. 저장소 전체가 필요한 화면은 `useWorkspace`의 `data`가 준비된 뒤 `requestIndex(true)`로 동기화를 시작한다. `index.status`가 `complete`일 때만 파일·폴더 ID 맵과 `index.search(text, descending, trash)`를 사용할 수 있다. 빈 검색어는 전체 이름순 정렬에 사용한다. 잠겼거나 복호화에 실패한 파일은 이름 검색에서 제외하고 빈 검색에서는 마지막에 둔다. 화면을 벗어날 때 `requestIndex(false)`로 해제한다.
+일반 탐색과 현재 폴더 검색은 기존 페이지 조회를 사용한다. `useWorkspace`의 `data`가 준비된 뒤 `requestIndex(true)`로 백그라운드 동기화를 시작하면 현재 폴더의 목록과 페이지 탐색을 유지한다. 사용자가 전체 저장소 검색을 선택하면 `requestIndex(true, "search")`를 호출한다. 이때 첫 동기화 중이거나 실패한 경우에는 현재 폴더 항목을 결과에 섞지 않고 준비 상태나 오류를 표시한다. 현재 폴더로 돌아가면 기존 조회 결과를 다시 표시한다. `index.status`가 `complete`일 때만 파일·폴더 ID 맵과 `index.search(text, descending, trash)`를 사용할 수 있다. 빈 검색어는 전체 이름순 정렬에 사용한다. 잠겼거나 복호화에 실패한 파일은 이름 검색에서 제외하고 빈 검색에서는 마지막에 둔다. 화면을 벗어날 때 `requestIndex(false)`로 해제한다.
 
 폴더 조회와 인덱스 조회는 독립적이다. 최초 인덱스 조회 중에는 `syncing`, 실패하면 `error`가 되며 폴더는 그대로 탐색할 수 있다. 같은 계정과 저장소에서 갱신할 때는 직전 `complete` 결과를 유지한다. `index.refreshing`은 새 페이지 조회와 이름 복호화가 끝날 때까지 참이다. 갱신 실패는 `index.refreshError`로 확인한다. 계정이나 저장소가 바뀌거나 잠금·세션 초기화가 발생하면 인덱스 요청과 결과를 해제한다.
 

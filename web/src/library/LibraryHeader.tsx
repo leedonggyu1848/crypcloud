@@ -164,7 +164,7 @@ export function LibraryHeader(state: WorkspaceState) {
             placeholder={
               trash
                 ? "휴지통 검색"
-                : state.requested
+                : state.vaultSearch
                   ? "전체 저장소 검색"
                   : "현재 폴더 검색"
             }

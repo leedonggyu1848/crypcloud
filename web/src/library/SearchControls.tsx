@@ -5,7 +5,7 @@ import type { WorkspaceState } from "./useWorkspace";
 
 export function SearchControls({
   trash,
-  requested,
+  vaultSearch,
   requestIndex,
   data,
   index,
@@ -31,11 +31,11 @@ export function SearchControls({
         {!trash && (
           <select
             aria-label="검색 범위"
-            disabled={busy || (!data && !requested)}
-            value={requested ? "vault" : "folder"}
+            disabled={busy || (!data && !vaultSearch)}
+            value={vaultSearch ? "vault" : "folder"}
             onChange={(e) => {
               mark(new Set());
-              requestIndex(e.target.value === "vault");
+              requestIndex(e.target.value === "vault", "search");
             }}
           >
             <option value="folder">현재 폴더</option>
@@ -49,7 +49,7 @@ export function SearchControls({
         {filtered && (
           <button onClick={() => setFilters(emptyFilters)}>필터 초기화</button>
         )}
-        <IndexStatus index={index} indexQuery={indexQuery} />
+        {vaultSearch && <IndexStatus index={index} indexQuery={indexQuery} />}
       </div>
       {expanded && (
         <div className="search-fields">

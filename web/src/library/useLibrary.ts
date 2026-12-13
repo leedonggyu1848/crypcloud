@@ -35,7 +35,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   const indexState = useIndexQuery(account, pages?.pages[0]?.vaultId);
   const more = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (indexState.requested || !hasNextPage || isFetching || error)
+    if (indexState.vaultSearch || !hasNextPage || isFetching || error)
       return undefined;
     if (all) {
       void fetchNextPage();
@@ -52,7 +52,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     observer.observe(more.current);
     return () => observer.disconnect();
   }, [
-    indexState.requested,
+    indexState.vaultSearch,
     all,
     hasNextPage,
     isFetching,
@@ -74,7 +74,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     more,
     refreshDirectories: tree.refetch,
     syncing: hasNextPage || isFetching || tree.isFetching,
-    hasNextPage: !indexState.requested && hasNextPage,
+    hasNextPage: !indexState.vaultSearch && hasNextPage,
     fetchNextPage,
     account,
     ...indexState,
@@ -100,7 +100,11 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
 }
 
 function useIndexQuery(account: string, vaultId: string | undefined) {
-  const [target, setTarget] = useState<{ account: string; vaultId: string }>();
+  const [target, setTarget] = useState<{
+    account: string;
+    vaultId: string;
+    purpose: "background" | "search";
+  }>();
   const changed =
     target &&
     (target.account !== account || (!!vaultId && target.vaultId !== vaultId));
@@ -114,14 +118,16 @@ function useIndexQuery(account: string, vaultId: string | undefined) {
     return () => window.removeEventListener("session-reset", reset);
   }, [invalid]);
   const requestIndex = useCallback(
-    (enable: boolean) => {
-      setTarget(enable && vaultId ? { account, vaultId } : undefined);
+    (enable: boolean, purpose: "background" | "search" = "background") => {
+      setTarget(enable && vaultId ? { account, vaultId, purpose } : undefined);
     },
     [account, vaultId],
   );
+  const requested = !!vault && !invalid;
   return {
     requestIndex,
-    requested: !!vault && !invalid,
+    requested,
+    vaultSearch: requested && target?.purpose === "search",
     indexQuery: {
       data: invalid ? undefined : query.data,
       error: query.error,
