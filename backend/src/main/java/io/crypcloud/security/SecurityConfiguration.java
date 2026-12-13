@@ -1,5 +1,6 @@
 package io.crypcloud.security;
 
+import io.crypcloud.access.Role;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -57,9 +58,9 @@ class SecurityConfiguration {
                                         .requestMatchers(HttpMethod.POST, "/api/signup")
                                         .anonymous()
                                         .requestMatchers("/api/admin/**")
-                                        .hasRole("ADMIN")
+                                        .hasRole(Role.ADMIN.name())
                                         .requestMatchers("/api/**", "/v3/api-docs/**")
-                                        .hasRole("USER")
+                                        .hasRole(Role.USER.name())
                                         .anyRequest()
                                         .denyAll())
                 .exceptionHandling(

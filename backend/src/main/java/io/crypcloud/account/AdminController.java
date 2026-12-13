@@ -28,7 +28,7 @@ class AdminController {
     @GetMapping("/accounts")
     List<Administration.Row> accounts(
             @RequestParam(defaultValue = "") String search,
-            @RequestParam(required = false) Administration.Status status,
+            @RequestParam(required = false) AccountStatus status,
             @RequestParam(defaultValue = "LOGIN") Administration.Sort sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(required = false) LocalDate from,
@@ -52,7 +52,7 @@ class AdminController {
             @AuthenticationPrincipal Identity actor,
             @PathVariable UUID id,
             @RequestBody Administration.Change change) {
-        return admin.change(actor, id, change, false);
+        return admin.change(actor, id, change, Administration.Action.UPDATE);
     }
 
     @PostMapping("/accounts/{id}/revoke-sessions")
@@ -60,7 +60,7 @@ class AdminController {
             @AuthenticationPrincipal Identity actor,
             @PathVariable UUID id,
             @RequestBody Administration.Change change) {
-        return admin.change(actor, id, change, true);
+        return admin.change(actor, id, change, Administration.Action.REVOKE);
     }
 
     @GetMapping("/usage")

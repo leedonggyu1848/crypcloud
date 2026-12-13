@@ -32,7 +32,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(
-        properties = "spring.datasource.url=jdbc:h2:mem:isolated;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
+        properties =
+                "spring.datasource.url=jdbc:h2:mem:isolated;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
 class StorageIsolationTest {
     @Autowired MockMvc mvc;

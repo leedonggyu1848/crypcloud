@@ -1,6 +1,6 @@
 package io.crypcloud.library;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
 import jakarta.validation.constraints.Size;
 import java.text.Normalizer;

@@ -1,13 +1,13 @@
 package io.crypcloud.transfer;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
-import io.crypcloud.library.Library;
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.StorageBytes;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +15,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 class PartWriter {
-    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
-    private final Library library;
+
     private final Vaults vaults;
     private final Staging staging;
     private final Parts parts;
@@ -26,13 +25,12 @@ class PartWriter {
     private final TransactionTemplate tx;
 
     PartWriter(
-            Library library,
             Vaults vaults,
             Staging staging,
             Parts parts,
             ContentReader reader,
             TransactionTemplate tx) {
-        this.library = library;
+
         this.vaults = vaults;
         this.staging = staging;
         this.parts = parts;
@@ -47,10 +45,10 @@ class PartWriter {
             return false;
         }
         if (index == -1) {
-            library.capacity(length);
+            vaults.reserve(new StorageBytes(length));
             o.thumbnailBytes = length;
         } else if (o.sourceId != null) {
-            library.capacity(length);
+            vaults.reserve(new StorageBytes(length));
             o.sizeBytes += length;
         }
         staging.claim(object);
@@ -59,7 +57,7 @@ class PartWriter {
         p.originalId = o.id;
         p.ordinal = index;
         p.digest = sha;
-        entities.persist(p);
+        parts.insert(p);
         return true;
     }
 

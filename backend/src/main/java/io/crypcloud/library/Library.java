@@ -1,43 +1,40 @@
 package io.crypcloud.library;
 
+import static io.crypcloud.domain.Failure.missing;
+import static io.crypcloud.domain.Failure.require;
+
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 public class Library {
     private final Vaults vaults;
     private final Folders folders;
     private final Entries entries;
     private final LibraryQueries queries;
     private final io.crypcloud.account.Activity activity;
-    private final long limit;
 
     Library(
             Vaults vaults,
             Folders folders,
             Entries entries,
             LibraryQueries queries,
-            io.crypcloud.account.Activity activity,
-            @Value("${cloud.limit}") long limit) {
+            io.crypcloud.account.Activity activity) {
         this.vaults = vaults;
         this.folders = folders;
         this.entries = entries;
         this.queries = queries;
         this.activity = activity;
-        this.limit = limit;
     }
 
     public record Directory(
@@ -103,21 +100,14 @@ public class Library {
         if (folder != null) folders.active(vaults.owner(), folder);
         require((before == null) == (after == null));
         var v = vaults.snapshot();
+        var capacity = vaults.capacity();
         return new Snapshot(
                 v.vaultId(),
                 v.keyCheck(),
-                queries.used(v.ownerId()),
-                queries.quota(v.ownerId(), limit),
+                capacity.used(),
+                capacity.limit(),
                 trash == null && after == null ? directories() : List.of(),
                 queries.browse(v.ownerId(), folder, trash, before, after));
-    }
-
-    public static ResponseStatusException missing() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND);
-    }
-
-    public static void require(boolean ok) {
-        if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT);
     }
 
     public record Target(UUID id, long revision) {}
@@ -144,7 +134,7 @@ public class Library {
         var item = entries.owned(vaults.owner(), entryId);
         if (item.trashed != null || item.revision != expected) return new Publication(false, null);
         var previous = item.currentId;
-        if (previous == null || queries.mode(item) != mode) item.display(name);
+        if (previous == null || queries.mode(item) != mode) item.display(new FileName(name));
         item.currentId = version;
         item.modified = Instant.now();
         activity.record(vaults.owner(), 1, 0);
@@ -159,11 +149,6 @@ public class Library {
         if (item.trashed != null || !version.equals(item.currentId)) throw missing();
     }
 
-    public void capacity(long bytes) {
-        require(bytes >= 0);
-        queries.reserve(vaults.owner(), bytes, limit);
-    }
-
     public UUID current(UUID id) {
         var item = entries.owned(vaults.owner(), id);
         if (item.trashed != null || item.currentId == null) throw missing();
@@ -174,7 +159,7 @@ public class Library {
     public void restoreVersion(UUID id, long revision, UUID version, String replacementName) {
         var item = entries.editable(vaults.owner(), id, revision);
         item.currentId = version;
-        if (replacementName != null) item.display(replacementName);
+        if (replacementName != null) item.display(new FileName(replacementName));
         item.modified = Instant.now();
     }
 

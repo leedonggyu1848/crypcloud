@@ -1,5 +1,6 @@
 package io.crypcloud.library;
 
+import io.crypcloud.domain.Failure;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -13,13 +14,12 @@ interface Entries extends JpaRepository<Entry, UUID> {
             String owner, UUID folderId, List<UUID> ids);
 
     default Entry owned(String owner, UUID id) {
-        return findByIdAndOwnerId(id, owner).orElseThrow(Library::missing);
+        return findByIdAndOwnerId(id, owner).orElseThrow(Failure::missing);
     }
 
     default Entry editable(String owner, UUID id, long revision) {
         var item = owned(owner, id);
-        Library.require(
-                item.currentId != null && item.trashed == null && item.revision == revision);
+        item.checkEditable(revision);
         return item;
     }
 

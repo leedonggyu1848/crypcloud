@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @SpringBootTest(
         properties = {
             "cloud.signup=true",
-            "spring.datasource.url=jdbc:h2:mem:members;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
+            "spring.datasource.url=jdbc:h2:mem:members;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
         })
 @AutoConfigureMockMvc
 class AccountsTest {

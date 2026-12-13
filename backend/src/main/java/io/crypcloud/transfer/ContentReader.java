@@ -1,20 +1,22 @@
 package io.crypcloud.transfer;
 
-import static io.crypcloud.library.Library.missing;
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.missing;
+import static io.crypcloud.domain.Failure.require;
 
+import io.crypcloud.access.UserAccess;
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.Library;
+import io.crypcloud.library.OriginalState;
 import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Vaults;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 @Transactional(readOnly = true)
 class ContentReader {
     record Description(String manifest, List<String> digests) {}
@@ -42,22 +44,22 @@ class ContentReader {
         this.store = store;
     }
 
-    List<Original> copies(UUID source, Original.State state) {
+    List<Original> copies(UUID source, OriginalState state) {
         return originals.findBySourceIdAndOwnerIdAndState(source, vaults.owner(), state);
     }
 
     boolean hasCopy(UUID sourceId, Integer height) {
-        return copies(sourceId, Original.State.ACTIVE).stream()
+        return copies(sourceId, OriginalState.ACTIVE).stream()
                 .anyMatch(copy -> Objects.equals(copy.playbackHeight, height));
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     Original locked(UUID id) {
-        return originals.findLockedByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
+        return originals.findLockedByIdAndOwnerId(id, vaults.owner()).orElseThrow(Failure::missing);
     }
 
     Original owned(UUID id) {
-        return originals.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
+        return originals.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Failure::missing);
     }
 
     Original active(UUID id) {
@@ -79,7 +81,7 @@ class ContentReader {
     private Part locate(UUID id, int index) {
         var o = active(id);
         if (index < 0 && (index != -1 || !o.allowsThumbnail())) throw missing();
-        return parts.findByOriginalIdAndOrdinal(id, index).orElseThrow(Library::missing);
+        return parts.findByOriginalIdAndOrdinal(id, index).orElseThrow(Failure::missing);
     }
 
     @Transactional(

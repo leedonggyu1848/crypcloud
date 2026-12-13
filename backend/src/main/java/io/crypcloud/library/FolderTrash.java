@@ -1,27 +1,28 @@
 package io.crypcloud.library;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
+import io.crypcloud.access.UserAccess;
+import io.crypcloud.domain.Failure;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 public class FolderTrash {
     private final Folders folders;
-    private final org.springframework.jdbc.core.JdbcTemplate db;
+    private final TrashTree tree;
     private final Vaults vaults;
 
-    FolderTrash(Folders folders, org.springframework.jdbc.core.JdbcTemplate db, Vaults vaults) {
+    FolderTrash(Folders folders, TrashTree tree, Vaults vaults) {
         this.folders = folders;
-        this.db = db;
+        this.tree = tree;
         this.vaults = vaults;
     }
 
@@ -44,31 +45,8 @@ public class FolderTrash {
             if (!level.isEmpty()) folders.mark(owner, level, id, now);
         }
         folders.flush();
-        String tree =
-                " where owner_id=? and folder_id in (select id from folder where owner_id=? and trash_root=?)";
-        require(
-                Boolean.FALSE.equals(
-                        db.queryForObject(
-                                "select exists(select 1 from entry"
-                                        + tree
-                                        + " and current_id is null)",
-                                Boolean.class,
-                                owner,
-                                owner,
-                                id)));
-        db.update(
-                "update entry set folder_id=null,revision=revision+1"
-                        + tree
-                        + " and trashed is not null",
-                owner,
-                owner,
-                id);
-        db.update(
-                "update entry set trashed=?,revision=revision+1" + tree,
-                java.sql.Timestamp.from(now),
-                owner,
-                owner,
-                id);
+        require(!tree.hasDraft(owner, id));
+        tree.trash(owner, id, now);
     }
 
     public void restore(UUID id, long revision) {
@@ -77,7 +55,7 @@ public class FolderTrash {
 
     public void restore(UUID id, long revision, DirectoryChange change) {
         var owner = vaults.lock().ownerId();
-        var root = folders.findByIdAndOwnerId(id, owner).orElseThrow(Library::missing);
+        var root = folders.findByIdAndOwnerId(id, owner).orElseThrow(Failure::missing);
         require(id.equals(root.trashRoot) && root.trashed != null && revision == root.revision);
         if (root.parentId != null) folders.active(owner, root.parentId);
         var active = folders.siblings(owner, root.parentId, id);
@@ -91,16 +69,7 @@ public class FolderTrash {
                             && active.stream().noneMatch(f -> f.sealedName != null));
             restorePlain(root, active);
         }
-        db.update(
-                "update entry set trashed=null,revision=revision+1 where owner_id=? and folder_id in (select id from folder where owner_id=? and trash_root=?)",
-                owner,
-                owner,
-                id);
-        db.update(
-                "update folder set trashed=null,trash_root=null,revision=revision+1 where owner_id=? and trash_root=? and id<>?",
-                owner,
-                id,
-                id);
+        tree.restore(owner, id);
         root.trashRoot = null;
         root.trashed = null;
     }

@@ -1,22 +1,23 @@
 package io.crypcloud.transfer;
 
-import static io.crypcloud.library.Library.require;
-import static io.crypcloud.transfer.Original.State.ACTIVE;
+import static io.crypcloud.domain.Failure.require;
+import static io.crypcloud.library.OriginalState.ACTIVE;
 
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.Library;
+import io.crypcloud.library.OriginalState;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 class VersionHistory {
     private final Library library;
     private final Vaults vaults;
@@ -34,7 +35,7 @@ class VersionHistory {
     public void retireCurrent(UUID prior) {
         reader.owned(prior).retire();
         reader.copies(prior, ACTIVE).forEach(Original::retire);
-        reader.copies(prior, Original.State.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
+        reader.copies(prior, OriginalState.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
     }
 
     record Version(UUID id, long size, Mode mode, Instant replaced, Instant expires) {}
@@ -63,7 +64,7 @@ class VersionHistory {
                 entry, revision, version, current.mode == selected.mode ? null : selected.name);
         retireCurrent(current.id);
         // Unfinished playback uploads from the prior activation must never resume.
-        reader.copies(version, Original.State.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
+        reader.copies(version, OriginalState.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
         selected.activate(selected.manifest);
     }
 }

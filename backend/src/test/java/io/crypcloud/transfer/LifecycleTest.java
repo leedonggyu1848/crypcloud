@@ -3,6 +3,7 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.FileEdits;
 import io.crypcloud.library.FileTrash;
 import io.crypcloud.library.FolderEdits;
@@ -19,7 +20,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -81,12 +81,11 @@ class LifecycleTest {
         publication.commit(copy, "playback");
         publication.commit(id, "source");
         publication.commit(copy, "playback");
-        assertThatThrownBy(() -> publication.commit(copy, "different"))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> publication.commit(copy, "different")).isInstanceOf(Failure.class);
         assertThat(published("retry")).isOne();
         assertThat(reader.describe(copy).manifest()).isEqualTo("playback");
         assertThat(transfers.progress(id).published()).isTrue();
-        assertThatThrownBy(() -> transfers.cancel(id)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.cancel(id)).isInstanceOf(Failure.class);
     }
 
     @Test
@@ -117,13 +116,12 @@ class LifecycleTest {
                 original.metadataId(),
                 original.metadataRevision());
         assertThatThrownBy(() -> publication.commit(replacement.id(), "stale"))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         var current = library.browse().files().getFirst();
         assertThat(current.name()).isEqualTo("renamed");
         assertThat(current.version()).isEqualTo(first.id());
         assertThat(reader.describe(first.id()).manifest()).isEqualTo("initial");
-        assertThatThrownBy(() -> transfers.progress(replacement.id()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.progress(replacement.id())).isInstanceOf(Failure.class);
         scheduler.sweep();
         assertThat(library.browse().used()).isZero();
         assertThat(library.browse().files().getFirst()).isEqualTo(current);
@@ -135,15 +133,14 @@ class LifecycleTest {
     void cancellationReleasesCapacityOnlyOnceAfterCollection() {
         long limit = library.browse().limit();
         var ticket = start(null, limit);
-        assertThatThrownBy(() -> start(null, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> start(null, 1)).isInstanceOf(Failure.class);
         assertThat(transfers.progress(ticket.id()))
                 .isEqualTo(new Transfers.Progress(0, false, ticket.entryId()));
         byte[] block = new byte[Original.CHUNK];
         writer.upload(ticket.id(), 0, block, Part.digest(block));
         assertThat(transfers.progress(ticket.id()).completed()).isOne();
         transfers.cancel(ticket.id());
-        assertThatThrownBy(() -> transfers.progress(ticket.id()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.progress(ticket.id())).isInstanceOf(Failure.class);
         assertThat(library.browse().used()).isEqualTo(limit);
         scheduler.sweep();
         assertThat(library.browse().used()).isZero();
@@ -171,14 +168,13 @@ class LifecycleTest {
                 library.browse().files().getFirst().metadataId(),
                 1);
         assertThatThrownBy(() -> fileEdits.favorite(id, revision, true))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         fileEdits.favorite(id, revision + 1, true);
         var changed = library.browse().files().getFirst();
         assertThat(changed.name()).isEqualTo("new.jpg");
         assertThat(changed.favorite()).isTrue();
         fileTrash.trash(id, changed.revision(), false);
-        assertThatThrownBy(() -> reader.describe(ticket.id()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.describe(ticket.id())).isInstanceOf(Failure.class);
         fileTrash.trash(id, changed.revision() + 1, true);
         assertThat(published("lifecycle")).isOne();
         assertThat(reader.describe(ticket.id()).manifest()).isEqualTo("manifest");
@@ -189,8 +185,7 @@ class LifecycleTest {
     void expiredTreeDeletesMetadataAndObjects() {
         var dir = folderEdits.saveFolder(null, null, "old", 0);
         var file = start(dir.id(), 1);
-        assertThatThrownBy(() -> trash.trash(dir.id(), 0))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> trash.trash(dir.id(), 0)).isInstanceOf(Failure.class);
         byte[] data = {42};
         writer.upload(file.id(), 0, data, Part.digest(data));
         publication.commit(file.id(), "ok");
@@ -212,22 +207,18 @@ class LifecycleTest {
     @WithMockUser("integrity")
     void encryptedPartsIncludeTagAndRejectCorruption() {
         var begin = new Begin(null, null, 0, Mode.ENCRYPTED, null, "image/jpeg", 1L);
-        assertThatThrownBy(() -> transfers.begin(begin))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> transfers.begin(begin)).isInstanceOf(Failure.class);
         vaults.registerKey("check");
-        assertThatThrownBy(() -> vaults.registerKey("replacement"))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> vaults.registerKey("replacement")).isInstanceOf(Failure.class);
         var id = transfers.begin(begin).id();
         byte[] data = new byte[17];
-        assertThatThrownBy(() -> writer.upload(id, 0, data, "wrong"))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> writer.upload(id, 0, data, "wrong")).isInstanceOf(Failure.class);
         assertThatThrownBy(() -> writer.upload(id, 1, data, Part.digest(data)))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         writer.upload(id, 0, data, Part.digest(data));
         publication.commit(id, "manifest", HistoryTest.sealed(id));
         assertThat(reader.read(id, 0)).isEqualTo(data);
         assertThat(library.browse().used()).isEqualTo(17);
-        assertThatThrownBy(() -> publication.commit(id, "different"))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> publication.commit(id, "different")).isInstanceOf(Failure.class);
     }
 }

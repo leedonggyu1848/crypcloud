@@ -3,6 +3,7 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.FileEdits;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
@@ -17,7 +18,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -84,7 +84,7 @@ class DisplayMetadataTest {
                                         "bad",
                                         UUID.randomUUID(),
                                         before.metadataRevision()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         assertThatThrownBy(
                         () ->
                                 fileEdits.change(
@@ -94,7 +94,7 @@ class DisplayMetadataTest {
                                         "bad",
                                         before.metadataId(),
                                         0))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         assertThat(current()).isEqualTo(before);
         rename(before, "screen");
         var label = current();
@@ -210,8 +210,8 @@ class DisplayMetadataTest {
                     try {
                         action.run();
                         wins.incrementAndGet();
-                    } catch (ResponseStatusException conflict) {
-                        assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+                    } catch (Failure conflict) {
+                        assertThat(conflict.reason()).isEqualTo(Failure.Reason.CONFLICT);
                     }
                 });
     }

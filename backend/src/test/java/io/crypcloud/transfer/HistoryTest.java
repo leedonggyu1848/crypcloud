@@ -3,6 +3,7 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.FileEdits;
 import io.crypcloud.library.FileTrash;
 import io.crypcloud.library.FolderEdits;
@@ -22,7 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -80,7 +80,7 @@ class HistoryTest {
                                         "unsealed",
                                         restored.metadataId(),
                                         restored.metadataRevision()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         assertThat(library.browse().files().getFirst()).isEqualTo(restored);
     }
 
@@ -95,9 +95,8 @@ class HistoryTest {
         writer.upload(copy, 1, bytes, Part.digest(bytes));
         var current = publish(null, source, Mode.ENCRYPTED);
         assertThatThrownBy(() -> writer.upload(copy, 1, bytes, Part.digest(bytes)))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> publication.commit(copy, "stale"))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> publication.commit(copy, "stale")).isInstanceOf(Failure.class);
         transfers.cancel(copy);
         assertThat(library.browse().files().getFirst()).isEqualTo(current);
         assertThat(current.playback()).isNull();
@@ -126,8 +125,8 @@ class HistoryTest {
                     try {
                         historyService.restoreVersion(a.id(), b.revision(), a.version());
                         wins.incrementAndGet();
-                    } catch (ResponseStatusException conflict) {
-                        assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+                    } catch (Failure conflict) {
+                        assertThat(conflict.reason()).isEqualTo(Failure.Reason.CONFLICT);
                     }
                 };
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -153,8 +152,7 @@ class HistoryTest {
         verifyTransition(a, b, restored);
         assertThat(reader.read(a.version(), 0)).isEqualTo(new byte[17]);
         assertThat(reader.describe(a.version()).manifest()).isEqualTo(a.version().toString());
-        assertThatThrownBy(() -> reader.describe(b.version()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.describe(b.version())).isInstanceOf(Failure.class);
         historyService.restoreVersion(a.id(), restored.revision(), b.version());
         assertThat(reader.read(b.version(), 0)).containsExactly(42);
         assertThat(library.browse().used()).isEqualTo(18);
@@ -164,7 +162,7 @@ class HistoryTest {
                         () ->
                                 historyService.restoreVersion(
                                         a.id(), restored.revision() + 1, a.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         cleanup.sweepOwner("restore-two");
         assertThat(library.browse().used()).isOne();
     }
@@ -183,13 +181,12 @@ class HistoryTest {
         publication.commit(playback.id(), "playlist");
         var b = publish(null, a, Mode.PLAIN);
         assertThat(b.thumbnail()).isFalse();
-        assertThatThrownBy(() -> reader.read(a.version(), -1))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.read(a.version(), -1)).isInstanceOf(Failure.class);
         fileEdits.change(
                 b.id(), b.revision(), folder.id(), "renamed", b.metadataId(), b.metadataRevision());
         fileEdits.favorite(b.id(), b.revision() + 1, true);
         assertThatThrownBy(() -> historyService.restoreVersion(a.id(), b.revision(), a.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         historyService.restoreVersion(a.id(), b.revision() + 2, a.version());
         var item = library.browse().files().getFirst();
         assertThat(item.name()).isEqualTo("renamed");
@@ -197,9 +194,8 @@ class HistoryTest {
         assertThat(item.folderId()).isEqualTo(folder.id());
         assertThat(item.playback()).isNull();
         assertThatThrownBy(() -> publication.commit(incomplete.id(), "stale"))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> reader.describe(playback.id()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> reader.describe(playback.id())).isInstanceOf(Failure.class);
         assertThat(reader.read(a.version(), -1)).isEqualTo(cover);
         assertThat(historyService.versions(item.id()))
                 .extracting(VersionHistory.Version::id)
@@ -216,19 +212,18 @@ class HistoryTest {
                         () ->
                                 historyService.restoreVersion(
                                         other.id(), other.revision(), a.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         fileTrash.trash(a.id(), b.revision(), false);
-        assertThatThrownBy(() -> historyService.versions(a.id()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> historyService.versions(a.id())).isInstanceOf(Failure.class);
         assertThatThrownBy(
                         () -> historyService.restoreVersion(a.id(), b.revision() + 1, a.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         fileTrash.trash(a.id(), b.revision() + 1, true);
         long revision = b.revision() + 2;
         historyService.restoreVersion(a.id(), revision, a.version());
         historyService.restoreVersion(a.id(), revision + 1, b.version());
         assertThatThrownBy(() -> historyService.restoreVersion(a.id(), revision, a.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         assertThat(reader.read(b.version(), 0)).containsExactly(42);
         assertThat(library.browse().used()).isEqualTo(3);
     }
@@ -247,10 +242,9 @@ class HistoryTest {
         var item = library.browse().files().getFirst();
         assertThat(item.name()).isEqualTo(sealed(b.version()));
         assertThat(item.thumbnail()).isFalse();
-        assertThatThrownBy(() -> reader.read(a.version(), -1))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.read(a.version(), -1)).isInstanceOf(Failure.class);
         assertThatThrownBy(() -> writer.thumbnail(b.version(), cover, Part.digest(cover)))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
     }
 
     @Test
@@ -262,19 +256,18 @@ class HistoryTest {
         var current = publish(child.id(), first, Mode.PLAIN);
         var id = current.id();
         folders.trash(parent.id(), parent.revision());
-        assertThatThrownBy(() -> historyService.versions(id))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> historyService.versions(id)).isInstanceOf(Failure.class);
         assertThatThrownBy(
                         () ->
                                 historyService.restoreVersion(
                                         id, current.revision() + 1, first.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         folders.restore(parent.id(), parent.revision() + 1);
         assertThatThrownBy(
                         () ->
                                 historyService.restoreVersion(
                                         id, current.revision(), first.version()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         var refreshed = library.browse().files().getFirst();
         assertThat(refreshed.version()).isEqualTo(current.version());
         historyService.restoreVersion(id, refreshed.revision(), first.version());

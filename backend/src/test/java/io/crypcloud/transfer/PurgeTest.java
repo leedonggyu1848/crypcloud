@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.FileTrash;
 import io.crypcloud.library.FolderEdits;
 import io.crypcloud.library.FolderTrash;
@@ -27,7 +28,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -127,10 +127,10 @@ class PurgeTest {
                 () ->
                         assertThatThrownBy(() -> cleanup.purge(List.of(ref), List.of()))
                                 .isInstanceOfSatisfying(
-                                        ResponseStatusException.class,
+                                        Failure.class,
                                         error ->
-                                                assertThat(error.getStatusCode().value())
-                                                        .isEqualTo(409));
+                                                assertThat(error.reason())
+                                                        .isEqualTo(Failure.Reason.CONFLICT));
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var contender =
                     tx.execute(
@@ -154,12 +154,10 @@ class PurgeTest {
         fileTrash.trash(file.id(), file.revision(), false);
         fileTrash.trash(file.id(), file.revision() + 1, true);
         var stale = List.of(new Revision(file.id(), file.revision() + 1));
-        assertThatThrownBy(() -> cleanup.purge(stale, List.of()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cleanup.purge(stale, List.of())).isInstanceOf(Failure.class);
         assertThat(reader.read(file.version(), 0)).containsExactly(42);
         fileTrash.trash(file.id(), file.revision() + 2, false);
-        assertThatThrownBy(() -> cleanup.purge(stale, List.of()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cleanup.purge(stale, List.of())).isInstanceOf(Failure.class);
         cleanup.purge(List.of(new Revision(file.id(), file.revision() + 3)), List.of());
         assertThat(library.browse().used()).isZero();
     }
@@ -187,13 +185,11 @@ class PurgeTest {
                                 cleanup.purge(
                                         List.of(new Revision(nested.id(), nested.revision() + 1)),
                                         List.of()))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         folders.restore(root.id(), root.revision() + 1);
-        assertThatThrownBy(() -> cleanup.purge(selected, roots))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cleanup.purge(selected, roots)).isInstanceOf(Failure.class);
         folders.trash(root.id(), root.revision() + 2);
-        assertThatThrownBy(() -> cleanup.purge(selected, roots))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> cleanup.purge(selected, roots)).isInstanceOf(Failure.class);
         cleanup.purge(selected, List.of(new Revision(root.id(), root.revision() + 3)));
         assertThat(library.browse().used()).isOne();
         assertThat(library.browse().files())

@@ -1,5 +1,6 @@
 package io.crypcloud.library;
 
+import io.crypcloud.domain.Failure;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -25,16 +26,16 @@ public class TrashCollection {
 
     public List<UUID> detachSelected(
             String owner, List<Library.Revision> selected, List<Library.Revision> roots) {
-        Library.require(!selected.isEmpty() || !roots.isEmpty());
-        Library.require(
+        Failure.require(!selected.isEmpty() || !roots.isEmpty());
+        Failure.require(
                 selected.stream().map(Library.Revision::id).distinct().count() == selected.size());
-        Library.require(
+        Failure.require(
                 roots.stream().map(Library.Revision::id).distinct().count() == roots.size());
         var files = new java.util.ArrayList<Entry>();
         var tree = new java.util.ArrayList<Folder>();
         for (var ref : roots) {
-            var root = folders.findByIdAndOwnerId(ref.id(), owner).orElseThrow(Library::missing);
-            Library.require(
+            var root = folders.findByIdAndOwnerId(ref.id(), owner).orElseThrow(Failure::missing);
+            Failure.require(
                     root.id.equals(root.trashRoot)
                             && root.trashed != null
                             && root.revision == ref.revision());
@@ -42,12 +43,12 @@ public class TrashCollection {
             files.addAll(entries.findInTrashTree(owner, root.id));
         }
         for (var ref : selected) {
-            var file = entries.findByIdAndOwnerId(ref.id(), owner).orElseThrow(Library::missing);
-            Library.require(file.currentId != null && file.revision == ref.revision());
+            var file = entries.findByIdAndOwnerId(ref.id(), owner).orElseThrow(Failure::missing);
+            Failure.require(file.currentId != null && file.revision == ref.revision());
             if (file.folderId != null)
-                Library.require(
+                Failure.require(
                         folders.findByIdAndOwnerId(file.folderId, owner)
-                                        .orElseThrow(Library::missing)
+                                        .orElseThrow(Failure::missing)
                                         .trashRoot
                                 == null);
             files.add(file);
@@ -57,7 +58,7 @@ public class TrashCollection {
 
     private List<UUID> detach(List<Entry> files, List<Folder> expired) {
         for (var item : files) {
-            Library.require(item.trashed != null);
+            Failure.require(item.trashed != null);
             item.folderId = null;
             item.currentId = null;
             item.trashed = null;

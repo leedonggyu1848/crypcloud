@@ -59,15 +59,23 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 
 | 경로 | 역할 |
 |---|---|
+| [access](backend/src/main/java/io/crypcloud/access) | 계정 역할과 사용자·관리자 권한 검사 애너테이션 |
+| [domain](backend/src/main/java/io/crypcloud/domain) | 모듈이 공유하는 실패 사유와 검증 규칙 |
 | [account](backend/src/main/java/io/crypcloud/account) | 계정 생성, 인증 정보, 관리 이력과 일별 사용량 |
 | [security](backend/src/main/java/io/crypcloud/security) | Spring Security 필터, 요청 제한, 로그인·로그아웃과 CSRF |
-| [vault](backend/src/main/java/io/crypcloud/vault) | 소유자별 저장소 생성과 잠금, 최초 키 검증값 등록, 암호화 모드 |
+| [vault](backend/src/main/java/io/crypcloud/vault) | 소유자별 저장소 생성과 잠금, 용량 예약·반환, 최초 키 검증값 등록, 암호화 모드 |
 | [library](backend/src/main/java/io/crypcloud/library) | 폴더 트리, 파일 목록·이름·현재 버전, 즐겨찾기, 휴지통과 사용량 |
 | [transfer](backend/src/main/java/io/crypcloud/transfer) | 원본·조각 전송, 무결성 확인, 썸네일과 재생 사본, 만료 데이터 정리 |
 | [storage](backend/src/main/java/io/crypcloud/storage) | ObjectStore 포트, 로컬 디스크와 AWS SDK S3 구현 |
-| [db/migration](backend/src/main/resources/db/migration) | Flyway 스키마. JPA 쓰기와 jOOQ 목록·사용량 조회 |
+| [db/migration](backend/src/main/resources/db/migration) | Flyway 마이그레이션과 jOOQ 코드 생성의 기준 스키마 |
 
 `transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 [UploadPublication](backend/src/main/java/io/crypcloud/transfer/UploadPublication.java)이 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
+
+각 기능 안에서 컨트롤러는 요청과 응답을 처리하고 서비스는 권한·트랜잭션과 작업 순서를 관리한다. 상태 변경 규칙은 엔티티와 값 객체에 둔다. 도메인에서 발생한 `Failure`는 [FailureAdvice](backend/src/main/java/io/crypcloud/security/FailureAdvice.java)가 HTTP 오류로 변환한다. [LayersTest](backend/src/test/java/io/crypcloud/LayersTest.java)가 컨트롤러의 영속성 직접 접근, 서비스의 HTTP 의존, 리포지토리의 서비스 역참조와 쿼리 작성 방식을 검사한다.
+
+엔티티 조회와 변경은 Spring Data JPA를 기본으로 한다. 복합 조회, 집계, 일괄 변경과 동시성 조건이 있는 쓰기는 리포지토리에서 jOOQ 생성 필드로 작성한다. 조회 결과는 필드나 타입이 지정된 생성자로 매핑한다. JPA 리포지토리의 JPQL은 애플리케이션 컨텍스트가 시작될 때 검증한다.
+
+`backend`에서 `./gradlew clean check bootJar`를 실행하면 [GenerateSchema](backend/src/codegen/java/GenerateSchema.java)가 PostgreSQL 호환 모드의 임시 H2에 Flyway 마이그레이션을 적용하고 `build/generated/jooq`에 타입을 생성한다. 생성 결과는 커밋하지 않는다. 이 과정은 운영 DB에 연결하지 않는다. PostgreSQL의 잠금과 동시 쓰기 동작은 `scripts/integration.sh`에서 별도로 검증한다.
 
 파일과 폴더를 편집할 때는 `FileController → FileEdits`, `FolderController → FolderEdits` 순으로 요청을 처리한다. 파일의 휴지통 이동과 복원은 `FileTrash`, 폴더는 `FolderTrash`가 담당한다. `Library`는 목록 조회와 전송 모듈이 사용하는 예약·게시·현재 버전 검증을 맡는다.
 

@@ -3,6 +3,7 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.FileEdits;
 import io.crypcloud.library.FileTrash;
 import io.crypcloud.library.FolderEdits;
@@ -16,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -52,8 +52,7 @@ class PagingTest {
                 .containsExactly(both.getLast());
         var batch = both.stream().map(f -> new Library.Revision(f.id(), f.revision())).toList();
         var stale = List.of(batch.getFirst(), new Library.Revision(batch.getLast().id(), 999));
-        assertThatThrownBy(() -> fileTrash.trashBatch(stale, false))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> fileTrash.trashBatch(stale, false)).isInstanceOf(Failure.class);
         assertThat(library.browse(null, true, null, null).files()).isEmpty();
         fileTrash.trashBatch(batch, false);
         var trash = library.browse(null, true, null, null).files();
@@ -95,7 +94,7 @@ class PagingTest {
         var current = List.of(new Library.Revision(moved.id(), moved.revision() + 1));
         for (var target : List.of(child.id(), UUID.randomUUID()))
             assertThatThrownBy(() -> fileEdits.moveFiles(target, current))
-                    .isInstanceOf(ResponseStatusException.class);
+                    .isInstanceOf(Failure.class);
         assertThat(library.browse(null, false, null, null).files()).hasSize(2);
     }
 

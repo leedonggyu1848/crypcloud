@@ -1,28 +1,34 @@
 package io.crypcloud.library;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.Library.Revision;
-import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 public class FileEdits {
     private final Vaults vaults;
     private final Entries entries;
     private final Folders folders;
     private final LibraryQueries queries;
+    private final EntryBatch batch;
 
-    FileEdits(Vaults vaults, Entries entries, Folders folders, LibraryQueries queries) {
+    FileEdits(
+            Vaults vaults,
+            Entries entries,
+            Folders folders,
+            LibraryQueries queries,
+            EntryBatch batch) {
+        this.batch = batch;
         this.vaults = vaults;
         this.entries = entries;
         this.folders = folders;
@@ -39,14 +45,9 @@ public class FileEdits {
         var owner = vaults.lock().ownerId();
         var item = entries.editable(owner, id, revision);
         if (folderId != null) folders.active(owner, folderId);
-        require(
-                item.metadataRevision == metadataRevision
-                        && java.util.Objects.equals(item.metadataId, metadataId));
+        item.verifyMetadata(metadataId, metadataRevision);
         item.folderId = folderId;
-        if (!item.name.equals(name)) {
-            if (queries.mode(item) == Mode.ENCRYPTED) require(DisplayName.valid(name, "d1."));
-            item.display(name);
-        }
+        if (!item.name.equals(name)) item.display(FileName.renamed(name, queries.mode(item)));
         item.modified = Instant.now();
     }
 
@@ -63,7 +64,7 @@ public class FileEdits {
                                 .findByOwnerIdAndFolderIdAndIdInAndCurrentIdIsNotNullAndTrashedIsNull(
                                         owner, folderId, ids));
         var pending = files.stream().filter(file -> !unchanged.contains(file)).toList();
-        return pending.isEmpty() ? List.of() : queries.move(owner, folderId, pending);
+        return pending.isEmpty() ? List.of() : batch.move(owner, folderId, pending);
     }
 
     public void favorite(UUID id, long revision, boolean enabled) {
