@@ -61,7 +61,7 @@ function usePanelEffects(
   return input;
 }
 export const usePercent = create<number>(() => 0);
-const progress = (value: number) => usePercent.setState(value);
+const reportProgress = (value: number) => usePercent.setState(value);
 function useOperation(refetch: () => Promise<unknown>) {
   const [message, notify] = useState(""),
     [busy, wait] = useState(false);
@@ -83,7 +83,7 @@ function useOperation(refetch: () => Promise<unknown>) {
     control.current = new AbortController();
     wait(true);
     notify("");
-    progress(0);
+    reportProgress(0);
     try {
       await job(control.current.signal);
       if (!keep) close();
@@ -96,11 +96,11 @@ function useOperation(refetch: () => Promise<unknown>) {
         );
     } finally {
       wait(false);
-      progress(0);
+      reportProgress(0);
       if (refresh) await refetch();
     }
   }
-  return { busy, progress, notify, message, control, execute };
+  return { busy, progress: reportProgress, notify, message, control, execute };
 }
 function usePreview(
   needsKey: (item: View) => boolean,
