@@ -159,11 +159,8 @@ class Transfers {
             return new Progress(version.count(), true);
         }
         require(version.openAt(Instant.now()));
-        int next = 0;
-        for (var part : parts.findByOriginalIdOrderByOrdinal(id)) {
-            require(part.ordinal == next);
-            next++;
-        }
+        int next = Math.toIntExact(parts.prefix(id));
+        require(next>=0);
         return new Progress(next, false);
     }
 

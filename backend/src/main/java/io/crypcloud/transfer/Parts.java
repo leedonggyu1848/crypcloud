@@ -10,5 +10,11 @@ interface Parts extends JpaRepository<Part, UUID> {
 
     List<Part> findByOriginalIdOrderByOrdinal(UUID id);
 
+    @org.springframework.data.jpa.repository.Query("select case when count(p)=coalesce(max(p.ordinal),-1)+1 then count(p) else -1 end from Part p where p.originalId=?1 and p.ordinal>=0")
+    long prefix(UUID id);
+
+    @org.springframework.data.jpa.repository.Query("select p.digest from Part p where p.originalId=?1 and p.ordinal>=0 order by p.ordinal")
+    List<String> digests(UUID id);
+
     long countByOriginalIdAndOrdinalGreaterThanEqual(UUID id, int min);
 }

@@ -50,12 +50,7 @@ class ContentReader {
 
     public Description describe(UUID id) {
         var o = active(id);
-        return new Description(
-                o.manifest,
-                parts.findByOriginalIdOrderByOrdinal(id).stream()
-                        .filter(p -> p.ordinal >= 0)
-                        .map(p -> p.digest)
-                        .toList());
+        return new Description(o.manifest,parts.digests(id));
     }
 
     public byte[] read(UUID id, int index) {
