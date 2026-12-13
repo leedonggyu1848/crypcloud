@@ -206,9 +206,13 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await prepareTrash(page);
   const scope = page.getByLabel("검색 범위");
   const failIndex = () =>
-    page.route("**/api/library", (r) => r.fulfill({ status: 503 }), {
-      times: 1,
-    });
+    page.route(
+      /\/api\/search-index(?:\?since=.*)?$/,
+      (r) => r.fulfill({ status: 503 }),
+      {
+        times: 1,
+      },
+    );
   await failIndex();
   await scope.selectOption("vault");
   const failed = page.getByRole("alert");

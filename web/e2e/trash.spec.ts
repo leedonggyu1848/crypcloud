@@ -1,3 +1,4 @@
+import { mockIndex } from "./indexFixture.ts";
 import { test, expect } from "@playwright/test";
 test.use({ channel: "chrome" });
 
@@ -27,9 +28,7 @@ for (const restore of [false, true]) {
           json: { username: "viewer", csrf: "mock", accountId: vaultId },
         }),
       );
-      await page.route("**/api/directories", (route) =>
-        route.fulfill({ json: [] }),
-      );
+      await mockIndex(page, vaultId, files);
       await page.route("**/api/library*", (route) => {
         const params = new URL(route.request().url()).searchParams;
         const visible = files.filter(

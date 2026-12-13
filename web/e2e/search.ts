@@ -1,3 +1,4 @@
+import { indexFixture } from "./indexFixture.ts";
 import { verifyRename } from "./display.ts";
 import { expect, type Page } from "@playwright/test";
 import type { Library, Item } from "../src/api/schemas.ts";
@@ -54,7 +55,18 @@ async function mockPages(page: Page, snapshot: Library, encrypted: Item) {
         : first;
     return r.fulfill({ json: { ...snapshot, folders, files } });
   });
-  await page.route("**/api/directories", (r) => r.fulfill({ json: folders }));
+  await page.route("**/api/search-index*", (r) => {
+    requests.push(r.request().url());
+    return r.fulfill({
+      json: indexFixture(
+        snapshot.vaultId,
+        folders,
+        new URL(r.request().url()).searchParams.has("directories")
+          ? []
+          : [...first, ...second],
+      ),
+    });
+  });
   return { route, requests };
 }
 export async function verifyVaultSearch(
@@ -110,7 +122,7 @@ export async function verifyVaultSearch(
   await expect(page.getByText("검색 결과가 없습니다.")).toBeVisible();
   expect(requests.join("").toLowerCase()).not.toContain("secret.txt");
   await page.unroute(route);
-  await page.unroute("**/api/directories");
+  await page.unroute("**/api/search-index*");
 }
 
 export async function verifyPageSort(page: Page) {

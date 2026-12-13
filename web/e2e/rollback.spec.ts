@@ -204,7 +204,7 @@ test("prior search results are display-only after an unsuccessful refresh", asyn
   await page.getByLabel("검색 범위").selectOption("vault");
   await expect(page.locator("article .location")).toBeVisible();
   await page.route(
-    "**/api/library",
+    /\/api\/search-index(?:\?since=.*)?$/,
     (route) => route.fulfill({ status: 503 }),
     { times: 1 },
   );
