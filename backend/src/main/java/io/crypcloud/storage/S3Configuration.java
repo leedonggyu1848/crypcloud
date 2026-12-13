@@ -55,13 +55,13 @@ class S3Configuration {
             public void put(UUID id, byte[] bytes) {
                 client.putObject(
                         req -> req.bucket(bucket).key(key(id)).ifNoneMatch("*"),
-                        RequestBody.fromBytes(bytes));
+                        RequestBody.fromContentProvider(()->new java.io.ByteArrayInputStream(bytes),bytes.length,"application/octet-stream"));
             }
 
             @Override
             public byte[] get(UUID id) {
                 return client.getObjectAsBytes(req -> req.bucket(bucket).key(key(id)))
-                        .asByteArray();
+                        .asByteArrayUnsafe();
             }
 
             @Override

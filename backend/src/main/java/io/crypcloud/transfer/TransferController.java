@@ -42,6 +42,14 @@ class TransferController {
     }
 
     private byte[] bounded(HttpServletRequest request, int max) throws IOException {
+        int length = request.getContentLength();
+        if (length > max) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        if (length >= 0) {
+            byte[] exact = new byte[length];
+            if (request.getInputStream().readNBytes(exact, 0, length) != length)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            return exact;
+        }
         byte[] bytes = request.getInputStream().readNBytes(max + 1);
         if (bytes.length > max) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         return bytes;
