@@ -1,0 +1,56 @@
+package io.crypcloud.transfer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.crypcloud.library.Library;
+import io.crypcloud.vault.Mode;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.web.server.ResponseStatusException;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class PagingTest {
+    @Autowired Library library;
+    @Autowired Transfers transfers;
+
+    private UUID add(UUID folder) {
+        var upload = transfers.begin(new Begin(folder, null, 0, Mode.PLAIN, "a", "text/plain", 0L));
+        transfers.commit(upload.id(), "ok");
+        return upload.entryId();
+    }
+
+    @Test
+    @WithMockUser("pages")
+    void scopeCursorAndAtomicTrash() {
+        var folder = library.saveFolder(null, null, "dir", 0).id();
+        add(folder);
+        add(folder);
+        var root = add(null);
+        assertThat(library.browse(null, false, null, null).files())
+                .extracting(Library.Item::id)
+                .containsExactly(root);
+        var both = library.browse(folder, false, null, null).files();
+        assertThat(both).hasSize(2);
+        var first = both.getFirst();
+        assertThat(library.browse(folder, false, first.modified(), first.id()).files())
+                .containsExactly(both.getLast());
+        var batch = both.stream().map(f -> new Library.Revision(f.id(), f.revision())).toList();
+        var stale = List.of(batch.getFirst(), new Library.Revision(batch.getLast().id(), 999));
+        assertThatThrownBy(() -> library.trashBatch(stale, false))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(library.browse(null, true, null, null).files()).isEmpty();
+        library.trashBatch(batch, false);
+        var trash = library.browse(null, true, null, null).files();
+        assertThat(trash).hasSize(2);
+        library.trashBatch(
+                trash.stream().map(f -> new Library.Revision(f.id(), f.revision())).toList(), true);
+        assertThat(library.browse(folder, false, null, null).files()).hasSize(2);
+    }
+}

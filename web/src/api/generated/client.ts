@@ -177,6 +177,13 @@ export type CurrentParams = {
   token: CsrfToken;
 };
 
+export type BrowseParams = {
+  folder?: string;
+  trash?: boolean;
+  before?: string;
+  after?: string;
+};
+
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
@@ -745,17 +752,45 @@ export const current = async (params: CurrentParams, options?: Parameters<typeof
 
 
 
-export const getBrowseUrl = () => {
+export const getBrowseUrl = (params?: BrowseParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/library`
+  return stringifiedParams.length > 0 ? `/api/library?${stringifiedParams}` : `/api/library`
 }
 
-export const browse = async ( options?: Parameters<typeof request>[1]): Promise<Snapshot> => {
+export const browse = async (params?: BrowseParams, options?: Parameters<typeof request>[1]): Promise<Snapshot> => {
 
-  return request<Snapshot>(getBrowseUrl(),
+  return request<Snapshot>(getBrowseUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getDirectoriesUrl = () => {
+
+
+
+
+  return `/api/directories`
+}
+
+export const directories = async ( options?: Parameters<typeof request>[1]): Promise<Directory[]> => {
+
+  return request<Directory[]>(getDirectoriesUrl(),
   {
     ...options,
     method: 'GET'

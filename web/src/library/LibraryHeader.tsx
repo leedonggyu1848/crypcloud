@@ -70,6 +70,7 @@ function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
   );
 }
 function Selection({
+  hasNextPage,
   multi,
   items,
   mark,
@@ -80,7 +81,15 @@ function Selection({
   toggle,
 }: Pick<
   WorkspaceState,
-  "multi" | "items" | "mark" | "busy" | "selected" | "trash" | "run" | "toggle"
+  | "hasNextPage"
+  | "multi"
+  | "items"
+  | "mark"
+  | "busy"
+  | "selected"
+  | "trash"
+  | "run"
+  | "toggle"
 >) {
   if (!multi) return null;
   const batch = items.filter((f) => selected.has(f.id));
@@ -90,7 +99,7 @@ function Selection({
         type="checkbox"
         title="전체 선택"
         aria-label="전체 선택"
-        disabled={busy || !items.length}
+        disabled={hasNextPage || busy || !items.length}
         checked={!!items.length && batch.length === items.length}
         ref={(node) => {
           if (node)
@@ -168,7 +177,9 @@ export function LibraryHeader(state: WorkspaceState) {
       </div>
       <div className="tools flex">
         <h2>{sections[filter]}</h2>
-        <small>{items.length}개</small>
+        <small>
+          {items.length}개{state.hasNextPage ? "+" : ""}
+        </small>
         {(!!items.length || multi) && (
           <button
             title={multi ? "선택 해제" : "선택"}

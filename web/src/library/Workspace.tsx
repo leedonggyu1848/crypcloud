@@ -139,6 +139,11 @@ export default function Workspace({ logout }: { logout: () => Promise<void> }) {
           <LibraryHeader {...state} />
           {!panel && status}
           <FileList {...state} />
+          {state.hasNextPage && (
+            <button ref={state.more} onClick={() => state.fetchNextPage()}>
+              더 불러오기
+            </button>
+          )}
         </main>
         <WorkspaceDialog state={state} status={status} />
       </div>

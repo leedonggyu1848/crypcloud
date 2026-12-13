@@ -33,8 +33,17 @@ class LibraryController {
     }
 
     @GetMapping("/library")
-    Library.Snapshot browse() {
-        return library.browse();
+    Library.Snapshot browse(
+            @RequestParam(required = false) UUID folder,
+            @RequestParam(required = false) Boolean trash,
+            @RequestParam(required = false) java.time.OffsetDateTime before,
+            @RequestParam(required = false) UUID after) {
+        return library.browse(folder, trash, before, after);
+    }
+
+    @GetMapping("/directories")
+    java.util.List<Library.Directory> directories() {
+        return library.directories();
     }
 
     @PostMapping("/key-check")
@@ -75,8 +84,10 @@ class LibraryController {
     }
 
     @PostMapping("/files/trash-batch")
-    void trashBatch(@RequestParam boolean restore,@RequestBody @Size(min=1,max=500) java.util.List<Library.Revision> files){
-        library.trashBatch(files,restore);
+    void trashBatch(
+            @RequestParam boolean restore,
+            @RequestBody @Size(min = 1, max = 500) java.util.List<Library.Revision> files) {
+        library.trashBatch(files, restore);
     }
 
     @DeleteMapping("/files/{id}")

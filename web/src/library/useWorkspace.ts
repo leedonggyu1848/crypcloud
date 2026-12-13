@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import * as api from "../api/generated/client";
+import { useLibrary } from "./useLibrary";
+
 import { keys, lock } from "../vault/keys";
 import { restore } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
-import { snapshotSchema, type Folder } from "../api/schemas";
+import type { snapshotSchema, Folder } from "../api/schemas";
 function usePanelEffects(
   opened: boolean,
   data: ReturnType<typeof snapshotSchema.parse> | undefined,
@@ -155,10 +155,6 @@ function usePreview(
   return { open, preview, display };
 }
 export function useWorkspace(logout: () => Promise<void>) {
-  const { data, refetch, error } = useQuery({
-    queryKey: ["library"],
-    queryFn: async () => snapshotSchema.parse(await api.browse()),
-  });
   const { compact, grid } = useLayout();
   const [folder, go] = useState(""),
     [filter, choose] = useState(0),
@@ -174,6 +170,11 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
+  const { data, refetch, error, more, hasNextPage, fetchNextPage } = useLibrary(
+    folder,
+    filter === 4,
+    !!search.trim() || multi || (filter !== 0 && filter !== 4),
+  );
   const { busy, progress, notify, message, control, execute } =
     useOperation(refetch);
   const input = usePanelEffects(opened, data, panel, rename, notify);
@@ -223,6 +224,9 @@ export function useWorkspace(logout: () => Promise<void>) {
   );
   return {
     ...entries,
+    more,
+    hasNextPage,
+    fetchNextPage,
     data,
     error,
     compact,
