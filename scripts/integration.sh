@@ -27,7 +27,7 @@ cleanup() {
 }
 trap cleanup EXIT
 ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 12 \
-  -c:v libx264 -preset ultrafast -g 96 -movflags +faststart "$E2E_VIDEO"
+  -vf "drawbox=color=black:t=fill:enable='lt(t,2)'" -c:v libx264 -preset ultrafast -g 96 -movflags +faststart "$E2E_VIDEO"
 java -jar backend/build/libs/crypcloud.jar >"$work/server.log" 2>&1 &
 pid=$!
 for attempt in {1..60}; do

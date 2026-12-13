@@ -109,9 +109,41 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await click("secret.txt");
   await click("미리보기");
   await expect(page.locator("pre")).toContainText("original content");
-  if (process.env.E2E_VIDEO) await verifyStreaming(page, process.env.E2E_VIDEO);
+  if (process.env.E2E_VIDEO) {
+    await verifyStreaming(page, process.env.E2E_VIDEO);
+    await verifyVideoCover(page, process.env.E2E_VIDEO);
+  }
 });
-
+async function verifyVideoCover(page: Page, video: string) {
+  const chooser = page.locator("input[type=file]");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await click("업로드");
+  await chooser.setInputFiles({
+    name: "cover.mp4",
+    mimeType: "video/mp4",
+    buffer: await readFile(video),
+  });
+  await page.locator("select").last().selectOption("plain");
+  await click("1개 업로드");
+  await page.click('[title="격자 보기"]');
+  const cover = page
+    .locator(".card")
+    .filter({ hasText: "cover.mp4" })
+    .locator(".tile img");
+  await expect(cover).toBeVisible();
+  // The video fixture starts with two seconds of black.
+  expect(
+    await cover.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.drawImage(img, 0, 0, 32, 18);
+      const pixels = ctx.getImageData(0, 0, 32, 18).data;
+      return pixels.some((value, i) => i % 4 !== 3 && value > 100);
+    }),
+  ).toBe(true);
+}
 async function verifyStreaming(page: Page, video: string) {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "업로드", exact: true }).click();
