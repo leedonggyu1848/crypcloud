@@ -154,22 +154,29 @@ async function uploaded(page: Page) {
   });
   await click("1개 업로드");
   await expect(button(page, "first.txt")).toBeVisible();
-  const other = await context.newPage();
-  await other.goto(origin);
-  return { click, chooseKey, other, server, version, original };
+  async function openOther() {
+    const other = await context.newPage();
+    await other.goto(origin);
+    return other;
+  }
+  async function rename() {
+    await click("first.txt");
+    await click("이름 및 위치 편집");
+    await page.fill("[name=title]", "second.txt");
+    await click("저장");
+    await expect(button(page, "second.txt")).toBeVisible();
+  }
+  return { click, chooseKey, openOther, rename, server, version, original };
 }
 
-test("verified display survives forward changes and restore, blocks stale tabs and invalid names", async ({
+test("verified display survives forward changes and restore and blocks stale tabs and responses", async ({
   page,
 }) => {
-  const { click, chooseKey, other, server, version, original } =
+  const { click, chooseKey, openOther, rename, server, version, original } =
     await uploaded(page);
+  const other = await openOther();
   await button(other, "암호화된 파일").click();
-  await click("first.txt");
-  await click("이름 및 위치 편집");
-  await page.fill("[name=title]", "second.txt");
-  await click("저장");
-  await expect(button(page, "second.txt")).toBeVisible();
+  await rename();
   await button(other, "즐겨찾기 추가").click();
   await expect(other.getByRole("alert")).toContainText("변경을 중지");
   expect(server.favorites).toBe(0);
@@ -185,16 +192,23 @@ test("verified display survives forward changes and restore, blocks stale tabs a
   await expect(button(page, "second.txt")).toBeVisible();
   expect(server.file.version).toBe(version);
   expect(server.file.revision).toBe(4);
-  const restored = server.file;
   await click("키 잠금");
   await expect(button(page, "암호화된 파일")).toBeVisible();
   server.file = original;
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("변경을 중지");
   await expect(page.locator(".filename")).toHaveCount(0);
+});
+
+test("an invalid name blocks writes after locking and does not advance the verified revision", async ({
+  page,
+}) => {
+  const { click, chooseKey, rename, server } = await uploaded(page);
+  await rename();
+  const verified = server.file!;
   server.file = {
-    ...restored,
-    revision: 5,
+    ...verified,
+    revision: verified.revision + 1,
     metadataId: crypto.randomUUID(),
     metadataRevision: 3,
     name: "invalid",
@@ -205,17 +219,23 @@ test("verified display survives forward changes and restore, blocks stale tabs a
   await expect(page.getByRole("alert")).toContainText("파일명 인증 실패");
   await click("키 잠금");
   await click("암호화된 파일");
-  await click("즐겨찾기 추가");
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByRole("alert")).toContainText("파일명 인증 실패");
+  const favorite = modal.getByRole("button", {
+    name: "즐겨찾기 추가",
+    exact: true,
+  });
+  await expect(favorite).toBeEnabled();
+  await favorite.click();
   await expect(page.locator(".workspace")).toHaveAttribute(
     "aria-busy",
     "false",
   );
-  const modal = page.getByRole("dialog");
   await expect(modal.getByRole("alert")).toContainText("파일명 인증 실패");
   await expect(modal).toHaveAccessibleDescription(/파일명 인증 실패/);
   await expect(modal.getByRole("alert")).toBeInViewport();
   expect(server.favorites).toBe(0);
-  server.file = restored;
+  server.file = verified;
   await page.reload();
   await click("키 관리");
   await chooseKey(page);
@@ -227,7 +247,8 @@ for (const action of ["return", "lock", "unlock"] as const) {
   test(`verified display refreshes after another tab renames on ${action}`, async ({
     page,
   }) => {
-    const { click, chooseKey, other } = await uploaded(page);
+    const { chooseKey, openOther, rename } = await uploaded(page);
+    const other = await openOther();
     const press = (name: string) => button(other, name).click();
     if (action !== "unlock") {
       await press("키 관리");
@@ -241,11 +262,7 @@ for (const action of ["return", "lock", "unlock"] as const) {
         "Archive",
       ]);
     }
-    await click("first.txt");
-    await click("이름 및 위치 편집");
-    await page.fill("[name=title]", "second.txt");
-    await click("저장");
-    await expect(button(page, "second.txt")).toBeVisible();
+    await rename();
     // Delay only the ordinary current response to keep the cache window open.
     await other.route("**/api/library?*", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
