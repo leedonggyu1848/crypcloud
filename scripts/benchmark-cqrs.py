@@ -267,7 +267,7 @@ def run(jar, work, verify):
                 client.login(password, server)
                 measure(sql, client)
                 if verify:
-                    verify_index(sql, client)
+                    verify_index(sql, client, work, db)
             finally:
                 client.http.close()
                 server.terminate()
