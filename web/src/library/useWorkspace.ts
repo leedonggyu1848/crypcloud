@@ -79,14 +79,17 @@ function useOperation(refetch: () => Promise<unknown>) {
     job: (signal: AbortSignal) => Promise<unknown>,
     keep = false,
     refresh = true,
+    partial = false,
   ) {
     if (busy) return;
     control.current = new AbortController();
+    let dirty = partial;
     wait(true);
     notify("");
     reportProgress(0);
     try {
       await job(control.current.signal);
+      dirty = true;
       if (!keep) close();
     } catch (e) {
       if (e instanceof Error && e.name !== "AbortError")
@@ -98,7 +101,7 @@ function useOperation(refetch: () => Promise<unknown>) {
     } finally {
       wait(false);
       reportProgress(0);
-      if (refresh) await refetch();
+      if (refresh && dirty) await refetch();
     }
   }
   return { busy, progress: reportProgress, notify, message, control, execute };
@@ -175,7 +178,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     useOperation(refetch);
   const input = usePanelEffects(opened, data, panel, rename, notify);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep);
+    execute(close, job, keep, true, panel === "업로드" || multi);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, false);
   const { open, preview, display } = usePreview(needsKey, show, read, progress);
@@ -257,6 +260,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     nav,
     start,
     run,
+    read,
     needsKey,
     save,
     open,
