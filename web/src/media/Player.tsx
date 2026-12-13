@@ -1,6 +1,6 @@
 import Video, { type Stream } from "./Video";
 import { playbackSchema } from "../api/schemas";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import HlsPlayer, {
   Events,
   LoadStats,
@@ -137,10 +137,14 @@ async function prepare(item: Item, signal: AbortSignal) {
   return Object.assign(attach, { preview });
 }
 
-export default function Player({ file }: { file: Item }) {
+export default function Player({
+  file,
+  onFailure,
+}: {
+  file: Item;
+  onFailure: () => void;
+}) {
   const [stream, setStream] = useState<Stream>();
-  const [failed, fail] = useState(false);
-  const handleFailure = useCallback(() => fail(true), []);
   useEffect(() => {
     const controller = new AbortController();
     prepare(file, controller.signal)
@@ -148,15 +152,9 @@ export default function Player({ file }: { file: Item }) {
         return controller.signal.aborted ? undefined : setStream(() => source);
       })
       .catch(() => {
-        if (!controller.signal.aborted) fail(true);
+        if (!controller.signal.aborted) onFailure();
       });
     return () => controller.abort();
-  }, [file]);
-  if (failed)
-    return (
-      <p role="alert">
-        이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.
-      </p>
-    );
-  return stream && <Video source={stream} onFailure={handleFailure} />;
+  }, [file, onFailure]);
+  return stream && <Video source={stream} onFailure={onFailure} />;
 }

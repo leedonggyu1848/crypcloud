@@ -5,7 +5,8 @@ import { Versions } from "./Versions";
 import { MovePanel } from "./MovePanel";
 import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
-import { lazy, useState, Suspense, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Preview, SaveHelp } from "./Preview";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   X,
@@ -25,8 +26,7 @@ import KeyPanel from "../vault/KeyPanel";
 import { keys } from "../vault/keys";
 import { size } from "./library";
 import { UploadPanel } from "./UploadPanel";
-import Video from "../media/Video";
-const Player = lazy(() => import("../media/Player"));
+
 function fieldsFor({
   dir,
   item,
@@ -202,6 +202,7 @@ function FileActions(state: WorkspaceState) {
           <Pencil />
         </button>
       </div>
+      <SaveHelp video={video} bytes={item.size} />
       {editing ? (
         <Editor {...state} />
       ) : (
@@ -257,26 +258,6 @@ function dialogTitle({ panel, item, preview }: WorkspaceState) {
       ? "원본 교체"
       : panel;
 }
-function Preview({ panel, item, preview }: WorkspaceState) {
-  return (
-    panel === "원본 열기" &&
-    preview &&
-    (preview.mime === "stream" && item ? (
-      <Suspense fallback="재생 준비 중…">
-        <Player key={item.playback} file={item} />
-      </Suspense>
-    ) : preview.text != null ? (
-      <>
-        {preview.truncated && <p>원본이 더 길어 앞부분만 표시합니다.</p>}
-        <pre>{preview.text}</pre>
-      </>
-    ) : preview.mime.startsWith("video/") ? (
-      <Video key={preview.url} source={preview.url!} />
-    ) : (
-      <img alt={item?.display} src={preview.url} />
-    ))
-  );
-}
 export function WorkspaceDialog({
   state,
   status,
@@ -321,7 +302,9 @@ export function WorkspaceDialog({
             />
           )}
           <PanelActions {...state} />
-          <Preview {...state} />
+          {panel === "원본 열기" && (
+            <Preview key={state.item?.version} {...state} />
+          )}
           {!state.warning && status}
         </Dialog.Content>
       </Dialog.Portal>
