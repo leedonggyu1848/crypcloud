@@ -90,4 +90,28 @@ class PagingTest {
                     .isInstanceOf(ResponseStatusException.class);
         assertThat(library.browse(null, false, null, null).files()).hasSize(2);
     }
+
+    @Test
+    @WithMockUser("repeat-move")
+    void sameDestinationPreservesMetadataOnlyForCurrentLiveRevisions() {
+        var folder = library.saveFolder(null, null, "destination", 0);
+        add(null);
+        var root = library.browse().files().getFirst();
+        var initial = List.of(new Library.Revision(root.id(), root.revision()));
+        assertThat(library.moveFiles(null, initial)).isEmpty();
+        assertThat(library.browse().files()).containsExactly(root);
+        assertThat(library.moveFiles(folder.id(), initial)).isEmpty();
+        var moved = library.browse().files().getFirst();
+        var current = List.of(new Library.Revision(moved.id(), moved.revision()));
+        assertThat(library.moveFiles(folder.id(), initial)).containsExactly(root.id());
+        assertThat(library.moveFiles(folder.id(), current)).isEmpty();
+        assertThat(library.browse().files()).containsExactly(moved);
+        library.trash(moved.id(), moved.revision(), false);
+        var trashed = library.browse(null, true, null, null).files().getFirst();
+        assertThat(
+                        library.moveFiles(
+                                folder.id(),
+                                List.of(new Library.Revision(trashed.id(), trashed.revision()))))
+                .containsExactly(root.id());
+    }
 }

@@ -49,9 +49,18 @@ export async function verifyMoves(page: Page, origin: string) {
   const selectAll = async () => {
     await click("선택");
     await page.getByLabel("전체 선택").check();
-    await click("파일 이동");
   };
   await selectAll();
+  const move = page.getByRole("button", { name: "파일 이동" });
+  const search = page.getByPlaceholder("현재 폴더 검색");
+  await search.fill("first");
+  await expect(move).toBeDisabled();
+  await expect(move).toHaveAccessibleDescription(
+    /선택한 파일 2개가 보이지 않습니다/,
+  );
+  await search.clear();
+  await expect(page.locator('.filename[aria-pressed="true"]')).toHaveCount(3);
+  await move.click();
   const destination = page.getByLabel("대상 폴더");
   await destination.selectOption({ label: "내 저장소 / archive / nested" });
   expect(
@@ -90,18 +99,37 @@ export async function verifyMoves(page: Page, origin: string) {
   await click("nested");
   await expect(files).toHaveCount(2);
   await selectAll();
+  await move.click();
   await destination.selectOption("root");
   await click("2개 이동");
   await expect(page.locator(".empty")).toBeVisible();
   await click("내 저장소");
   await expect(files).toHaveCount(3);
 
+  await verifyRepeatAndRace(page, api, headers, [parent, child]);
+}
+
+async function verifyRepeatAndRace(
+  page: Page,
+  api: string,
+  headers: Record<string, string>,
+  targets: { id: string }[],
+) {
   const current = snapshotSchema.parse(
     await (await page.request.get(api + "/library")).json(),
   );
   const { id, revision } = current.files[0]!;
+  const repeat = await page.request.post(api + "/files/move", {
+    headers,
+    data: [{ id, revision }],
+  });
+  expect(await repeat.json()).toEqual([]);
+  const repeated = snapshotSchema.parse(
+    await (await page.request.get(api + "/library")).json(),
+  );
+  expect(repeated.files).toEqual(current.files);
   const outcomes = await Promise.all(
-    [parent, child].map(async (target) => {
+    targets.map(async (target) => {
       const response = await page.request.post(
         api + "/files/move?folderId=" + target.id,
         { headers, data: [{ id, revision }] },

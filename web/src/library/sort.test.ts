@@ -1,10 +1,6 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { sortFiles } from "./sort";
-import { moveSelection } from "./move";
-import { moveFiles } from "../api/generated/client";
 import type { View } from "./library";
-
-vi.mock("../api/generated/client", () => ({ moveFiles: vi.fn() }));
 
 const file: View = {
   id: "b",
@@ -67,20 +63,4 @@ test("unresolved encrypted names always sort last, including after relocking", (
     );
     expect(ids(sortFiles(files, sort, {}))).toEqual(["b", "a", "z"]);
   }
-});
-
-test("a lost response keeps unresolved selections without resending committed batches or names", async () => {
-  const files = Array.from({ length: 1001 }, (_, i) => ({
-    ...file,
-    id: String(i),
-  }));
-  const move = vi
-    .mocked(moveFiles)
-    .mockResolvedValueOnce(["2"])
-    .mockRejectedValueOnce(new TypeError());
-  const failed = await moveSelection(files, "", new AbortController().signal);
-  expect(move).toHaveBeenCalledTimes(2);
-  expect(move.mock.calls[0]![0]).toHaveLength(500);
-  expect(move.mock.calls[0]![0][0]).toEqual({ id: "0", revision: 4 });
-  expect([...failed.keys()]).toEqual(["2", ...ids(files.slice(500))]);
 });

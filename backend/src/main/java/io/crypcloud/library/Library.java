@@ -223,9 +223,17 @@ public class Library {
     public List<UUID> moveFiles(UUID folderId, List<Revision> files) {
         var owner = vaults.lock().ownerId();
         require(files.stream().allMatch(f -> f != null && f.id() != null));
-        require(files.stream().map(Revision::id).distinct().count() == files.size());
+        var ids = files.stream().map(Revision::id).distinct().toList();
+        require(ids.size() == files.size());
         if (folderId != null) folder(folderId);
-        return queries.move(owner, folderId, files);
+        // Under the vault lock, skip only exact live revisions already at this destination.
+        var unchanged =
+                Set.copyOf(
+                        entries
+                                .findByOwnerIdAndFolderIdAndIdInAndCurrentIdIsNotNullAndTrashedIsNull(
+                                        owner, folderId, ids));
+        var pending = files.stream().filter(file -> !unchanged.contains(file)).toList();
+        return pending.isEmpty() ? List.of() : queries.move(owner, folderId, pending);
     }
 
     public void favorite(UUID id, long revision, boolean enabled) {
