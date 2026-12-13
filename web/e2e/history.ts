@@ -91,6 +91,26 @@ async function raceTabs(page: Page) {
         tab.once("dialog", (dialog) => dialog.accept());
       }),
     );
+    // Exercise the server conflict only after both local guards have passed.
+    // Otherwise the winner can advance IndexedDB before the second click.
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let arrivals = 0;
+    await Promise.all(
+      tabs.map((tab) =>
+        tab.route(
+          /\/restore\?revision=/,
+          async (route) => {
+            if (++arrivals === tabs.length) release();
+            await ready;
+            await route.continue();
+          },
+          { times: 1 },
+        ),
+      ),
+    );
     const responses = tabs.map((tab) =>
       tab.waitForResponse((response) =>
         response.url().includes("/restore?revision="),
