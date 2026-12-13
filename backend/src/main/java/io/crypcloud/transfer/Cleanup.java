@@ -4,6 +4,7 @@ import io.crypcloud.library.Library.Revision;
 import io.crypcloud.library.TrashCollection;
 import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Vaults;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.exception.SdkException;
 
 @Component
 class Cleanup {
@@ -91,16 +93,7 @@ class Cleanup {
     }
 
     private void execute(Plan plan) {
-        RuntimeException failure = null;
-        for (var id : plan.ids()) {
-            try {
-                remove(plan.owner(), id);
-            } catch (java.io.UncheckedIOException | IllegalStateException error) {
-                // A failed version stays charged and retryable. Finish independent versions.
-                if (failure == null) failure = error;
-            }
-        }
-        if (failure != null) throw failure;
+        for (var id : plan.ids()) remove(plan.owner(), id);
     }
 
     private void remove(String owner, UUID id) {
@@ -108,7 +101,14 @@ class Cleanup {
         var page = org.springframework.data.domain.PageRequest.of(0, 500);
         var batch = parts.batch(id, page);
         while (!batch.isEmpty()) {
-            store.deleteBatch(batch);
+            try {
+                store.deleteBatch(batch);
+            } catch (UncheckedIOException | IllegalStateException | SdkException failure) {
+                // Detachment committed. Keep this version charged and retry the batch on sweep.
+                org.slf4j.LoggerFactory.getLogger(Cleanup.class)
+                        .warn("Object cleanup deferred ({})", failure.getClass().getSimpleName());
+                return;
+            }
             parts.deleteAllByIdInBatch(batch);
             batch = parts.batch(id, page);
         }

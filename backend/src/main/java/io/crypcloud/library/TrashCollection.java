@@ -39,11 +39,8 @@ public class TrashCollection {
                             && root.trashed != null
                             && root.revision == ref.revision());
             tree.addAll(folders.findByOwnerIdAndTrashRoot(owner, root.id));
+            files.addAll(entries.findInTrashTree(owner, root.id));
         }
-        if (!tree.isEmpty())
-            files.addAll(
-                    entries.findByOwnerIdAndFolderIdIn(
-                            owner, tree.stream().map(f -> f.id).toList()));
         for (var ref : selected) {
             var file = entries.findByIdAndOwnerId(ref.id(), owner).orElseThrow(Library::missing);
             Library.require(file.currentId != null && file.revision == ref.revision());
