@@ -208,3 +208,57 @@ test("without Web Locks registration refreshes the token before submitting", asy
   await context.clearCookies();
   await register(page, "fallback-" + randomBytes(6).toString("hex"));
 });
+
+test("purge a selection and empty filtered trash", async ({ page }) => {
+  await page.goto(origin);
+  await signup(page, "trash-" + randomBytes(5).toString("hex"));
+  const press = (name: string) => click(page, name);
+  await press("새 폴더");
+  await page.fill("[name=title]", "Reports");
+  await press("만들기");
+  await press("폴더 관리");
+  page.once("dialog", (d) => d.accept());
+  await press("폴더를 휴지통으로 이동");
+  await press("업로드");
+  await page.locator("input[type=file]").setInputFiles(
+    ["a.txt", "b.txt", "z.txt"].map((name) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(name),
+    })),
+  );
+  for (const select of await page.locator(".upload-row select").all())
+    await select.selectOption("plain");
+  await press("3개 업로드");
+  await press("선택");
+  await page.getByLabel("전체 선택").check();
+  page.once("dialog", (d) => d.accept());
+  await press("3개 휴지통 이동");
+  await expect(page.locator("article")).toHaveCount(0);
+  await press("휴지통");
+  await press("선택");
+  await page.getByLabel("폴더 선택").check();
+  await press("a.txt");
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("파일 1개, 폴더 1개");
+    expect(d.message()).toContain("복구할 수 없습니다");
+    await d.dismiss();
+  });
+  await press("영구 삭제");
+  await expect(page.locator("article")).toHaveCount(3);
+  page.once("dialog", (d) => d.accept());
+  await press("영구 삭제");
+  await expect(page.locator("article")).toHaveCount(2);
+  await expect(page.getByText("Reports")).toHaveCount(0);
+  await page.getByPlaceholder("휴지통 검색").fill("z.txt");
+  await expect(page.locator("article")).toHaveCount(1);
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("숨겨진 항목");
+    expect(d.message()).toContain("파일 2개");
+    await d.accept();
+  });
+  await press("휴지통 비우기");
+  await expect(page.locator(".capacity strong")).toHaveText("0 B");
+  await page.getByPlaceholder("휴지통 검색").clear();
+  await expect(page.getByText("휴지통이 비어 있습니다.")).toBeVisible();
+});

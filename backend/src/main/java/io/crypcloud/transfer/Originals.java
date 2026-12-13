@@ -19,5 +19,9 @@ interface Originals extends JpaRepository<Original, UUID> {
 
     List<Original> findBySourceIdAndState(UUID source, Original.State state);
 
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    List<Original> findLockedByEntryIdAndOwnerId(UUID id, String owner);
+
     List<Original> findByEntryId(UUID id);
 }

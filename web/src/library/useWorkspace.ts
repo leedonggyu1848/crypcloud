@@ -163,18 +163,16 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const library = useLibrary(
-    folder,
-    filter === 4,
-    !!search.trim() || multi || (filter !== 0 && filter !== 4),
-  );
+  const trash = filter === 4;
+  const loadAll = !!search.trim() || multi || filter !== 0;
+  const library = useLibrary(folder, trash, loadAll);
   const { busy, progress, notify, message, control, execute } = useOperation(
     library.refetch,
   );
   const { data } = library;
   const input = usePanelEffects(opened, data, panel, rename, setFailed);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep, true, panel === "업로드" || multi);
+    execute(close, job, keep, true, panel === "업로드" || multi || trash);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, false);
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;

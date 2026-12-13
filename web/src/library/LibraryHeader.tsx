@@ -1,3 +1,4 @@
+import { PurgeButton } from "./PurgeButton";
 import type { WorkspaceState } from "./useWorkspace";
 import {
   ChevronRight,
@@ -34,31 +35,23 @@ function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
   );
 }
 
-function Selection({
-  hasNextPage,
-  multi,
-  items,
-  mark,
-  busy,
-  selected,
-  trash,
-  run,
-  notify,
-  toggle,
-}: Pick<
-  WorkspaceState,
-  | "hasNextPage"
-  | "multi"
-  | "items"
-  | "mark"
-  | "busy"
-  | "selected"
-  | "trash"
-  | "run"
-  | "notify"
-  | "toggle"
->) {
+function Selection(state: WorkspaceState) {
+  const {
+    hasNextPage,
+    multi,
+    items,
+    mark,
+    busy,
+    selected,
+    trash,
+    run,
+    notify,
+    toggle,
+  } = state;
   if (!multi) return null;
+  const keys = items.map((f) => f.id);
+  if (trash) keys.push(...state.dirs.map((f) => "folder:" + f.id));
+  const count = keys.filter((id) => selected.has(id)).length;
   const batch = items.filter((f) => selected.has(f.id));
   return (
     <div className="actions flex">
@@ -66,22 +59,19 @@ function Selection({
         type="checkbox"
         title="전체 선택"
         aria-label="전체 선택"
-        disabled={hasNextPage || busy || !items.length}
-        checked={!!items.length && batch.length === items.length}
+        disabled={hasNextPage || busy || !keys.length}
+        checked={!!keys.length && count === keys.length}
         ref={(node) => {
-          if (node)
-            node.indeterminate =
-              batch.length > 0 && batch.length < items.length;
+          if (node) node.indeterminate = count > 0 && count < keys.length;
         }}
-        onChange={(e) =>
-          mark(new Set(e.target.checked ? items.map((f) => f.id) : []))
-        }
+        onChange={(e) => mark(new Set(e.target.checked ? keys : []))}
       />
-      <span>{batch.length}개</span>
+      <span>{count}개</span>
+      {trash && <PurgeButton state={state} />}
       <button
         title={trash ? "복원" : "휴지통 이동"}
         aria-label={batch.length + "개 " + (trash ? "복원" : "휴지통 이동")}
-        disabled={busy || batch.length === 0}
+        disabled={busy || batch.length === 0 || count !== batch.length}
         onClick={() => {
           if (
             !trash &&
@@ -152,7 +142,7 @@ export function LibraryHeader(state: WorkspaceState) {
         <small>
           {items.length}개{state.hasNextPage ? "+" : ""}
         </small>
-        {(!!items.length || multi) && (
+        {(!!items.length || (trash && !!state.dirs.length) || multi) && (
           <button
             title={multi ? "선택 해제" : "선택"}
             disabled={busy}
@@ -191,7 +181,10 @@ export function LibraryHeader(state: WorkspaceState) {
           <LayoutGrid />
         </button>
         {trash ? (
-          <span className="badge">30일 보관</span>
+          <>
+            <span className="badge">30일 보관</span>
+            <PurgeButton state={state} all />
+          </>
         ) : (
           <>
             <button
