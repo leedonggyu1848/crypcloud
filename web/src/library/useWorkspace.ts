@@ -2,8 +2,10 @@ import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLibrary } from "./useLibrary";
 
-import { keys, lock } from "../vault/keys";
-import { restore } from "../transfer/restore";
+import type { UploadRow } from "./uploads";
+import { openNames } from "./names";
+import { lock } from "../vault/keys";
+import { restore, TEXT_LIMIT } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
 import type { snapshotSchema, Folder } from "../api/schemas";
 function usePanelEffects(
@@ -11,7 +13,7 @@ function usePanelEffects(
   data: ReturnType<typeof snapshotSchema.parse> | undefined,
   panel: Panel | undefined,
   rename: (names: Record<string, string>) => void,
-  notify: (message: string) => void,
+  setFailed: (names: Set<string>) => void,
 ) {
   const input = useRef<HTMLInputElement>(null);
   const cache = useRef(new Map<string, string>());
@@ -19,36 +21,17 @@ function usePanelEffects(
     let active = true;
     if (!opened) cache.current.clear();
     if (opened && data) {
-      const decrypted = new Map<string, string>();
-      const pending: string[] = [];
-      for (const file of data.files) {
-        if (file.mode !== "ENCRYPTED") continue;
-        const value = cache.current.get(file.name);
-        if (value !== undefined) decrypted.set(file.name, value);
-        else pending.push(file.name);
-      }
-      async function processNames() {
-        while (pending.length) {
-          if (!active) return;
-          await Promise.all(
-            pending.splice(-32).map(async (name) => {
-              decrypted.set(name, await keys().open("name", name));
-            }),
-          );
-        }
-        if (active) {
-          cache.current = decrypted;
-          rename(Object.fromEntries(decrypted));
-        }
-      }
-      void processNames().catch(() => {
-        if (active) notify("파일명 인증에 실패했습니다.");
+      void openNames(data.files, () => active, cache.current).then((result) => {
+        if (!active || !result) return;
+        cache.current = result.names;
+        rename(Object.fromEntries(result.names));
+        return setFailed(result.failed);
       });
     }
     return () => {
       active = false;
     };
-  }, [opened, data, rename, notify]);
+  }, [opened, data, rename, setFailed]);
   useEffect(() => {
     const searchKey = (event: KeyboardEvent) => {
       if (!panel && event.key === "/" && event.target !== input.current) {
@@ -99,9 +82,12 @@ function useOperation(refetch: () => Promise<unknown>) {
             : e.message,
         );
     } finally {
-      wait(false);
-      reportProgress(0);
-      if (refresh && dirty) await refetch();
+      try {
+        if (refresh && dirty) await refetch();
+      } finally {
+        wait(false);
+        reportProgress(0);
+      }
     }
   }
   return { busy, progress: reportProgress, notify, message, control, execute };
@@ -118,6 +104,7 @@ function usePreview(
   const [preview, display] = useState<{
     url?: string;
     text?: string;
+    truncated?: boolean;
     mime: string;
   }>();
   useEffect(
@@ -141,7 +128,11 @@ function usePreview(
       if (!blob) return;
       const mime = blob.type;
       if (mime.startsWith("text/") || mime === "application/json")
-        display({ text: await blob.text(), mime });
+        display({
+          text: await blob.text(),
+          truncated: f.size > TEXT_LIMIT,
+          mime,
+        });
       else if (
         /^image\/(png|webp|jpeg|avif|gif)$/.test(mime) ||
         mime.startsWith("video/")
@@ -155,7 +146,7 @@ function usePreview(
   return { open, preview, display };
 }
 export function useWorkspace(logout: () => Promise<void>) {
-  const { compact, grid } = useLayout();
+  const layout = useLayout();
   const [folder, go] = useState(""),
     [filter, choose] = useState(0),
     [search, query] = useState("");
@@ -164,31 +155,33 @@ export function useWorkspace(logout: () => Promise<void>) {
     [dir, edit] = useState<Folder>();
   const [opened, setOpened] = useState(false),
     [names, rename] = useState<Record<string, string>>({});
-  const [files, select] = useState<File[]>([]),
-    [modes, protect] = useState<boolean[]>([]);
+  const [failed, setFailed] = useState(new Set<string>());
+  const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [stream, enableStream] = useState(false);
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const { data, refetch, error, more, hasNextPage, fetchNextPage } = useLibrary(
+  const library = useLibrary(
     folder,
     filter === 4,
     !!search.trim() || multi || (filter !== 0 && filter !== 4),
   );
-  const { busy, progress, notify, message, control, execute } =
-    useOperation(refetch);
-  const input = usePanelEffects(opened, data, panel, rename, notify);
+  const { busy, progress, notify, message, control, execute } = useOperation(
+    library.refetch,
+  );
+  const { data } = library;
+  const input = usePanelEffects(opened, data, panel, rename, setFailed);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, true, panel === "업로드" || multi);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, false);
+  const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
   const { open, preview, display } = usePreview(needsKey, show, read, progress);
   function close() {
     enableStream(false);
     show(undefined);
     display(undefined);
-    select([]);
-    protect([]);
+    setUploads([]);
 
     pick(undefined);
     edit(undefined);
@@ -204,13 +197,10 @@ export function useWorkspace(logout: () => Promise<void>) {
   function start(batch: File[], replacement?: View) {
     notify("");
     pick(replacement);
-    select(batch);
-    protect(batch.map(() => true));
+    setUploads(batch.map((file) => ({ file, secure: true, status: "대기" })));
     show("업로드");
   }
-  function needsKey(f: View) {
-    return f.mode === "ENCRYPTED" && !opened;
-  }
+
   function save(f: View) {
     if (needsKey(f)) {
       show("키 관리");
@@ -219,18 +209,21 @@ export function useWorkspace(logout: () => Promise<void>) {
     void read((signal) => restore({ ...f, name: f.display }, signal, progress));
   }
   const entries = useMemo(
-    () => visibleEntries(data, folder, search, filter, names),
-    [data, folder, search, filter, names],
+    () =>
+      visibleEntries(
+        data,
+        folder,
+        search,
+        filter,
+        opened ? names : {},
+        opened ? failed : undefined,
+      ),
+    [data, folder, search, filter, names, opened, failed],
   );
   return {
     ...entries,
-    more,
-    hasNextPage,
-    fetchNextPage,
-    data,
-    error,
-    compact,
-    grid,
+    ...library,
+    ...layout,
     folder,
     filter,
     search,
@@ -248,9 +241,8 @@ export function useWorkspace(logout: () => Promise<void>) {
     opened,
     setOpened,
     rename,
-    files,
-    modes,
-    protect,
+    uploads,
+    setUploads,
     preview,
     stream,
     enableStream,

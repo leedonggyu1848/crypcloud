@@ -4,8 +4,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { directorySchema, snapshotSchema, type Item } from "../api/schemas";
-import { browse, directories } from "../api/generated/client";
+import { directorySchema, type Item } from "../api/schemas";
+import { loadPage, nextCursor } from "./pages";
+import { directories } from "../api/generated/client";
 
 export function useLibrary(folder: string, trash: boolean, all: boolean) {
   const client = useQueryClient();
@@ -23,20 +24,9 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   } = useInfiniteQuery({
     queryKey: ["library", "files", folder, trash],
     initialPageParam: undefined as Pick<Item, "modified" | "id"> | undefined,
-    queryFn: async ({ pageParam, signal }) =>
-      snapshotSchema.parse(
-        await browse(
-          {
-            folder: folder || undefined,
-            trash,
-            before: pageParam?.modified,
-            after: pageParam?.id,
-          },
-          { signal },
-        ),
-      ),
-    getNextPageParam: (last) =>
-      last.files.length === 200 ? last.files.at(-1) : undefined,
+    queryFn: ({ pageParam, signal }) =>
+      loadPage(folder, trash, pageParam, signal),
+    getNextPageParam: (last) => nextCursor(last.files),
   });
   const more = useRef<HTMLButtonElement>(null);
   useEffect(() => {

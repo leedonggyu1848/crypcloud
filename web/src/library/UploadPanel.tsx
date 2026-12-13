@@ -7,7 +7,9 @@ import {
   Lock,
   LockOpen,
 } from "lucide-react";
-import { useMemo } from "react";
+import { hasDuplicate } from "./duplicates";
+import { uploadBatch } from "./uploads";
+import { useEffect, useState } from "react";
 import type { WorkspaceState } from "./useWorkspace";
 import { size } from "./library";
 import { upload } from "../transfer/upload";
@@ -17,10 +19,48 @@ function FilePicker({
   busy,
   item,
   start,
-  files,
-  items,
-}: Pick<WorkspaceState, "busy" | "item" | "start" | "files" | "items">) {
-  const names = useMemo(() => new Set(items.map((f) => f.display)), [items]);
+  uploads,
+  folder,
+  folders,
+  opened,
+}: Pick<
+  WorkspaceState,
+  "busy" | "item" | "start" | "uploads" | "folder" | "folders" | "opened"
+>) {
+  const [check, setCheck] = useState<{
+    uploads: typeof uploads;
+    notice: string;
+  }>();
+  const notice = check?.uploads === uploads ? check.notice : "";
+  useEffect(() => {
+    if (item || !uploads.length) return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const files = uploads
+      .filter((row) => row.status !== "저장 완료")
+      .map((row) => row.file);
+    async function checkNames() {
+      try {
+        const match = await hasDuplicate(
+          files,
+          folder,
+          folders,
+          opened,
+          signal,
+        );
+        if (!signal.aborted)
+          setCheck({
+            uploads,
+            notice: match ? "동일 이름 · 새 파일로 추가" : "",
+          });
+      } catch {
+        if (!signal.aborted)
+          setCheck({ uploads, notice: "동일 이름을 확인하지 못했습니다." });
+      }
+    }
+    void checkNames();
+    return () => controller.abort();
+  }, [item, uploads, folder, folders, opened]);
   return (
     <>
       <div
@@ -72,7 +112,7 @@ function FilePicker({
           )}
         </div>
       </div>
-      {files.some((f) => f.webkitRelativePath) && (
+      {uploads.some(({ file }) => file.webkitRelativePath) && (
         <details>
           <summary>
             <Info />
@@ -82,40 +122,45 @@ function FilePicker({
           볼 수 있습니다.
         </details>
       )}
-      {files.some((f) => names.has(f.name)) && !item && (
-        <p>동일 이름 · 새 파일로 추가</p>
-      )}
+      {notice && <p>{notice}</p>}
     </>
   );
 }
 function Protection({
-  files,
-  modes,
-  protect,
+  uploads,
+  setUploads,
   busy,
   stream,
   enableStream,
 }: Pick<
   WorkspaceState,
-  "files" | "modes" | "protect" | "busy" | "stream" | "enableStream"
+  "uploads" | "setUploads" | "busy" | "stream" | "enableStream"
 >) {
   return (
     <>
       {" "}
-      {files.map((f, i) => (
+      {uploads.map(({ file: f, secure, status, resumable }, i) => (
         <label key={i} className="upload-row">
           <span>
             {f.webkitRelativePath || f.name}
-            <small>{size(f.size)}</small>
+            <small>
+              {size(f.size)} · {status}
+            </small>
           </span>
-          {modes[i] ? <Lock /> : <LockOpen />}
+          {secure ? <Lock /> : <LockOpen />}
           <select
-            disabled={busy}
-            value={modes[i] ? "secure" : "plain"}
+            disabled={busy || status === "저장 완료"}
+            value={secure ? "secure" : "plain"}
             onChange={(e) =>
-              protect(
-                modes.map((m, j) =>
-                  j === i ? e.target.value === "secure" : m,
+              setUploads(
+                uploads.map((row, j) =>
+                  j === i
+                    ? {
+                        ...row,
+                        secure: e.target.value === "secure",
+                        resumable: false,
+                      }
+                    : row,
                 ),
               )
             }
@@ -123,9 +168,15 @@ function Protection({
             <option value="secure">암호화</option>
             <option value="plain">비암호화</option>
           </select>
+          {resumable && (
+            <small>
+              이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
+              선택하면 이어서 올릴 수 있습니다.
+            </small>
+          )}
         </label>
       ))}
-      {files.some((f) => f.type === "video/mp4") && (
+      {uploads.some(({ file: f }) => f.type === "video/mp4") && (
         <div className="flex">
           <label className="stream">
             MP4 재생용 사본
@@ -146,7 +197,7 @@ function Protection({
           </details>
         </div>
       )}
-      {modes.includes(false) && (
+      {uploads.some((row) => !row.secure) && (
         <p className="warning">
           서버에서 비암호화 파일의 이름과 내용을 볼 수 있습니다.
         </p>
@@ -156,12 +207,11 @@ function Protection({
 }
 export function UploadPanel(state: WorkspaceState) {
   const {
-    message,
+    setUploads,
     opened,
-    modes,
+    uploads,
     busy,
     show,
-    files,
     run,
     folder,
     folders,
@@ -172,24 +222,19 @@ export function UploadPanel(state: WorkspaceState) {
     nav,
     notify,
   } = state;
+  const pending = uploads.filter((row) => row.status !== "저장 완료");
   return (
     <>
       <FilePicker {...state} />
       <Protection {...state} />{" "}
-      {message && files.some((f) => f.size > 4194304) && (
-        <p>
-          전송 중단 시 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
-          선택하면 이어서 올릴 수 있습니다.
-        </p>
-      )}
-      {!!files.length &&
-        (!opened && modes.includes(true) ? (
+      {!!pending.length &&
+        (!opened && pending.some((row) => row.secure) ? (
           <button disabled={busy} onClick={() => show("키 관리")}>
             <KeyRound />키 설정
           </button>
         ) : (
           <button
-            disabled={busy || !files.length}
+            disabled={busy}
             className="primary"
             onClick={() =>
               (!item ||
@@ -199,33 +244,42 @@ export function UploadPanel(state: WorkspaceState) {
               run(async (signal) => {
                 let failed = false;
                 const resolve = folderResolver(folder, folders);
-                await uploadBatch(files, progress, async (f, i, report) => {
-                  signal.throwIfAborted();
-                  const v = await upload(
-                    f,
-                    await resolve(f, signal),
-                    modes[i] ?? true,
-                    signal,
-                    (n) => report(stream && f.type === "video/mp4" ? n / 2 : n),
-                    data!.vaultId,
-                    item,
-                  );
-                  if (stream && f.type === "video/mp4") {
-                    try {
-                      const { packageVideo } =
-                        await import("../media/packageVideo");
-                      await packageVideo(f, v, modes[i] ?? true, signal, (n) =>
-                        report(0.5 + n / 2),
-                      );
-                    } catch {
-                      failed = true;
+                await uploadBatch(
+                  uploads,
+                  signal,
+                  progress,
+                  setUploads,
+                  async ({ file: f, secure }, report, saved, resumable) => {
+                    signal.throwIfAborted();
+                    const v = await upload(
+                      f,
+                      await resolve(f, signal),
+                      secure,
+                      signal,
+                      (n) =>
+                        report(stream && f.type === "video/mp4" ? n / 2 : n),
+                      data!.vaultId,
+                      item,
+                      resumable,
+                    );
+                    saved();
+                    if (stream && f.type === "video/mp4") {
+                      try {
+                        const { packageVideo } =
+                          await import("../media/packageVideo");
+                        await packageVideo(f, v, secure, signal, (n) =>
+                          report(0.5 + n / 2),
+                        );
+                      } catch {
+                        failed = true;
+                      }
                     }
-                  }
-                  if (modes[i] === false)
-                    await thumbnail(f, v, signal).catch(() => {
-                      if (!signal.aborted) failed = true;
-                    });
-                });
+                    if (!secure)
+                      await thumbnail(f, v, signal).catch(() => {
+                        if (!signal.aborted) failed = true;
+                      });
+                  },
+                );
                 nav(folder);
                 if (failed)
                   notify(
@@ -235,44 +289,9 @@ export function UploadPanel(state: WorkspaceState) {
             }
           >
             <Upload />
-            {item ? "교체" : files.length + "개 업로드"}
+            {item ? "교체" : pending.length + "개 업로드"}
           </button>
         ))}
     </>
   );
-}
-
-async function uploadBatch(
-  files: File[],
-  progress: (n: number) => void,
-  send: (
-    file: File,
-    index: number,
-    report: (n: number) => void,
-  ) => Promise<void>,
-) {
-  let next = 0,
-    total = 0;
-  const failures: unknown[] = [];
-  const worker = async () => {
-    while (next < files.length) {
-      if (failures.length) return;
-      const i = next++;
-      let current = 0;
-      const report = (n: number) => {
-        total += n - current;
-        current = n;
-        progress(total / files.length);
-      };
-      try {
-        await send(files[i]!, i, report);
-        report(1);
-      } catch (error) {
-        failures.push(error);
-        return;
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
-  if (failures.length) throw failures[0];
 }
