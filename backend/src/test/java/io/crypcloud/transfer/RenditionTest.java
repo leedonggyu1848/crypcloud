@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
@@ -22,7 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -74,7 +74,7 @@ class RenditionTest {
         publication.commit(legacy, "old");
         publication.commit(low, "low");
         assertThatThrownBy(() -> publication.commit(duplicate, "duplicate"))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(Failure.class);
         assertThat(library.browse().files())
                 .singleElement()
                 .extracting(Library.Item::playback)
@@ -88,10 +88,10 @@ class RenditionTest {
         assertThat(library.browse().used()).isEqualTo(240);
         cleanup.sweepOwner("quality");
         copies.removePlayback(low);
-        assertThatThrownBy(() -> reader.read(low, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> reader.read(low, 1)).isInstanceOf(Failure.class);
         assertThat(library.browse().used()).isEqualTo(180);
         db.update("update vault set quota=180 where owner_id='quality'");
-        assertThatThrownBy(() -> upload(id, 720, 1)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> upload(id, 720, 1)).isInstanceOf(Failure.class);
         db.update("update original set expires=current_timestamp where id=?", low);
         cleanup.sweepOwner("quality");
         assertThat(library.browse().used()).isEqualTo(120);
@@ -135,14 +135,13 @@ class RenditionTest {
         assertThat(item.playback()).isNull();
         assertThat(item.hasRenditions()).isTrue();
         source(item);
-        assertThatThrownBy(() -> copies.renditions(id)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> copies.renditions(id)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(Failure.class);
         historyService.restoreVersion(
                 item.id(), library.browse().files().getFirst().revision(), id);
         assertThat(copies.renditions(id)).isEmpty();
         assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
-        assertThatThrownBy(() -> publication.commit(open, "stale"))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> publication.commit(open, "stale")).isInstanceOf(Failure.class);
     }
 
     @Test

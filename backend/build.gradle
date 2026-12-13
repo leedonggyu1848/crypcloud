@@ -106,3 +106,29 @@ jacocoTestCoverageVerification {
     }
 }
 check.dependsOn jacocoTestCoverageVerification
+
+def schemaDir = layout.buildDirectory.dir('generated/jooq')
+sourceSets {
+    codegen
+    schema { java.srcDir schemaDir }
+}
+
+dependencies {
+    codegenImplementation 'org.jooq:jooq-codegen'
+    codegenImplementation 'org.flywaydb:flyway-core'
+    codegenRuntimeOnly 'com.h2database:h2'
+    schemaImplementation 'org.jooq:jooq'
+    implementation sourceSets.schema.output
+}
+
+tasks.register('generateSchema', JavaExec) {
+    classpath = sourceSets.codegen.runtimeClasspath
+    mainClass = 'GenerateSchema'
+    args schemaDir.get().asFile.absolutePath
+    inputs.dir('src/main/resources/db/migration')
+    outputs.dir(schemaDir)
+}
+compileSchemaJava.dependsOn generateSchema
+[checkstyle, pmd].each { it.sourceSets = [sourceSets.main, sourceSets.test, sourceSets.codegen] }
+// The schema source set consists exclusively of jOOQ output.
+tasks.named('spotbugsSchema') { enabled = false }

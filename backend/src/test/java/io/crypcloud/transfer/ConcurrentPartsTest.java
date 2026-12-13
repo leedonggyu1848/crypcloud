@@ -22,6 +22,7 @@ class ConcurrentPartsTest {
     @Autowired Library library;
     @Autowired ContentReader reader;
     @Autowired Staging staging;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
 
     @Test
     @WithMockUser("concurrent-upload")
@@ -52,9 +53,8 @@ class ConcurrentPartsTest {
         var id = staging.stage(new byte[] {1});
         staging.sweep();
         assertThat(staging.store().get(id)).containsExactly(1);
-        staging.db().update("update staged_object set expires=current_timestamp where id=?", id);
+        db.update("update staged_object set expires=current_timestamp where id=?", id);
         staging.sweep();
-        assertThat(staging.db().queryForList("select id from staged_object where id=?", id))
-                .isEmpty();
+        assertThat(db.queryForList("select id from staged_object where id=?", id)).isEmpty();
     }
 }

@@ -1,5 +1,6 @@
 package io.crypcloud.account;
 
+import io.crypcloud.access.Role;
 import java.util.UUID;
 import org.springframework.security.core.userdetails.User;
 
@@ -17,7 +18,7 @@ public final class Identity extends User {
             String login,
             String hash,
             long generation,
-            boolean admin,
+            Role role,
             boolean active) {
         super(
                 owner,
@@ -28,13 +29,13 @@ public final class Identity extends User {
                 true,
                 User.withUsername(owner)
                         .password(hash)
-                        .roles(admin ? new String[] {"USER", "ADMIN"} : new String[] {"USER"})
+                        .roles(role.authorities())
                         .build()
                         .getAuthorities());
         this.id = id;
         this.login = login;
         this.generation = generation;
-        this.admin = admin;
+        this.admin = role == Role.ADMIN;
     }
 
     @Override

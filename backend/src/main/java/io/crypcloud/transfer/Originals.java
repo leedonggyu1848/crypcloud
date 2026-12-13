@@ -1,5 +1,6 @@
 package io.crypcloud.transfer;
 
+import io.crypcloud.library.OriginalState;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -17,8 +18,7 @@ interface Originals extends JpaRepository<Original, UUID> {
             jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<Original> findByOwnerIdAndExpiresLessThanEqual(String owner, Instant cutoff);
 
-    List<Original> findBySourceIdAndOwnerIdAndState(
-            UUID source, String owner, Original.State state);
+    List<Original> findBySourceIdAndOwnerIdAndState(UUID source, String owner, OriginalState state);
 
     @org.springframework.data.jpa.repository.Lock(
             jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
@@ -26,13 +26,13 @@ interface Originals extends JpaRepository<Original, UUID> {
 
     record History(UUID id, long sizeBytes, io.crypcloud.vault.Mode mode, Instant expires) {}
 
-    @org.springframework.data.jpa.repository.Query(
-            """
-            select o.id, o.sizeBytes, o.mode, o.expires from Original o
-            where o.entryId = :entry and o.ownerId = :owner and o.sourceId is null
-            and o.state = RETIRED and o.expires > :now order by o.expires desc
-            """)
-    List<History> history(UUID entry, String owner, Instant now);
+    List<History> findByEntryIdAndOwnerIdAndSourceIdIsNullAndStateAndExpiresAfterOrderByExpiresDesc(
+            UUID entry, String owner, OriginalState state, Instant now);
+
+    default List<History> history(UUID entry, String owner, Instant now) {
+        return findByEntryIdAndOwnerIdAndSourceIdIsNullAndStateAndExpiresAfterOrderByExpiresDesc(
+                entry, owner, OriginalState.RETIRED, now);
+    }
 
     List<Original> findByEntryId(UUID id);
 }

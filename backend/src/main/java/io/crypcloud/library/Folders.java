@@ -1,5 +1,6 @@
 package io.crypcloud.library;
 
+import io.crypcloud.domain.Failure;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,7 +10,7 @@ interface Folders extends JpaRepository<Folder, UUID> {
     default Folder active(String owner, UUID id) {
         return findByIdAndOwnerId(id, owner)
                 .filter(f -> f.trashRoot == null)
-                .orElseThrow(Library::missing);
+                .orElseThrow(Failure::missing);
     }
 
     default List<Folder> siblings(String owner, UUID parent, UUID exclude) {

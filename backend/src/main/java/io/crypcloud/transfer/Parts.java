@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-interface Parts extends JpaRepository<Part, UUID> {
+interface Parts extends JpaRepository<Part, UUID>, PartInsert {
     Optional<Part> findByOriginalIdAndOrdinal(UUID id, int ordinal);
 
     @org.springframework.data.jpa.repository.Query(

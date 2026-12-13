@@ -1,17 +1,17 @@
 package io.crypcloud.library;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.Library.Directory;
 import io.crypcloud.vault.Vaults;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 public class FolderEdits {
     private final Vaults vaults;
     private final Folders folders;

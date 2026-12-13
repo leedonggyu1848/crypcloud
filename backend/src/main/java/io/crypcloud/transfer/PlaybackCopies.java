@@ -1,20 +1,20 @@
 package io.crypcloud.transfer;
 
-import static io.crypcloud.library.Library.require;
-import static io.crypcloud.transfer.Original.State.ACTIVE;
+import static io.crypcloud.domain.Failure.require;
+import static io.crypcloud.library.OriginalState.ACTIVE;
 
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 class PlaybackCopies {
     private final Vaults vaults;
     private final ContentReader reader;

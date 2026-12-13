@@ -1,5 +1,6 @@
 package io.crypcloud.transfer;
 
+import io.crypcloud.library.OriginalState;
 import io.crypcloud.vault.Mode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,12 +13,6 @@ import java.util.UUID;
 
 @Entity
 class Original {
-    enum State {
-        OPEN,
-        ACTIVE,
-        RETIRED
-    }
-
     @Id UUID id;
     String ownerId;
     UUID entryId;
@@ -34,7 +29,7 @@ class Original {
     String name;
 
     @Enumerated(EnumType.STRING)
-    private State state;
+    private OriginalState state;
 
     @Column(columnDefinition = "text")
     String manifest;
@@ -51,13 +46,13 @@ class Original {
         version.ownerId = ownerId;
         version.entryId = entryId;
         version.mode = mode;
-        version.state = State.OPEN;
+        version.state = OriginalState.OPEN;
         version.renew(now);
         return version;
     }
 
     boolean openAt(Instant now) {
-        return state == State.OPEN && now.isBefore(expires);
+        return state == OriginalState.OPEN && now.isBefore(expires);
     }
 
     void renew(Instant now) {
@@ -69,12 +64,12 @@ class Original {
     }
 
     boolean active() {
-        return state == State.ACTIVE;
+        return state == OriginalState.ACTIVE;
     }
 
     void activate(String manifest) {
         this.manifest = manifest;
-        state = State.ACTIVE;
+        state = OriginalState.ACTIVE;
         expires = null;
     }
 
@@ -83,12 +78,12 @@ class Original {
     }
 
     void retireAt(Instant deadline) {
-        state = State.RETIRED;
+        state = OriginalState.RETIRED;
         expires = deadline;
     }
 
     boolean restorable(Instant now) {
-        return sourceId == null && state == State.RETIRED && now.isBefore(expires);
+        return sourceId == null && state == OriginalState.RETIRED && now.isBefore(expires);
     }
 
     static Instant replaced(Instant deadline) {

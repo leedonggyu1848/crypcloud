@@ -1,21 +1,26 @@
 package io.crypcloud.vault;
 
+import io.crypcloud.access.UserAccess;
+import io.crypcloud.domain.Failure;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class Vaults {
     private final VaultRepository vaults;
 
-    Vaults(VaultRepository vaults) {
+    private final VaultUsage usage;
+    private final long fallback;
+
+    Vaults(VaultRepository vaults, VaultUsage usage, @Value("${cloud.limit}") long fallback) {
+        this.usage = usage;
+        this.fallback = fallback;
         this.vaults = vaults;
     }
 
@@ -23,14 +28,14 @@ public class Vaults {
 
     @Transactional(readOnly = true)
     public List<String> owners() {
-        return vaults.ownerIds();
+        return vaults.findAllBy().stream().map(VaultRepository.Owner::ownerId).toList();
     }
 
-    @PreAuthorize("hasRole('USER')")
+    @UserAccess
     @Transactional
     public void registerKey(String check) {
         var vault = acquire(owner());
-        if (vault.keyCheck != null) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (vault.keyCheck != null) throw new Failure(Failure.Reason.CONFLICT);
         vault.keyCheck = check;
     }
 
@@ -38,8 +43,22 @@ public class Vaults {
         return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 
-    public void release(String owner, long bytes) {
-        vaults.release(owner, bytes);
+    public record Capacity(long used, long limit) {}
+
+    public Capacity capacity() {
+        return usage.capacity(owner(), fallback);
+    }
+
+    public void initialize(String owner) {
+        usage.initialize(owner);
+    }
+
+    public void reserve(StorageBytes bytes) {
+        Failure.require(usage.reserve(owner(), bytes, fallback));
+    }
+
+    public void release(String owner, StorageBytes bytes) {
+        usage.release(owner, bytes);
     }
 
     public Locked snapshot() {
@@ -62,7 +81,7 @@ public class Vaults {
         return vaults.findByOwnerId(owner)
                 .orElseGet(
                         () -> {
-                            vaults.initialize(owner, UUID.randomUUID());
+                            initialize(owner);
                             return vaults.findByOwnerId(owner).orElseThrow();
                         });
     }

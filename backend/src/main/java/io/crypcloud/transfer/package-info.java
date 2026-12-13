@@ -1,3 +1,3 @@
 @org.springframework.modulith.ApplicationModule(
-        allowedDependencies = {"vault", "library", "storage"})
+        allowedDependencies = {"access", "vault", "library", "storage", "domain"})
 package io.crypcloud.transfer;

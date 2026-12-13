@@ -1,138 +1,115 @@
 package io.crypcloud.library;
 
+import static io.crypdb.Tables.ENTRY;
+import static io.crypdb.Tables.FOLDER;
+import static io.crypdb.Tables.ORIGINAL;
+
 import io.crypcloud.vault.Mode;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Records;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 @Repository
 class LibraryQueries {
+    private static final int PAGE_SIZE = 200;
     private final DSLContext db;
 
     LibraryQueries(DSLContext db) {
         this.db = db;
     }
 
+    private Condition scope(String owner, UUID folder, Boolean trash) {
+        var e = ENTRY;
+        Condition filter = e.OWNER_ID.eq(owner).and(e.CURRENT_ID.isNotNull());
+        if (Boolean.TRUE.equals(trash)) filter = filter.and(e.TRASHED.isNotNull());
+        else if (trash != null || folder != null)
+            filter =
+                    filter.and(e.TRASHED.isNull())
+                            .and(folder == null ? e.FOLDER_ID.isNull() : e.FOLDER_ID.eq(folder));
+        if (!Boolean.FALSE.equals(trash))
+            filter =
+                    filter.andNotExists(
+                            DSL.selectOne()
+                                    .from(FOLDER)
+                                    .where(FOLDER.ID.eq(e.FOLDER_ID))
+                                    .and(FOLDER.TRASH_ROOT.isNotNull()));
+        return filter;
+    }
+
     List<Library.Item> browse(
             String owner, UUID folder, Boolean trash, OffsetDateTime before, UUID after) {
-        var params = new java.util.ArrayList<Object>();
-        params.add(owner);
-        String scope = "";
-        if (Boolean.TRUE.equals(trash)) scope = " and e.trashed is not null";
-        else if (trash != null || folder != null) {
-            scope = " and e.trashed is null and e.folder_id ";
-            if (folder == null) scope += "is null";
-            else {
-                scope += "=?";
-                params.add(folder);
-            }
-        }
-        if (!Boolean.FALSE.equals(trash))
-            scope +=
-                    " and not exists(select 1 from folder f where f.id=e.folder_id and f.trash_root is not null)";
-        if (before != null) {
-            scope += " and e.modified<=? and (e.modified<? or e.id>?)";
-            params.add(before);
-            params.add(before);
-            params.add(after);
-        }
-        // Limit the published entries before joining their original and optional playback.
-        // Folder deletion sets trashed on every descendant in the same transaction.
-        String page =
-                "select e.* from entry e where e.owner_id=? and e.current_id is not null"
-                        + scope
-                        + " order by e.modified desc,e.id limit 200";
-        return db.fetch(
-                        """
-select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
-       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id,
-       exists(select 1 from original r where r.source_id=o.id and r.owner_id=e.owner_id
-              and r.state='ACTIVE' and r.playback_height is not null),
-       e.favorite, e.metadata_id, e.metadata_revision
-from (__page__) e join original o on o.id=e.current_id and o.owner_id=e.owner_id
-left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id and p.playback_height is null
-where o.state='ACTIVE' order by e.modified desc,e.id
-"""
-                                .replace("__page__", page),
-                        params.toArray())
-                .map(
-                        r ->
-                                new Library.Item(
-                                        r.get(0, UUID.class),
-                                        r.get(1, UUID.class),
-                                        r.get(2, String.class),
-                                        r.get(3, UUID.class),
-                                        r.get(4, Long.class),
-                                        Mode.valueOf(r.get(5, String.class)),
-                                        r.get(6, Long.class),
-                                        r.get(7, String.class),
-                                        r.get(8, Boolean.class),
-                                        r.get(9, OffsetDateTime.class),
-                                        r.get(10, OffsetDateTime.class),
-                                        r.get(11, UUID.class),
-                                        r.get(12, Boolean.class),
-                                        r.get(13, Boolean.class),
-                                        r.get(14, UUID.class),
-                                        r.get(15, Long.class)));
+        var filter = scope(owner, folder, trash);
+        if (before != null)
+            filter =
+                    filter.and(ENTRY.MODIFIED.le(before))
+                            .and(ENTRY.MODIFIED.lt(before).or(ENTRY.ID.gt(after)));
+        // Bound the page before joining original and playback metadata.
+        var page =
+                DSL.selectFrom(ENTRY)
+                        .where(filter)
+                        .orderBy(ENTRY.MODIFIED.desc(), ENTRY.ID)
+                        .limit(PAGE_SIZE)
+                        .asTable("page");
+        var o = ORIGINAL;
+        var p = ORIGINAL.as("playback");
+        var r = ORIGINAL.as("rendition");
+        var active = OriginalState.ACTIVE.name();
+        var renditions =
+                DSL.exists(
+                        DSL.selectOne()
+                                .from(r)
+                                .where(r.SOURCE_ID.eq(o.ID))
+                                .and(r.OWNER_ID.eq(page.field(ENTRY.OWNER_ID)))
+                                .and(r.STATE.eq(active))
+                                .and(r.PLAYBACK_HEIGHT.isNotNull()));
+        return db.select(
+                        page.field(ENTRY.ID),
+                        page.field(ENTRY.FOLDER_ID),
+                        page.field(ENTRY.NAME),
+                        o.ID,
+                        page.field(ENTRY.REVISION),
+                        o.MODE.convertFrom(Mode.class, Mode::valueOf),
+                        o.SIZE_BYTES,
+                        o.MIME,
+                        o.THUMBNAIL_BYTES.gt(0),
+                        page.field(ENTRY.MODIFIED),
+                        page.field(ENTRY.TRASHED),
+                        p.ID,
+                        renditions,
+                        page.field(ENTRY.FAVORITE),
+                        page.field(ENTRY.METADATA_ID),
+                        page.field(ENTRY.METADATA_REVISION))
+                .from(page)
+                .join(o)
+                .on(o.ID.eq(page.field(ENTRY.CURRENT_ID)))
+                .and(o.OWNER_ID.eq(page.field(ENTRY.OWNER_ID)))
+                .leftJoin(p)
+                .on(p.SOURCE_ID.eq(o.ID))
+                .and(p.STATE.eq(active))
+                .and(p.OWNER_ID.eq(page.field(ENTRY.OWNER_ID)))
+                .and(p.PLAYBACK_HEIGHT.isNull())
+                .where(o.STATE.eq(active))
+                .orderBy(
+                        Objects.requireNonNull(page.field(ENTRY.MODIFIED)).desc(),
+                        page.field(ENTRY.ID))
+                .fetch(Records.mapping(Library.Item::new));
     }
 
     Mode mode(Entry item) {
+        var o = ORIGINAL;
         return Mode.valueOf(
-                db.fetchSingle(
-                                "select mode from original where owner_id=? and entry_id=? and id=? and state='ACTIVE'",
-                                item.ownerId,
-                                item.id,
-                                item.currentId)
-                        .get(0, String.class));
-    }
-
-    List<UUID> move(String owner, UUID folder, List<Library.Revision> files) {
-        var batch =
-                db.batch(
-                        "update entry set folder_id=?,modified=current_timestamp,revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is null");
-        for (var file : files) batch = batch.bind(folder, owner, file.id(), file.revision());
-        int[] counts = batch.execute();
-        var failed = new java.util.ArrayList<UUID>();
-        for (int i = 0; i < counts.length; i++) if (counts[i] != 1) failed.add(files.get(i).id());
-        return failed;
-    }
-
-    void trashBatch(String owner, List<Library.Revision> files, boolean restore) {
-        var batch =
-                db.batch(
-                        "update entry set trashed=cast(? as timestamp with time zone), revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "
-                                + (restore ? "not null" : "null")
-                                + " and (folder_id is null or folder_id in (select id from folder where owner_id=? and trash_root is null))");
-        var time = restore ? null : OffsetDateTime.now();
-        for (var file : files) batch = batch.bind(time, owner, file.id(), file.revision(), owner);
-        for (int count : batch.execute()) Library.require(count == 1);
-    }
-
-    long quota(String owner, long fallback) {
-        return db.fetch(
-                        "select coalesce(quota,cast(? as bigint)) from vault where owner_id=?",
-                        fallback,
-                        owner)
-                .getFirst()
-                .get(0, Long.class);
-    }
-
-    long used(String owner) {
-        return db.fetch("select used_bytes from vault where owner_id=?", owner)
-                .getFirst()
-                .get(0, Long.class);
-    }
-
-    void reserve(String owner, long bytes, long limit) {
-        Library.require(
-                db.execute(
-                                "update vault set used_bytes=used_bytes+? where owner_id=? and used_bytes<=coalesce(quota,cast(? as bigint))-?",
-                                bytes,
-                                owner,
-                                limit,
-                                bytes)
-                        == 1);
+                db.select(o.MODE)
+                        .from(o)
+                        .where(o.OWNER_ID.eq(item.ownerId))
+                        .and(o.ENTRY_ID.eq(item.id))
+                        .and(o.ID.eq(item.currentId))
+                        .and(o.STATE.eq(OriginalState.ACTIVE.name()))
+                        .fetchSingle(o.MODE));
     }
 }

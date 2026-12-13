@@ -1,19 +1,20 @@
 package io.crypcloud.transfer;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.StorageBytes;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 class Transfers {
     private final Vaults vaults;
     private final Library library;
@@ -48,7 +49,7 @@ class Transfers {
         o.name = name;
         o.mime = o.mode == Mode.ENCRYPTED ? "application/octet-stream" : request.mime();
         o.sizeBytes = request.size();
-        library.capacity(o.reserved());
+        vaults.reserve(new StorageBytes(o.reserved()));
         originals.save(o);
         return new Ticket(o.id, o.entryId, o.count());
     }

@@ -1,14 +1,14 @@
 package io.crypcloud.transfer;
 
-import static io.crypcloud.library.Library.require;
+import static io.crypcloud.domain.Failure.require;
 
+import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.DisplayName;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@PreAuthorize("hasRole('USER')")
+@UserAccess
 class UploadPublication {
     private final Vaults vaults;
     private final Library library;
