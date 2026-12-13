@@ -20,7 +20,11 @@ services:
       db:
         condition: service_healthy
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-false}
+      AUTH_WINDOW_SECONDS: ${AUTH_WINDOW_SECONDS:-300}
+      AUTH_SOURCE_LIMIT: ${AUTH_SOURCE_LIMIT:-40}
+      AUTH_LOGIN_LIMIT: ${AUTH_LOGIN_LIMIT:-8}
       DATABASE_URL: jdbc:postgresql://db:5432/crypcloud
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}

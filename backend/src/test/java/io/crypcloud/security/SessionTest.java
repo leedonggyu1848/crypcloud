@@ -19,6 +19,13 @@ class SessionTest {
     @Autowired MockMvc mvc;
 
     @Test
+    void signupRequiresOptIn() throws Exception {
+        mvc.perform(get("/api/session")).andExpect(jsonPath("$.signup").value(false));
+        mvc.perform(post("/api/signup").with(csrf()).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void sessionRequiresCredentialsAndCsrf() throws Exception {
         mvc.perform(get("/api/session")).andExpect(jsonPath("$.csrf").isNotEmpty());
         mvc.perform(post("/api/login")).andExpect(status().isForbidden());

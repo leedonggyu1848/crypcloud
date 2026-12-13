@@ -7,6 +7,7 @@ import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 function Sidebar({
+  admin,
   compact,
   filter,
   nav,
@@ -20,7 +21,7 @@ function Sidebar({
   show,
   control,
   logout,
-}: Pick<
+}: { admin: boolean } & Pick<
   WorkspaceState,
   | "compact"
   | "filter"
@@ -67,6 +68,18 @@ function Sidebar({
               </button>
             );
           })}
+          {admin && (
+            <button
+              disabled={busy}
+              title="관리 콘솔"
+              onClick={() => {
+                location.hash = "admin";
+              }}
+            >
+              <Layers />
+              <span>관리 콘솔</span>
+            </button>
+          )}
         </nav>
         <section>
           <button
@@ -118,14 +131,23 @@ function Status({ busy, control, message, notify }: WorkspaceState) {
   ) : null;
   return status;
 }
-export default function Workspace({ logout }: { logout: () => Promise<void> }) {
+export default function Workspace({
+  logout,
+  admin,
+}: {
+  admin: boolean;
+  logout: () => Promise<void>;
+}) {
   const state = useWorkspace(logout);
   const { compact, busy, trash, start, error, panel } = state;
   const status = <Status {...state} />;
   return (
     <MotionConfig reducedMotion="user">
-      <div className={"workspace " + (compact ? "compact" : "")}>
-        <Sidebar {...state} />{" "}
+      <div
+        aria-busy={busy}
+        className={"workspace " + (compact ? "compact" : "")}
+      >
+        <Sidebar admin={admin} {...state} />{" "}
         <main
           className="library"
           onDragOver={(e) => e.preventDefault()}

@@ -1,0 +1,103 @@
+.console {
+  background: var(--bg);
+  min-height: 100dvh;
+  padding: clamp(14px, 4vw, 56px);
+  max-width: 1320px;
+  margin: auto;
+}
+
+.console .tools {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-block: 14px;
+}
+
+.console .tools :is(input, select) {
+  width: auto;
+  max-width: 100%;
+}
+
+.console :is(label, fieldset) {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.console h1 {
+  margin-right: auto;
+}
+
+.console button[aria-pressed="true"],
+.console a {
+  color: var(--mint);
+  background: var(--active);
+}
+
+.console section,
+.console article {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(12px, 2vw, 24px);
+  background: var(--panel);
+  margin-block: 16px;
+}
+
+.console dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+  margin-block: 20px;
+}
+
+.console dl div {
+  background: var(--bg);
+  padding: 16px;
+  border-radius: 10px;
+}
+
+.console dt {
+  color: var(--muted);
+}
+
+.console dd {
+  font-size: 1.3rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.console .bars {
+  display: flex;
+  align-items: end;
+  gap: 1px;
+  height: 48px;
+  background: var(--bg);
+  margin-block: 6px 14px;
+}
+
+.console .bars span {
+  flex: 1;
+  background: var(--mint);
+}
+
+.console .scroll {
+  overflow: auto;
+  max-height: 340px;
+}
+
+.console table {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.console :is(th, td) {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.console th {
+  color: var(--muted);
+}

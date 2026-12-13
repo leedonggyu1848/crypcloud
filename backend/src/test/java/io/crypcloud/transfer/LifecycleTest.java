@@ -27,6 +27,14 @@ class LifecycleTest {
     @Autowired FolderTrash trash;
     @Autowired JdbcTemplate db;
 
+    private long published(String owner) {
+        return java.util.Objects.requireNonNull(
+                db.queryForObject(
+                        "select coalesce(sum(uploads),0) from usage_day where owner_id=?",
+                        Long.class,
+                        owner));
+    }
+
     private boolean exists(UUID id) {
         return Boolean.TRUE.equals(
                 db.queryForObject(
@@ -64,6 +72,7 @@ class LifecycleTest {
         transfers.commit(copy, "playback");
         assertThatThrownBy(() -> transfers.commit(copy, "different"))
                 .isInstanceOf(ResponseStatusException.class);
+        assertThat(published("retry")).isOne();
         assertThat(reader.describe(copy).manifest()).isEqualTo("playback");
         assertThat(transfers.progress(id).published()).isTrue();
         assertThatThrownBy(() -> transfers.cancel(id)).isInstanceOf(ResponseStatusException.class);
@@ -139,6 +148,7 @@ class LifecycleTest {
         assertThatThrownBy(() -> reader.describe(ticket.id()))
                 .isInstanceOf(ResponseStatusException.class);
         library.trash(id, changed.revision() + 1, true);
+        assertThat(published("lifecycle")).isOne();
         assertThat(reader.describe(ticket.id()).manifest()).isEqualTo("manifest");
     }
 
@@ -162,6 +172,7 @@ class LifecycleTest {
         scheduler.sweep();
         assertThat(library.browse().folders()).isEmpty();
         assertThat(library.browse().used()).isZero();
+        assertThat(published("cleanup")).isOne();
         assertThat(exists(file.entryId())).isFalse();
     }
 

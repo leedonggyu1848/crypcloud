@@ -1,10 +1,16 @@
+let account = "";
 let csrf = "";
-export function setCsrf(value: string) {
+export function activeAccount() {
+  return account;
+}
+export function setCsrf(value: string, id = "") {
+  account = id;
   csrf = value;
 }
 export class ApiError extends Error {
   status: number;
-  constructor(status: number) {
+  readonly retry: number;
+  constructor(status: number, retry = 0) {
     super(
       (
         {
@@ -17,10 +23,12 @@ export class ApiError extends Error {
       )[status] || "요청을 완료할 수 없습니다.",
     );
     this.status = status;
+    this.retry = retry;
   }
 }
 export async function send(url: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);
+  if (account) headers.set("X-Account", account);
   if (options.method && options.method !== "GET")
     headers.set("X-CSRF-TOKEN", csrf);
   const res = await fetch(url, {
@@ -32,7 +40,7 @@ export async function send(url: string, options: RequestInit = {}) {
   if (!res.ok) {
     if (res.status === 401 && url !== "/api/login")
       window.dispatchEvent(new Event("expired"));
-    throw new ApiError(res.status);
+    throw new ApiError(res.status, Number(res.headers.get("Retry-After")));
   }
   return res;
 }

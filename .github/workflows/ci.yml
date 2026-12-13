@@ -63,6 +63,20 @@ jobs:
         env:
           DB_PASSWORD: disposable-ci-db
         run: scripts/integration.sh
+      - name: Check out the pre-account release for upgrade testing
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: aaa858a57582b7b9d0f2fe82c945d462a6bd19e9
+          path: legacy-v7
+          persist-credentials: false
+      - name: Build the V7 application and verify migration on a separate schema
+        env:
+          DB_PASSWORD: disposable-ci-db
+        run: |
+          npm --prefix legacy-v7/web ci
+          npm --prefix legacy-v7/web run build
+          (cd legacy-v7/backend && ./gradlew bootJar --no-daemon --max-workers=3)
+          LEGACY_JAR=legacy-v7/backend/build/libs/crypcloud.jar scripts/integration.sh
       - name: Audit dependencies
         working-directory: web
         run: npm audit --audit-level=high

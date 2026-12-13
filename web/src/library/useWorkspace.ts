@@ -50,13 +50,15 @@ function useOperation(refetch: () => Promise<unknown>) {
   const [message, notify] = useState(""),
     [busy, wait] = useState(false);
   const control = useRef(new AbortController());
-  useEffect(
-    () => () => {
-      control.current.abort();
+  useEffect(() => {
+    const stop = () => control.current.abort();
+    window.addEventListener("session-reset", stop);
+    return () => {
+      window.removeEventListener("session-reset", stop);
+      stop();
       lock();
-    },
-    [],
-  );
+    };
+  }, []);
   async function execute(
     close: () => void,
     job: (signal: AbortSignal) => Promise<unknown>,

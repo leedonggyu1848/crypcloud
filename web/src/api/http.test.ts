@@ -35,3 +35,20 @@ test("notify session expiry only outside login", async () => {
     expect.objectContaining({ type: "expired" }),
   );
 });
+test("bind to account and surface retry delay", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(null, { status: 429, headers: { "Retry-After": "42" } }),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  setCsrf("token", "member");
+  await expect(send("/api/login")).rejects.toMatchObject({ retry: 42 });
+  expect(fetcher).toHaveBeenCalledWith(
+    "/api/login",
+    expect.objectContaining({
+      headers: new Headers({ "X-Account": "member" }),
+    }),
+  );
+  setCsrf("");
+});

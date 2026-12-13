@@ -77,6 +77,16 @@ export interface Commit {
   manifest: string;
 }
 
+export interface Signup {
+  loginId?: string;
+  password?: string;
+}
+
+export interface ChangePassword {
+  oldPassword?: string;
+  password?: string;
+}
+
 export interface Check {
   /**
      * @minLength 0
@@ -90,6 +100,36 @@ export interface Revision {
   revision?: number;
 }
 
+export type ChangeStatus = typeof ChangeStatus[keyof typeof ChangeStatus];
+
+
+export const ChangeStatus = {
+  ACTIVE: 'ACTIVE',
+  SUSPENDED: 'SUSPENDED',
+} as const;
+
+export interface Change {
+  confirm?: boolean;
+  quota?: number;
+  reason?: string;
+  resetQuota?: boolean;
+  revision?: number;
+  status?: ChangeStatus;
+}
+
+export interface Row {
+  capacity?: number;
+  createdAt?: string;
+  id?: string;
+  lastLoginAt?: string;
+  loginId?: string;
+  quota?: number;
+  revision?: number;
+  status?: string;
+  uploads?: number;
+  used?: number;
+}
+
 export interface Description {
   digests?: string[];
   manifest?: string;
@@ -100,14 +140,11 @@ export interface Progress {
   published?: boolean;
 }
 
-export interface CsrfToken {
-  headerName?: string;
-  parameterName?: string;
-  token?: string;
-}
-
 export interface Session {
+  accountId?: string;
+  admin?: boolean;
   csrf?: string;
+  signup?: boolean;
   username?: string;
 }
 
@@ -144,6 +181,45 @@ export interface Snapshot {
   vaultId?: string;
 }
 
+export interface Current {
+  accounts?: number;
+  capacity?: number;
+  files?: number;
+  suspended?: number;
+  used?: number;
+}
+
+export interface Day {
+  active?: number;
+  collected?: boolean;
+  date?: string;
+  signups?: number;
+  transferred?: number;
+  uploads?: number;
+}
+
+export interface Summary {
+  active?: number;
+  asOf?: string;
+  current?: Current;
+  days?: Day[];
+  signups?: number;
+  started?: string;
+  transferred?: number;
+  uploads?: number;
+}
+
+export interface Audit {
+  action?: string;
+  actor?: string;
+  after?: string;
+  before?: string;
+  reason?: string;
+  result?: string;
+  target?: string;
+  time?: string;
+}
+
 export type DeleteFolderParams = {
   revision: number;
 };
@@ -173,15 +249,58 @@ export type TrashBatchParams = {
   restore: boolean;
 };
 
-export type CurrentParams = {
-  token: CsrfToken;
-};
-
 export type BrowseParams = {
   folder?: string;
   trash?: boolean;
   before?: string;
   after?: string;
+};
+
+export type UsageParams = {
+  from: string;
+  to: string;
+};
+
+export type AuditParams = {
+  page?: number;
+};
+
+export type AccountsParams = {
+  search?: string;
+  status?: AccountsStatus;
+  sort?: AccountsSort;
+  page?: number;
+  from?: string;
+  to?: string;
+};
+
+export type AccountsStatus = typeof AccountsStatus[keyof typeof AccountsStatus];
+
+
+export const AccountsStatus = {
+  ACTIVE: 'ACTIVE',
+  SUSPENDED: 'SUSPENDED',
+} as const;
+
+export type AccountsSort = typeof AccountsSort[keyof typeof AccountsSort];
+
+
+export const AccountsSort = {
+  LOGIN: 'LOGIN',
+  USED: 'USED',
+  RATIO: 'RATIO',
+  RECENT: 'RECENT',
+  UPLOADS: 'UPLOADS',
+} as const;
+
+export type AccountUsageParams = {
+  from: string;
+  to: string;
+};
+
+export type LoginBody = {
+  password: string;
+  username: string;
 };
 
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
@@ -495,6 +614,44 @@ export const commit = async (id: string,
 
 
 
+export const getSignupUrl = () => {
+
+
+
+
+  return `/api/signup`
+}
+
+export const signup = async (signupBody: Signup, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getSignupUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', signupBody, options?.headers)
+  }
+);}
+
+
+
+export const getChangePasswordUrl = () => {
+
+
+
+
+  return `/api/password`
+}
+
+export const changePassword = async (changePasswordBody: ChangePassword, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getChangePasswordUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', changePasswordBody, options?.headers)
+  }
+);}
+
+
+
 export const getRegisterUrl = () => {
 
 
@@ -620,6 +777,67 @@ export const trashBatch = async (revision: Revision[],
 
 
 
+export const getRevokeSessionsUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/accounts/${id}/revoke-sessions`
+}
+
+export const revokeSessions = async (id: string,
+    change: Change, options?: Parameters<typeof request>[1]): Promise<Row> => {
+
+  return request<Row>(getRevokeSessionsUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', change, options?.headers)
+  }
+);}
+
+
+
+export const getAccountUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/accounts/${id}`
+}
+
+export const account = async (id: string, options?: Parameters<typeof request>[1]): Promise<Row> => {
+
+  return request<Row>(getAccountUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getUpdateAccountUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/accounts/${id}`
+}
+
+export const updateAccount = async (id: string,
+    change: Change, options?: Parameters<typeof request>[1]): Promise<Row> => {
+
+  return request<Row>(getUpdateAccountUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', change, options?.headers)
+  }
+);}
+
+
+
 export const getDescribeUrl = (id: string,) => {
 
 
@@ -706,42 +924,17 @@ export const cancel = async (id: string, options?: Parameters<typeof request>[1]
 
 
 
-export const getCurrentUrl = (params: CurrentParams,) => {
-  const normalizedParams = new URLSearchParams();
-  const formObjectParameters = new Map<string, string>([["token","flatten"]]);
+export const getCurrentUrl = () => {
 
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date) && formObjectParameters.has(key)) {
-      const commaParts: string[] = [];
-      Object.entries(value).forEach(([subKey, subValue]) => {
-        const items = (Array.isArray(subValue) ? subValue : [subValue])
-          .filter((v) => v !== undefined)
-          .map((v: unknown) => v === null ? 'null' : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v));
-        if (formObjectParameters.get(key) === 'flatten') {
-          items.forEach((item) => normalizedParams.append(subKey, item));
-        } else if (items.length > 0) {
-          commaParts.push(subKey, ...items);
-        }
-      });
-      if (commaParts.length > 0) {
-        normalizedParams.append(key, commaParts.join(','));
-      }
-      return;
-    }
 
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
 
-  const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/session?${stringifiedParams}` : `/api/session`
+  return `/api/session`
 }
 
-export const current = async (params: CurrentParams, options?: Parameters<typeof request>[1]): Promise<Session> => {
+export const current = async ( options?: Parameters<typeof request>[1]): Promise<Session> => {
 
-  return request<Session>(getCurrentUrl(params),
+  return request<Session>(getCurrentUrl(),
   {
     ...options,
     method: 'GET'
@@ -794,6 +987,171 @@ export const directories = async ( options?: Parameters<typeof request>[1]): Pro
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getUsageUrl = (params: UsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/usage?${stringifiedParams}` : `/api/admin/usage`
+}
+
+export const usage = async (params: UsageParams, options?: Parameters<typeof request>[1]): Promise<Summary> => {
+
+  return request<Summary>(getUsageUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAuditUrl = (params?: AuditParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/audit?${stringifiedParams}` : `/api/admin/audit`
+}
+
+export const audit = async (params?: AuditParams, options?: Parameters<typeof request>[1]): Promise<Audit[]> => {
+
+  return request<Audit[]>(getAuditUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAccountsUrl = (params?: AccountsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/accounts?${stringifiedParams}` : `/api/admin/accounts`
+}
+
+export const accounts = async (params?: AccountsParams, options?: Parameters<typeof request>[1]): Promise<Row[]> => {
+
+  return request<Row[]>(getAccountsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAccountUsageUrl = (id: string,
+    params: AccountUsageParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/accounts/${id}/usage?${stringifiedParams}` : `/api/admin/accounts/${id}/usage`
+}
+
+export const accountUsage = async (id: string,
+    params: AccountUsageParams, options?: Parameters<typeof request>[1]): Promise<Summary> => {
+
+  return request<Summary>(getAccountUsageUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLoginUrl = () => {
+
+
+
+
+  return `/api/login`
+}
+
+/**
+ * Send the session CSRF token in X-CSRF-TOKEN
+ */
+export const login = async (loginBody: LoginBody, options?: Parameters<typeof request>[1]): Promise<void> => {
+    const formUrlEncoded = new URLSearchParams();
+formUrlEncoded.append(`password`, loginBody.password);
+formUrlEncoded.append(`username`, loginBody.username);
+
+  return request<void>(getLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }, options?.headers),
+    body: formUrlEncoded
+  }
+);}
+
+
+
+export const getLogoutUrl = () => {
+
+
+
+
+  return `/api/logout`
+}
+
+/**
+ * Send the session CSRF token in X-CSRF-TOKEN
+ */
+export const logout = async ( options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getLogoutUrl(),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

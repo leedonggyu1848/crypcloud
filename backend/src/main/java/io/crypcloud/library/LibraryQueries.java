@@ -83,6 +83,15 @@ where o.state='ACTIVE' order by e.modified desc,e.id
         for (int count : batch.execute()) Library.require(count == 1);
     }
 
+    long quota(String owner, long fallback) {
+        return db.fetch(
+                        "select coalesce(quota,cast(? as bigint)) from vault where owner_id=?",
+                        fallback,
+                        owner)
+                .getFirst()
+                .get(0, Long.class);
+    }
+
     long used(String owner) {
         return db.fetch("select used_bytes from vault where owner_id=?", owner)
                 .getFirst()
@@ -92,10 +101,11 @@ where o.state='ACTIVE' order by e.modified desc,e.id
     void reserve(String owner, long bytes, long limit) {
         Library.require(
                 db.execute(
-                                "update vault set used_bytes=used_bytes+? where owner_id=? and used_bytes<=?",
+                                "update vault set used_bytes=used_bytes+? where owner_id=? and used_bytes<=coalesce(quota,cast(? as bigint))-?",
                                 bytes,
                                 owner,
-                                limit - bytes)
+                                limit,
+                                bytes)
                         == 1);
     }
 }

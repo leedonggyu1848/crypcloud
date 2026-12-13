@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { setCsrf } from "../api/http";
 import { upload } from "./upload";
 import { begin, commit } from "../api/generated/client";
 vi.mock("../api/generated/client", () => ({
@@ -16,6 +17,7 @@ test.each([
 ])(
   "resume hint with locks=$locks, cancellation=$cancel",
   async ({ locks, cancel, expected }) => {
+    setCsrf("token", "member");
     const controller = new AbortController();
     const values = new Map<string, string>();
     vi.stubGlobal("localStorage", {
