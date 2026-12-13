@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "../../web/node_modules/playwright-core/index.mjs";
@@ -77,9 +79,39 @@ async function seedWeb() {
   }
 }
 
+const { launch } = await import(pathToFileURL(client));
+async function checkRetryAfter() {
+  const server = createServer((req, res) => {
+    const delay = req.url.split("/").pop();
+    res
+      .writeHead(delay === "200" ? 200 : 429, {
+        "Retry-After": delay,
+        "X-Test-Only": "private",
+      })
+      .end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  let page;
+  try {
+    page = await launch(String(server.address().port), true);
+    for (const delay of ["42", "-1", "1.5", "1e3", "2147483648", "200"]) {
+      const result = await page.evaluate(async (delay) => {
+        const { headers } = await fetch("/api/test/" + delay);
+        return [headers.get("Retry-After"), headers.get("X-Test-Only")];
+      }, delay);
+      assert.deepEqual(result, [delay === "42" ? "42" : null, null]);
+    }
+    console.log("Forwarded only valid 429 retry seconds");
+  } finally {
+    server.close();
+    await page?.context().browser().close();
+  }
+}
+
+await checkRetryAfter();
 const key = await seedWeb();
 console.log("Web upload complete");
-const { launch } = await import(pathToFileURL(client));
 const page = await launch(port, true);
 try {
   const blocked = await page.evaluate(async () => {

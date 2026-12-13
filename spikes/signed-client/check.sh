@@ -21,6 +21,10 @@ db=$(docker run -d --pull never -e POSTGRES_USER=crypcloud -e POSTGRES_PASSWORD 
 port=$(docker port "$db" 5432/tcp | cut -d: -f2)
 for attempt in {1..60}; do
   if docker exec "$db" pg_isready -h 127.0.0.1 -U crypcloud >/dev/null; then break; fi
+  if ((attempt == 60)); then
+    echo "PostgreSQL 시작 시간 초과: pg_isready 검사 60회 실패" >&2
+    exit 1
+  fi
   sleep 1
 done
 export DATABASE_URL="jdbc:postgresql://127.0.0.1:$port/crypcloud"

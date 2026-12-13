@@ -60,9 +60,17 @@ async function serve(route, files, api, backend) {
   try {
     if (response.status() >= 300 && response.status() < 400)
       return route.abort();
+    const retry = response.headers()["retry-after"];
+    // Spring's auth window is configured in signed 32-bit seconds.
+    const forwardRetry =
+      response.status() === 429 &&
+      /^\d+$/.test(retry) &&
+      Number(retry) <= 2_147_483_647;
     return route.fulfill({
       status: response.status(),
-      headers,
+      headers: forwardRetry
+        ? { ...headers, "retry-after": String(Number(retry)) }
+        : headers,
       contentType:
         request.resourceType() === "image"
           ? "image/webp"
