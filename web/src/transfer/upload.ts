@@ -1,3 +1,4 @@
+import { pipeline } from "./pipeline";
 import { transfer } from "comlink";
 import * as api from "../api/generated/client";
 import { recover, withCheckpoint } from "./resume";
@@ -186,20 +187,28 @@ async function sendParts({
   progress: (n: number) => void;
   persist: (index: number, digest: string) => Promise<void>;
 }) {
-  for (let i = first; i < count; i++) {
-    signal.throwIfAborted();
-    const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
-    const digest = await sha(raw);
-    await persist(i, digest);
-    const bytes = secure
-      ? await keys().part("encrypt", version, salt, i, transfer(raw, [raw]))
-      : raw;
-    await sendPart(
-      api.getUploadUrl(version, i),
-      bytes,
-      signal,
-      secure ? undefined : digest,
-    );
-    progress((i + 1) / count);
-  }
+  await pipeline(
+    first,
+    count,
+    signal,
+    async (i) => {
+      signal.throwIfAborted();
+      const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+      const digest = await sha(raw);
+      const bytes = secure
+        ? await keys().part("encrypt", version, salt, i, transfer(raw, [raw]))
+        : raw;
+      return { bytes, digest };
+    },
+    async (i, { bytes, digest }) => {
+      await persist(i, digest);
+      await sendPart(
+        api.getUploadUrl(version, i),
+        bytes,
+        signal,
+        secure ? undefined : digest,
+      );
+      progress((i + 1) / count);
+    },
+  );
 }

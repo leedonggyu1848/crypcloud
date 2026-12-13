@@ -1,4 +1,5 @@
 /// <reference types="@types/wicg-file-system-access" />
+import { pipeline } from "./pipeline";
 import * as api from "../api/generated/client";
 import { keys } from "../vault/keys";
 import { manifestSchema, type Item } from "../api/schemas";
@@ -69,13 +70,18 @@ async function collect(
   const parts: ArrayBuffer[] = [];
   try {
     const source = prepared ?? (await reader(item, signal));
-    for (let i = 0; i < source.count; i++) {
-      const bytes = await source.read(i);
-      signal.throwIfAborted();
-      if (stream) await stream.write(bytes);
-      else parts.push(bytes);
-      progress((i + 1) / source.count);
-    }
+    await pipeline(
+      0,
+      source.count,
+      signal,
+      (i) => source.read(i),
+      async (i, bytes) => {
+        signal.throwIfAborted();
+        if (stream) await stream.write(bytes);
+        else parts.push(bytes);
+        progress((i + 1) / source.count);
+      },
+    );
     signal.throwIfAborted();
     if (stream) await stream.close();
     else {
