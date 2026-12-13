@@ -138,15 +138,12 @@ function compare(
             ? stamp.parse(read.result[0])
             : undefined;
           if (previous) validate(previous, next);
-          if (
-            action === "requireCurrent" &&
-            previous?.revision !== next.revision
-          )
+          const changed = previous?.revision !== next.revision;
+          if (action === "requireCurrent" && changed)
             throw new MetadataConflict();
           if (
             action === "observe" &&
-            (previous?.revision !== next.revision ||
-              previous.envelope !== next.envelope)
+            (changed || previous.envelope !== next.envelope)
           )
             store.put(next, key);
         } catch (error) {

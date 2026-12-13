@@ -28,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 class RenditionTest {
     @Autowired Library library;
     @Autowired Transfers transfers;
+    @Autowired PartWriter writer;
+    @Autowired VersionHistory historyService;
     @Autowired Cleanup cleanup;
     @Autowired ContentReader reader;
     @Autowired JdbcTemplate db;
@@ -52,7 +54,7 @@ class RenditionTest {
     private UUID upload(UUID source, Integer height, int length) {
         var id = transfers.beginPlayback(source, 2, height).id();
         byte[] bytes = new byte[length];
-        for (int i = 0; i < 2; i++) transfers.upload(id, i, bytes, Part.digest(bytes));
+        for (int i = 0; i < 2; i++) writer.upload(id, i, bytes, Part.digest(bytes));
         return id;
     }
 
@@ -132,7 +134,8 @@ class RenditionTest {
         assertThatThrownBy(() -> transfers.renditions(id))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(ResponseStatusException.class);
-        transfers.restoreVersion(item.id(), library.browse().files().getFirst().revision(), id);
+        historyService.restoreVersion(
+                item.id(), library.browse().files().getFirst().revision(), id);
         assertThat(transfers.renditions(id)).isEmpty();
         assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
         assertThatThrownBy(() -> transfers.commit(open, "stale"))

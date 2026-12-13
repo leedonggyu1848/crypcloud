@@ -217,38 +217,7 @@ export async function verifyTiming(
   const offsets: number[] = [];
   for (const i of [1, 2, 3]) {
     const media = Buffer.concat([init, await part(i)]);
-    const probe = execFileSync(
-      "ffprobe",
-      [
-        "-v",
-        "error",
-        "-show_entries",
-        "stream=codec_name,start_time,height:packet=stream_index,flags,pts_time",
-        "-of",
-        "json",
-        "-i",
-        "pipe:0",
-      ],
-      { input: media },
-    );
-    const { streams, packets } = z
-      .object({
-        streams: z.array(
-          z.object({
-            codec_name: z.string(),
-            start_time: z.coerce.number(),
-            height: z.number().optional(),
-          }),
-        ),
-        packets: z.array(
-          z.object({
-            stream_index: z.number(),
-            flags: z.string(),
-            pts_time: z.coerce.number(),
-          }),
-        ),
-      })
-      .parse(JSON.parse(probe.toString()));
+    const { streams, packets } = probeMedia(media);
     expect(streams.map((track) => track.codec_name)).toEqual(
       audio ? ["h264", "aac"] : ["h264"],
     );
@@ -262,4 +231,39 @@ export async function verifyTiming(
     offsets.push(offset);
   }
   return offsets;
+}
+
+function probeMedia(media: Buffer) {
+  const probe = execFileSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_name,start_time,height:packet=stream_index,flags,pts_time",
+      "-of",
+      "json",
+      "-i",
+      "pipe:0",
+    ],
+    { input: media },
+  );
+  return z
+    .object({
+      streams: z.array(
+        z.object({
+          codec_name: z.string(),
+          start_time: z.coerce.number(),
+          height: z.number().optional(),
+        }),
+      ),
+      packets: z.array(
+        z.object({
+          stream_index: z.number(),
+          flags: z.string(),
+          pts_time: z.coerce.number(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(probe.toString()));
 }

@@ -41,6 +41,15 @@ class ContentReader {
         this.store = store;
     }
 
+    List<Original> copies(UUID source, Original.State state) {
+        return originals.findBySourceIdAndOwnerIdAndState(source, vaults.owner(), state);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    Original locked(UUID id) {
+        return originals.findLockedByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
+    }
+
     Original owned(UUID id) {
         return originals.findByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
     }

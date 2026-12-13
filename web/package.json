@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint --type-aware --deny-warnings && stylelint 'src/**/*.css' --max-warnings 0",
+    "lint": "node scripts/check-boundaries.mts && oxlint --type-aware --deny-warnings && stylelint 'src/**/*.css' --max-warnings 0",
     "preview": "vite preview",
     "api": "node --env-file-if-exists=../.env sync-api.mts && orval",
     "e2e": "playwright test e2e",

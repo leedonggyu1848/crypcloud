@@ -1,3 +1,4 @@
+import { ActionSlot } from "./ActionSlot";
 import { restoreDirectory } from "./folderNames";
 import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
@@ -10,9 +11,9 @@ import {
   SquareCheck,
   RotateCcw,
   Ellipsis,
-  Download,
 } from "lucide-react";
-import { size, icons, category, type View } from "./library";
+import { category, fileBadges } from "./sections";
+import { size, type View } from "./library";
 import * as api from "../api/generated/client";
 function TrashFolder({ state, id }: { state: WorkspaceState; id: string }) {
   const key = "folder:" + id;
@@ -86,7 +87,7 @@ function Directories(state: WorkspaceState) {
                 disabled={busy}
                 onClick={() => {
                   edit(f.id);
-                  show("폴더 관리");
+                  show("folder");
                 }}
               >
                 <Ellipsis />
@@ -108,7 +109,7 @@ function Tile({
   grid: boolean;
   trash: boolean;
 }) {
-  const Icon = icons[category(f)]!;
+  const Icon = category(f).icon;
   return (
     <>
       {" "}
@@ -143,20 +144,7 @@ function emptyMessage({
 }
 
 export function FileList(state: WorkspaceState) {
-  const {
-    items,
-    dirs,
-    trash,
-    grid,
-    busy,
-    multi,
-    selected,
-    mark,
-    pick,
-    show,
-    run,
-    save,
-  } = state;
+  const { items, dirs, grid } = state;
   const { ref, style, visible } = useWindowedRows(items);
   const status = state.vaultSearch ? state.index.status : "idle";
   return (
@@ -174,76 +162,70 @@ export function FileList(state: WorkspaceState) {
         </div>
       )}
       <section ref={ref} style={style} className={grid ? "cards" : "rows"}>
-        {visible.map((f) => {
-          return (
-            <motion.article
-              key={f.id}
-              className={grid ? "card" : "row"}
-              whileHover={grid ? { y: -4 } : undefined}
-              transition={{ duration: 0.22 }}
-            >
-              <div className="entry-name">
-                <button
-                  disabled={busy || (trash && !multi)}
-                  aria-pressed={multi ? selected.has(f.id) : undefined}
-                  className="filename"
-                  onClick={() => {
-                    if (multi) {
-                      mark((current) => {
-                        const next = new Set(current);
-                        if (!next.delete(f.id)) next.add(f.id);
-                        return next;
-                      });
-                      return;
-                    }
-                    pick(f);
-                    show("파일 정보");
-                  }}
-                >
-                  {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
-                  <Tile file={f} grid={grid} trash={trash} />{" "}
-                  <b>
-                    {f.favorite ? "★ " : ""}
-                    {f.display}
-                  </b>
-                </button>
-                <Location parent={f.folderId} state={state} />
-              </div>
-              <small>{size(f.size)}</small>
-              {!grid && (
-                <small className="date">
-                  {new Date(f.modified).toLocaleDateString("ko")}
-                </small>
-              )}
-              <ProtectionIcon mode={f.mode} />
-              {trash ? (
-                <button
-                  title="복원"
-                  disabled={busy}
-                  onClick={() =>
-                    run(
-                      () => api.restore(f.id, { revision: f.revision }),
-                      false,
-                      [f],
-                    )
-                  }
-                >
-                  <RotateCcw />
-                </button>
-              ) : (
-                <button
-                  title="다운로드"
-                  className="download"
-                  disabled={busy}
-                  onClick={() => save(f)}
-                >
-                  <Download />
-                </button>
-              )}
-            </motion.article>
-          );
-        })}
+        {visible.map((f) => (
+          <FileRow key={f.id} f={f} state={state} />
+        ))}
       </section>
     </>
+  );
+}
+
+function FileRow({ f, state }: { f: View; state: WorkspaceState }) {
+  const { trash, grid, busy, multi, selected, mark, pick, show, run } = state;
+  function select() {
+    if (multi) {
+      mark((current) => {
+        const next = new Set(current);
+        if (!next.delete(f.id)) next.add(f.id);
+        return next;
+      });
+      return;
+    }
+    pick(f);
+    show("file");
+  }
+  return (
+    <motion.article
+      className={grid ? "card" : "row"}
+      whileHover={grid ? { y: -4 } : undefined}
+      transition={{ duration: 0.22 }}
+    >
+      <div className="entry-name">
+        <button
+          disabled={busy || (trash && !multi)}
+          aria-pressed={multi ? selected.has(f.id) : undefined}
+          className="filename"
+          onClick={select}
+        >
+          {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
+          <Tile file={f} grid={grid} trash={trash} />{" "}
+          <b>
+            {fileBadges(f)}
+            {f.display}
+          </b>
+        </button>
+        <Location parent={f.folderId} state={state} />
+      </div>
+      <small>{size(f.size)}</small>
+      {!grid && (
+        <small className="date">
+          {new Date(f.modified).toLocaleDateString("ko")}
+        </small>
+      )}
+      <ProtectionIcon mode={f.mode} />
+      {trash ? (
+        <button
+          title="복원"
+          disabled={busy}
+          onClick={() =>
+            run(() => api.restore(f.id, { revision: f.revision }), false, [f])
+          }
+        >
+          <RotateCcw />
+        </button>
+      ) : (
+        <ActionSlot name="Row" file={f} state={state} />
+      )}
+    </motion.article>
   );
 }

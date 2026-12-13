@@ -1,21 +1,17 @@
 import { isVideoItem, mayHaveCopies } from "./usePreview";
 import { CopyActions } from "./CopyActions";
-import { Conversion, FolderOption } from "./FolderOptions";
-import { folderTargets } from "./folderTargets";
-import { folderChange, unknownName } from "./folderNames";
-import { Versions } from "./Versions";
-import { MovePanel } from "./MovePanel";
+import { Editor } from "./Editor";
+import { ActionSlot } from "./ActionSlot";
+import { panelEntries, panelTitle } from "./panels";
 import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
 import { useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   X,
-  Star,
   Trash2,
   Play,
   Eye,
-  Download,
   Replace,
   Ellipsis,
   Pencil,
@@ -24,125 +20,10 @@ import {
 } from "lucide-react";
 import * as api from "../api/generated/client";
 import KeyPanel from "../vault/KeyPanel";
-import { keys } from "../vault/keys";
+
 import { size } from "./library";
-import { UploadPanel } from "./UploadPanel";
-import { Preview, SaveHelp } from "./Preview";
-function fieldsFor({
-  dir,
-  item,
-  folder,
-  needsKey,
-}: Pick<WorkspaceState, "dir" | "item" | "folder" | "needsKey">) {
-  const parent = dir ? dir.parentId || "" : item ? item.folderId || "" : folder;
-  return {
-    parent,
-    locked: item ? needsKey(item) : !!dir && unknownName(dir),
-    name: item?.display || dir?.name || "",
-  };
-}
-function Editor(state: WorkspaceState) {
-  const { panel, dir, item, folder, run, nav, folders, busy, needsKey } = state;
-  const { parent, locked, name } = fieldsFor({ dir, item, folder, needsKey });
-
-  const isEdit = !!dir || panel === "파일 정보";
-
-  return (
-    <>
-      {" "}
-      {(panel === "새 폴더" || isEdit) && (
-        <form
-          className="edit"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const values = new FormData(e.currentTarget),
-              title = text(values, "title").trim(),
-              location = text(values, "location") || undefined;
-            if (!title) return;
-            void run(async (signal) => {
-              if (item)
-                return api.changeFile(item.id, {
-                  metadataId: item.metadataId ?? undefined,
-                  metadataRevision: item.metadataRevision ?? 0,
-                  name:
-                    title === item.display
-                      ? item.name
-                      : item.mode === "PLAIN"
-                        ? title
-                        : await keys().sealDisplay(
-                            item.id,
-                            (item.metadataRevision ?? 0) + 1,
-                            title,
-                          ),
-                  folderId: location,
-                  revision: item.revision,
-                });
-              const protect = !!dir?.sealedName || values.has("protect");
-              const change = await folderChange(
-                folders,
-                dir ? location : folder || undefined,
-                title,
-                protect,
-                dir,
-              );
-              if (dir) return api.updateFolder(dir.id, change, { signal });
-              await api.createFolder(change, { signal });
-              nav(folder);
-            });
-          }}
-        >
-          <label>
-            이름
-            <input
-              name="title"
-              required
-              maxLength={255}
-              disabled={locked}
-              defaultValue={name}
-            />
-          </label>
-          {!item && <FolderOption {...state} />}
-          {isEdit && (
-            <label>
-              위치
-              <select name="location" defaultValue={parent}>
-                <option value="">내 저장소</option>
-                {folderTargets(folders, dir).map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {state.path(f.id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button className="primary" disabled={busy || locked}>
-            {isEdit ? "저장" : "만들기"}
-          </button>
-        </form>
-      )}
-      {panel === "새 폴더" && <Conversion {...state} />}
-      {dir && panel === "폴더 관리" && (
-        <button
-          title="폴더를 휴지통으로 이동"
-          className="danger"
-          disabled={busy}
-          onClick={() =>
-            window.confirm(
-              "이 폴더와 하위 항목을 모두 휴지통으로 이동할까요?",
-            ) && run(() => api.deleteFolder(dir.id, { revision: dir.revision }))
-          }
-        >
-          <Trash2 />
-        </button>
-      )}
-    </>
-  );
-}
-
-function text(values: FormData, name: string) {
-  const field = values.get(name);
-  return typeof field === "string" ? field : "";
-}
+import { UploadPanel } from "./features/upload";
+import { Preview } from "./Preview";
 function DashAction({ item, busy, open }: WorkspaceState) {
   if (!item || !mayHaveCopies(item)) return null;
   return (
@@ -152,11 +33,11 @@ function DashAction({ item, busy, open }: WorkspaceState) {
   );
 }
 function FileActions(state: WorkspaceState) {
-  const { item, busy, run, open, save, start, folders, needsKey } = state;
+  const { item, busy, run, open, start, folders, needsKey } = state;
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
   if (!item) return null;
-  const favorite = item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가";
+
   const video = isVideoItem(item);
 
   return (
@@ -170,30 +51,14 @@ function FileActions(state: WorkspaceState) {
             <ProtectionIcon mode={item.mode} />
           </div>
         </div>
-        <button
-          title={favorite}
-          aria-pressed={item.favorite}
-          disabled={busy}
-          onClick={() =>
-            run(() =>
-              api.favorite(item.id, {
-                revision: item.revision,
-                enabled: !item.favorite,
-              }),
-            )
-          }
-        >
-          <Star fill={item.favorite ? "currentColor" : "none"} />
-        </button>
+        <ActionSlot name="Summary" state={state} file={item} />
       </div>
       <div className="file-tools">
         <button className="primary" disabled={busy} onClick={() => open(item)}>
           {video ? <Play /> : <Eye />}
           {video ? "재생" : "미리보기"}
         </button>
-        <button title="다운로드" disabled={busy} onClick={() => save(item)}>
-          <Download />
-        </button>
+        <ActionSlot name="Tools" state={state} file={item} />
         <button
           title="이름 및 위치 편집"
           disabled={busy || needsKey(item)}
@@ -204,7 +69,7 @@ function FileActions(state: WorkspaceState) {
         </button>
       </div>
       <DashAction {...state} />
-      <SaveHelp video={video} bytes={item.size} />
+      <ActionSlot name="Help" file={item} state={state} />
       {editing ? (
         <Editor {...state} />
       ) : (
@@ -213,7 +78,7 @@ function FileActions(state: WorkspaceState) {
           {folders.find((f) => f.id === item.folderId)?.name || "내 저장소"}
         </div>
       )}
-      <Versions file={item} state={state} />
+      <ActionSlot name="Details" file={item} state={state} />
       <details
         className="more"
         onToggle={(event) => setMore(event.currentTarget.open)}
@@ -246,13 +111,13 @@ function FileActions(state: WorkspaceState) {
 }
 
 function dialogTitle({ panel, item, preview }: WorkspaceState) {
-  return panel === "원본 열기"
+  return panel === "preview"
     ? preview?.mime === "stream" || preview?.mime.startsWith("video/")
       ? "재생"
       : "미리보기"
-    : panel === "업로드" && item
+    : panel === "upload" && item
       ? "원본 교체"
-      : panel;
+      : panel && panelTitle(panel);
 }
 export function WorkspaceDialog({
   state,
@@ -284,7 +149,7 @@ export function WorkspaceDialog({
             <X />
           </Dialog.Close>
           {state.warning && status}
-          {panel === "키 관리" && data && (
+          {panel === "keys" && data && (
             <KeyPanel
               busy={busy}
               data={data}
@@ -293,12 +158,12 @@ export function WorkspaceDialog({
               resume={uploads.length > 0}
               onUnlock={() => {
                 setOpened(true);
-                if (uploads.length) show("업로드");
+                if (uploads.length) show("upload");
               }}
             />
           )}
           <PanelActions {...state} />
-          {panel === "원본 열기" && (
+          {panel === "preview" && (
             <Preview key={state.item?.version} {...state} />
           )}
           {!state.warning && status}
@@ -310,14 +175,17 @@ export function WorkspaceDialog({
 
 function PanelActions(state: WorkspaceState) {
   const { panel, dir } = state;
+
   return (
     <>
-      {panel === "폴더 관리" && !dir && (
+      {panel === "folder" && !dir && (
         <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>
       )}
-      {panel === "파일 이동" && <MovePanel {...state} />}
-      {panel === "업로드" && <UploadPanel {...state} />}
-      {panel === "파일 정보" ? (
+      {panelEntries.map(
+        ({ id, Content }) => panel === id && <Content key={id} {...state} />,
+      )}
+      {panel === "upload" && <UploadPanel {...state} />}
+      {panel === "file" ? (
         <FileActions {...state} />
       ) : (
         <Editor

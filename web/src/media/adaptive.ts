@@ -24,9 +24,12 @@ function positive(value: number) {
 }
 
 function validTransfer(
+  state: Selection,
   sample: Observation,
 ): sample is Extract<Observation, { kind: "verified-network" }> {
   return (
+    sample.generation === state.generation &&
+    state.mode === "auto" &&
     sample.kind === "verified-network" &&
     positive(sample.bytes) &&
     positive(sample.elapsedMs) &&
@@ -73,12 +76,7 @@ export function adaptivePolicy(rates: readonly number[]) {
 
   // Observe once per completed media fragment, after verification and append.
   function observe(state: Selection, sample: Observation): Selection {
-    if (
-      sample.generation !== state.generation ||
-      state.mode === "manual" ||
-      !validTransfer(sample)
-    )
-      return state;
+    if (!validTransfer(state, sample)) return state;
 
     const bps = (sample.bytes * 8000) / sample.elapsedMs;
     const next = ladder[state.level + 1];

@@ -2,7 +2,7 @@ import { verifyRename } from "./display.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { snapshotSchema } from "../src/api/schemas.ts";
+import { type Item, snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 if (process.env.E2E_LEGACY) {
   test("legacy admin keeps vault, reservations, playback and key", async ({
@@ -71,52 +71,55 @@ if (process.env.E2E_LEGACY) {
     expect(JSON.stringify(converted.folders)).not.toContain("legacy-folder");
     expect(converted.files.find((f) => f.id === renamed.id)).toEqual(renamed);
     await expect(page.locator(".dirs")).toContainText("legacy-folder");
-    const click = (name: string) =>
-      page.getByRole("button", { name, exact: true }).click();
-    const currentFile = async () => {
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(page.locator(".workspace")).toHaveAttribute(
-        "aria-busy",
-        "false",
-      );
-      const snapshot = snapshotSchema.parse(
-        await (await page.request.get(origin + "/api/library")).json(),
-      );
-      const item = snapshot.files.find((file) => file.id === renamed.id)!;
-      expect(item.metadataId).toBe(renamed.metadataId);
-      expect(item.metadataRevision).toBe(renamed.metadataRevision);
-      expect(item.name).toBe(renamed.name);
-      return item;
-    };
-    await click("secret.txt");
-    await page.getByText("더보기", { exact: true }).click();
-    await click("원본 교체");
-    await page.locator("input[type=file]").setInputFiles({
-      name: "replacement.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("replacement content"),
-    });
-    page.once("dialog", (dialog) => dialog.accept());
-    await click("교체");
-    const replacement = await currentFile();
-    expect(replacement.revision).toBeGreaterThan(renamed.revision);
-    expect(replacement.version).not.toBe(renamed.version);
-    await click("secret.txt");
-    await page.getByText("이전 버전", { exact: true }).click();
-    page.once("dialog", (dialog) => dialog.accept());
-    await click("버전 복원");
-    const restored = await currentFile();
-    expect(restored.revision).toBeGreaterThan(replacement.revision);
-    expect(restored.version).toBe(renamed.version);
-    await click("secret.txt");
-    await click("미리보기");
-    await expect(page.locator("pre")).toContainText("original content");
-    await page.keyboard.press("Escape");
+    await verifyLegacyRestore(page, origin, renamed);
     await page.click('[title="키 잠금"]');
     await expect(page.locator(".dirs")).toContainText("암호화된 폴더");
   });
 }
 
+async function verifyLegacyRestore(page: Page, origin: string, renamed: Item) {
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const currentFile = async () => {
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".workspace")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    const snapshot = snapshotSchema.parse(
+      await (await page.request.get(origin + "/api/library")).json(),
+    );
+    const item = snapshot.files.find((file) => file.id === renamed.id)!;
+    expect(item.metadataId).toBe(renamed.metadataId);
+    expect(item.metadataRevision).toBe(renamed.metadataRevision);
+    expect(item.name).toBe(renamed.name);
+    return item;
+  };
+  await click("secret.txt");
+  await page.getByText("더보기", { exact: true }).click();
+  await click("원본 교체");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "replacement.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("replacement content"),
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await click("교체");
+  const replacement = await currentFile();
+  expect(replacement.revision).toBeGreaterThan(renamed.revision);
+  expect(replacement.version).not.toBe(renamed.version);
+  await click("secret.txt");
+  await page.getByText("이전 버전", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await click("버전 복원");
+  const restored = await currentFile();
+  expect(restored.revision).toBeGreaterThan(replacement.revision);
+  expect(restored.version).toBe(renamed.version);
+  await click("secret.txt");
+  await click("미리보기");
+  await expect(page.locator("pre")).toContainText("original content");
+  await page.keyboard.press("Escape");
+}
 async function verifyLegacyDash(page: Page) {
   await page.getByText("video.mp4", { exact: true }).first().click();
   await page.getByRole("button", { name: "MPEG-DASH", exact: true }).click();

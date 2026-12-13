@@ -22,29 +22,29 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional
 @PreAuthorize("hasRole('USER')")
 class Transfers {
-    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entities;
     private final Vaults vaults;
     private final Library library;
     private final Originals originals;
     private final Parts parts;
-    private final Staging staging;
     private final TransactionTemplate tx;
     private final ContentReader reader;
 
+    private final VersionHistory history;
+
     Transfers(
+            VersionHistory history,
             Vaults vaults,
             Library library,
             Originals originals,
             Parts parts,
-            Staging staging,
             TransactionTemplate tx,
             ContentReader reader) {
+        this.history = history;
         this.reader = reader;
         this.vaults = vaults;
         this.library = library;
         this.originals = originals;
         this.parts = parts;
-        this.staging = staging;
         this.tx = tx;
     }
 
@@ -71,14 +71,10 @@ class Transfers {
 
     record Rendition(UUID id, int height, long size) {}
 
-    private List<Original> copies(UUID source, Original.State state) {
-        return originals.findBySourceIdAndOwnerIdAndState(source, vaults.owner(), state);
-    }
-
     @Transactional(readOnly = true)
     public List<Rendition> renditions(UUID sourceId) {
         require(reader.active(sourceId).sourceId == null);
-        return copies(sourceId, ACTIVE).stream()
+        return reader.copies(sourceId, ACTIVE).stream()
                 .map(
                         o ->
                                 new Rendition(
@@ -90,7 +86,7 @@ class Transfers {
     }
 
     private boolean hasCopy(UUID sourceId, Integer height) {
-        return copies(sourceId, ACTIVE).stream()
+        return reader.copies(sourceId, ACTIVE).stream()
                 .anyMatch(copy -> Objects.equals(copy.playbackHeight, height));
     }
 
@@ -121,60 +117,6 @@ class Transfers {
         o.retire();
     }
 
-    private Original locked(UUID id) {
-        return originals.findLockedByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
-    }
-
-    private boolean attach(Original o, int index, int length, String sha, UUID object) {
-        var old = parts.findByOriginalIdAndOrdinal(o.id, index);
-        if (old.isPresent()) {
-            require(old.get().digest.equals(sha));
-            return false;
-        }
-        if (index == -1) {
-            library.capacity(length);
-            o.thumbnailBytes = length;
-        } else if (o.sourceId != null) {
-            library.capacity(length);
-            o.sizeBytes += length;
-        }
-        staging.claim(object);
-        var p = new Part();
-        p.id = object;
-        p.originalId = o.id;
-        p.ordinal = index;
-        p.digest = sha;
-        entities.persist(p);
-        return true;
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void upload(UUID id, int index, byte[] data, String sha) {
-        var source = reader.owned(id);
-        require(source.openAt(Instant.now()));
-        require(index >= 0 && index < source.count());
-        if (source.sourceId != null) {
-            require(data.length > 0 && data.length <= 32 * 1024 * 1024);
-        } else {
-            long size = Math.min(Original.CHUNK, source.sizeBytes - (long) index * Original.CHUNK);
-            require(data.length == size + (source.mode == Mode.ENCRYPTED ? 16 : 0));
-        }
-        require(Part.digest(data).equals(sha));
-        staging.write(
-                data,
-                object ->
-                        Boolean.TRUE.equals(
-                                tx.execute(
-                                        status -> {
-                                            if (source.sourceId != null) vaults.lock();
-                                            var o = locked(id);
-                                            require(o.openAt(Instant.now()));
-                                            if (o.sourceId != null) reader.active(o.sourceId);
-                                            o.renew(Instant.now());
-                                            return attach(o, index, data.length, sha, object);
-                                        })));
-    }
-
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void commit(UUID id, String manifest) {
         commit(id, manifest, null);
@@ -188,7 +130,7 @@ class Transfers {
 
     private boolean publish(UUID id, String manifest, String encryptedName) {
         vaults.lock();
-        var o = locked(id);
+        var o = reader.locked(id);
         if (o.active()) {
             require(o.manifest.equals(manifest));
             require(encryptedName == null || encryptedName.equals(o.name));
@@ -223,44 +165,8 @@ class Transfers {
             return false;
         }
         o.name = name;
-        if (result.previous() != null) retireCurrent(result.previous());
+        if (result.previous() != null) history.retireCurrent(result.previous());
         return true;
-    }
-
-    private void retireCurrent(UUID prior) {
-        reader.owned(prior).retire();
-        copies(prior, ACTIVE).forEach(Original::retire);
-        copies(prior, Original.State.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
-    }
-
-    record Version(UUID id, long size, Mode mode, Instant replaced, Instant expires) {}
-
-    @Transactional(readOnly = true)
-    public java.util.List<Version> versions(UUID entry) {
-        library.current(entry);
-        return originals.history(entry, vaults.owner(), Instant.now()).stream()
-                .map(
-                        o ->
-                                new Version(
-                                        o.id(),
-                                        o.sizeBytes(),
-                                        o.mode(),
-                                        Original.replaced(o.expires()),
-                                        o.expires()))
-                .toList();
-    }
-
-    public void restoreVersion(UUID entry, long revision, UUID version) {
-        vaults.lock();
-        var current = reader.active(library.current(entry));
-        var selected = locked(version);
-        require(entry.equals(selected.entryId) && selected.restorable(Instant.now()));
-        library.restoreVersion(
-                entry, revision, version, current.mode == selected.mode ? null : selected.name);
-        retireCurrent(current.id);
-        // Unfinished playback uploads from the prior activation must never resume.
-        copies(version, Original.State.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
-        selected.activate(selected.manifest);
     }
 
     record Progress(int completed, boolean published, UUID entryId) {}
@@ -280,34 +186,11 @@ class Transfers {
 
     public void cancel(UUID id) {
         vaults.lock();
-        var version = locked(id);
+        var version = reader.locked(id);
         var now = Instant.now();
         // Replacement may already have expired this unfinished copy.
         if (version.sourceId != null && version.manifest == null && !version.openAt(now)) return;
         require(version.openAt(now));
         version.cancel(now);
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void thumbnail(UUID id, byte[] data, String sha) {
-        var o = reader.active(id);
-        require(o.allowsThumbnail() && data.length > 12 && data.length <= 524288);
-        var header = java.nio.ByteBuffer.wrap(data);
-        require(header.getInt(0) == 0x52494646 && header.getInt(8) == 0x57454250); // RIFF ... WEBP
-        require(Part.digest(data).equals(sha));
-        staging.write(
-                data,
-                object ->
-                        Boolean.TRUE.equals(
-                                tx.execute(
-                                        status -> {
-                                            vaults.lock();
-                                            return attach(
-                                                    reader.active(id),
-                                                    -1,
-                                                    data.length,
-                                                    sha,
-                                                    object);
-                                        })));
     }
 }

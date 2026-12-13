@@ -3,7 +3,7 @@ import { chromium, firefox, webkit, devices, expect } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { copyFile, open, readFile, writeFile } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
+import { monitor } from "./media-memory.mjs";
 import { resolve } from "node:path";
 import { measurePlayback } from "./media-playback.mjs";
 
@@ -234,43 +234,12 @@ async function playback(page, touch, chrome) {
     await page.getByTitle("닫기", { exact: true }).click();
   }
 }
-function monitor() {
-  let browser = 0,
-    server = 0;
-  const sample = () => {
-    const rows = execFileSync("ps", ["-axo", "pid=,ppid=,rss=,comm="], {
-      encoding: "utf8",
-    })
-      .trim()
-      .split("\n")
-      .filter((row) => !row.endsWith(" ps") && !row.endsWith("/ps"))
-      .map((row) => row.trim().split(/\s+/, 3).map(Number));
-    const tree = (root) =>
-      rows.reduce(
-        (sum, [id, parent]) => (parent === root ? sum + tree(id) : sum),
-        rows.find(([id]) => id === root)?.[2] ?? 0,
-      );
-    // Only the launched browser and ps are children of the Node probe.
-    const rss = rows.reduce(
-      (sum, [id, parent]) => (parent === process.pid ? sum + tree(id) : sum),
-      0,
-    );
-    browser = Math.max(browser, rss);
-    server = Math.max(server, tree(Number(jvm)));
-  };
-  sample();
-  const timer = setInterval(sample, 250);
-  return () => {
-    clearInterval(timer);
-    report({ browserTreeKiB: browser, jvmTreeKiB: server });
-  };
-}
 /** @param {import("@playwright/test").BrowserType} engine */
 async function run(engine, device, seed) {
   const browser = await engine.launch(
     engine === chromium ? { channel: "chrome" } : {},
   );
-  const done = monitor();
+  const done = monitor(jvm, report);
   try {
     const page = await browser.newPage(device ? devices[device] : {});
     page.setDefaultTimeout(12000);

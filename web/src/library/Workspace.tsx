@@ -1,41 +1,14 @@
 import { MotionConfig } from "motion/react";
 import { Layers, PanelLeft, Lock, KeyRound, LogOut, X } from "lucide-react";
-import { usePercent, useWorkspace, type WorkspaceState } from "./useWorkspace";
-import { useLayout, sections, icons } from "./library";
+import { usePercent } from "./useOperation";
+import { useWorkspace, type WorkspaceState } from "./useWorkspace";
+import { sections, trashSection } from "./sections";
+import { useLayout } from "./library";
 import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
-function Sidebar({
-  admin,
-  compact,
-  filter,
-  nav,
-  folder,
-  busy,
-  opened,
-  setOpened,
-  query,
-  mark,
-  close,
-  show,
-  control,
-  logout,
-}: { admin: boolean } & Pick<
-  WorkspaceState,
-  | "compact"
-  | "filter"
-  | "nav"
-  | "folder"
-  | "busy"
-  | "opened"
-  | "setOpened"
-  | "query"
-  | "mark"
-  | "close"
-  | "show"
-  | "control"
-  | "logout"
->) {
+function Sidebar({ admin, ...state }: { admin: boolean } & WorkspaceState) {
+  const { compact, filter, nav, folder, busy } = state;
   return (
     <>
       {" "}
@@ -52,15 +25,17 @@ function Sidebar({
           </button>
         </h1>
         <nav>
-          {sections.map((title, i) => {
-            const Icon = icons[i]!;
+          {sections.map((section) => {
+            const { icon: Icon, title, id } = section;
             return (
               <button
-                key={title}
+                key={id}
                 title={title}
                 aria-label={title}
-                className={i === filter ? "active" : ""}
-                onClick={() => nav(i === 4 ? "" : folder, i)}
+                className={id === filter.id ? "active" : ""}
+                onClick={() =>
+                  nav(id === trashSection.id ? "" : folder, section)
+                }
               >
                 <Icon />
                 <span>{title}</span>
@@ -80,31 +55,7 @@ function Sidebar({
             </button>
           )}
         </nav>
-        <section>
-          <button
-            disabled={busy}
-            title={opened ? "키 잠금" : "키 관리"}
-            onClick={() => {
-              if (opened) {
-                setOpened(false);
-                mark(new Set());
-                query("");
-                close();
-              } else show("키 관리");
-            }}
-          >
-            {opened ? <Lock /> : <KeyRound />}
-          </button>
-          <button
-            title="로그아웃"
-            onClick={() => {
-              control.current.abort();
-              void logout().catch(() => location.reload());
-            }}
-          >
-            <LogOut />
-          </button>
-        </section>
+        <SessionButtons {...state} />
       </aside>
     </>
   );
@@ -177,5 +128,44 @@ export default function Workspace({
         <WorkspaceDialog state={state} status={status} />
       </div>
     </MotionConfig>
+  );
+}
+function SessionButtons({
+  busy,
+  opened,
+  setOpened,
+  mark,
+  query,
+  close,
+  show,
+  control,
+  logout,
+}: WorkspaceState) {
+  return (
+    <section>
+      <button
+        disabled={busy}
+        title={opened ? "키 잠금" : "키 관리"}
+        onClick={() => {
+          if (opened) {
+            setOpened(false);
+            mark(new Set());
+            query("");
+            close();
+          } else show("keys");
+        }}
+      >
+        {opened ? <Lock /> : <KeyRound />}
+      </button>
+      <button
+        title="로그아웃"
+        onClick={() => {
+          control.current.abort();
+          void logout().catch(() => location.reload());
+        }}
+      >
+        <LogOut />
+      </button>
+    </section>
   );
 }

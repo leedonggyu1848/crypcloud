@@ -22,6 +22,8 @@ import org.springframework.web.server.ResponseStatusException;
 class DisplayMetadataTest {
     @Autowired Library library;
     @Autowired Transfers transfers;
+    @Autowired PartWriter writer;
+    @Autowired VersionHistory historyService;
     @Autowired Parts parts;
     @Autowired ContentReader reader;
 
@@ -45,7 +47,7 @@ class DisplayMetadataTest {
                                 "video/mp4",
                                 1L));
         byte[] bytes = mode == Mode.PLAIN ? new byte[] {42} : new byte[17];
-        transfers.upload(t.id(), 0, bytes, Part.digest(bytes));
+        writer.upload(t.id(), 0, bytes, Part.digest(bytes));
         transfers.commit(
                 t.id(), "manifest", mode == Mode.PLAIN ? null : HistoryTest.sealed(t.id()));
         return current();
@@ -62,7 +64,7 @@ class DisplayMetadataTest {
         var file = publish(null);
         var copy = transfers.beginPlayback(file.version(), 2);
         byte[] segment = {12};
-        for (int i = 0; i < 2; i++) transfers.upload(copy.id(), i, segment, Part.digest(segment));
+        for (int i = 0; i < 2; i++) writer.upload(copy.id(), i, segment, Part.digest(segment));
         transfers.commit(copy.id(), "playlist");
         var original = parts.findByOriginalIdAndOrdinal(file.version(), 0).orElseThrow().id;
         var playback = parts.findByOriginalIdAndOrdinal(copy.id(), 1).orElseThrow().id;
@@ -104,7 +106,7 @@ class DisplayMetadataTest {
         var next = publish(label);
         assertThat(next.name()).isEqualTo("screen");
         assertThat(next.metadataId()).isEqualTo(label.metadataId());
-        transfers.restoreVersion(next.id(), next.revision(), file.version());
+        historyService.restoreVersion(next.id(), next.revision(), file.version());
         assertThat(current().metadataId()).isEqualTo(label.metadataId());
         assertThat(current().metadataRevision()).isEqualTo(2);
         assertThat(current().name()).isEqualTo("screen");
@@ -118,7 +120,7 @@ class DisplayMetadataTest {
         var copy = transfers.beginPlayback(file.version(), 2);
         for (int i = 0; i < 2; i++) {
             byte[] segment = {(byte) i, 12};
-            transfers.upload(copy.id(), i, segment, Part.digest(segment));
+            writer.upload(copy.id(), i, segment, Part.digest(segment));
         }
         transfers.commit(copy.id(), "playlist");
         var before = current();
@@ -180,7 +182,7 @@ class DisplayMetadataTest {
         var wins = new AtomicInteger();
         Runnable rename = () -> rename(file, "latest");
         Runnable restore =
-                () -> transfers.restoreVersion(file.id(), file.revision(), old.version());
+                () -> historyService.restoreVersion(file.id(), file.revision(), old.version());
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = pool.submit(contender(rename, wins));
             var second = pool.submit(contender(restore, wins));

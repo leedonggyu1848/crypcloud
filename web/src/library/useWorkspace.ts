@@ -1,18 +1,12 @@
-import { folderOrder } from "./folderNames";
-import { sortFiles, type Sort } from "./sort";
-import { create } from "zustand";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { emptyFilters, filePredicate } from "./search";
-import { useLibrary } from "./useLibrary";
+import { useEffect, useRef, useState } from "react";
+import { useOperation } from "./useOperation";
+import { useSearch, emptyFilters } from "./features/search";
+import { allFiles } from "./sections";
 
-import type { UploadRow } from "./uploads";
-import { useNameIndex } from "./useNameIndex";
-import { lock } from "../vault/keys";
+import { useUploadDraft } from "./features/upload";
 import { usePreview } from "./usePreview";
-import { restore } from "../transfer/restore";
-import { visibleEntries, useLayout, type Panel, type View } from "./library";
-import type { Item } from "../api/schemas";
-import { requireFiles } from "./observations";
+
+import { useLayout, type Panel, type View } from "./library";
 function usePanelEffects(panel: Panel | undefined) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -27,200 +21,24 @@ function usePanelEffects(panel: Panel | undefined) {
   }, [panel]);
   return input;
 }
-export const usePercent = create<number>(() => 0);
-const reportProgress = (value: number) => usePercent.setState(value);
-function useOperation(
-  library: ReturnType<typeof useSearch>["library"],
-  warning: string | undefined,
-  opened: boolean,
-  panel: Panel | undefined,
-  item: View | undefined,
-  partial: boolean,
-  close: () => void,
-) {
-  const [message, notify] = useState(""),
-    [busy, wait] = useState(false);
-  const control = useRef(new AbortController());
-  useEffect(() => {
-    const stop = () => control.current.abort();
-    window.addEventListener("session-reset", stop);
-    return () => {
-      window.removeEventListener("session-reset", stop);
-      stop();
-      lock();
-    };
-  }, []);
-  async function execute(
-    job: (signal: AbortSignal) => Promise<unknown>,
-    keep: boolean,
-    refresh: boolean,
-    targets?: Item[],
-  ) {
-    if (busy) return;
-    control.current = new AbortController();
-    let dirty = partial;
-    wait(true);
-    notify("");
-    reportProgress(0);
-    try {
-      if (targets) await guard(targets, control.current.signal);
-      await job(control.current.signal);
-      dirty = true;
-      if (!keep) close();
-    } catch (e) {
-      if (e instanceof Error && e.name !== "AbortError")
-        notify(
-          e instanceof TypeError
-            ? "연결을 확인하고 다시 시도하세요."
-            : e.message,
-        );
-    } finally {
-      try {
-        if (refresh && dirty) await library.refetch();
-      } finally {
-        wait(false);
-        reportProgress(0);
-      }
-    }
-  }
-  useEffect(() => {
-    if (warning) control.current.abort();
-  }, [warning, control]);
-  async function guard(targets: Item[], signal: AbortSignal) {
-    if (warning) throw Error(warning);
-    if (!library.data || library.error || library.displayOnly)
-      throw Error("목록을 다시 확인한 뒤 시도하세요.");
-    await requireFiles(
-      { account: library.account, vaultId: library.data.vaultId, opened },
-      targets,
-      signal,
-    );
-  }
-  type Job = (signal: AbortSignal) => Promise<unknown>;
-  const run = (job: Job, keep = false, targets: Item[] = item ? [item] : []) =>
-    execute(job, keep, true, panel === "키 관리" ? undefined : targets);
-  const read = (job: Job, keep = false, targets: Item[] = []) =>
-    execute(job, keep, false, targets.length ? targets : undefined);
-  return {
-    busy,
-    progress: reportProgress,
-    notify,
-    message,
-    control,
-    guard,
-    run,
-    read,
-  };
-}
-function useSearch(
-  folder: string,
-  filter: number,
-  search: string,
-  multi: boolean,
-) {
-  const [filters, setFilters] = useState(emptyFilters);
-  const [sort, setSort] = useState<Sort>({
-    field: "modified",
-    ascending: false,
-  });
-  const custom = sort.field !== "modified" || sort.ascending;
-  const filtered = Object.values(filters).some(Boolean);
-  const library = useLibrary(
-    folder,
-    filter === 4,
-    custom || filtered || !!search.trim() || multi || filter !== 0,
-  );
-  const { vaultSearch } = library;
-  const { index, opened, setOpened, names, failed, page, warning } =
-    useNameIndex(library);
-  const { checked: data, validating, displayOnly } = page;
-  const descendingName = sort.field === "name" && !sort.ascending;
-  const results = useMemo(() => {
-    if (!vaultSearch) return undefined;
-    return index.status === "complete"
-      ? { ...index.search(search, descendingName), tree: index.folders }
-      : { items: [], dirs: [] };
-  }, [vaultSearch, index, search, descendingName]);
-  const entries = useMemo(
-    () => visibleEntries(data, folder, search, filter, names, failed, results),
-    [data, folder, search, filter, names, failed, results],
-  );
-
-  const dirs = useMemo(
-    () =>
-      vaultSearch
-        ? entries.dirs
-        : entries.dirs.toSorted(folderOrder(descendingName)),
-    [vaultSearch, entries.dirs, descendingName],
-  );
-
-  const hasNextPage = library.hasNextPage || (validating && !vaultSearch);
-  const sorting = custom && hasNextPage;
-  const items = useMemo(() => {
-    if (sorting) return [];
-    const visible = filtered
-      ? entries.items.filter(filePredicate(filters))
-      : entries.items;
-    // The vault index owns its decrypted names independently of the folder.
-    if (vaultSearch && sort.field === "name") return visible;
-    // Local pages already follow the default server cursor order.
-    return custom || vaultSearch ? sortFiles(visible, sort, names) : visible;
-  }, [
-    entries.items,
-    filtered,
-    filters,
-    sorting,
-    custom,
-    vaultSearch,
-    sort,
-    names,
-  ]);
-  return {
-    sort,
-    setSort,
-    sorting,
-    ...entries,
-    library: {
-      ...library,
-      data,
-      displayOnly,
-      validating,
-      hasNextPage,
-      syncing: validating || library.syncing,
-    },
-    warning,
-    index,
-    opened,
-    setOpened,
-    items,
-    dirs: filtered ? [] : dirs,
-    filters,
-    filtered,
-    setFilters,
-  };
-}
 export function useWorkspace(logout: () => Promise<void>) {
   const layout = useLayout();
   const [folder, go] = useState(""),
-    [filter, choose] = useState(0),
+    [filter, choose] = useState(allFiles),
     [search, query] = useState("");
-  const [panel, show] = useState<Panel>(),
-    [item, pick] = useState<View>(),
-    [editingId, edit] = useState<string>();
-  const [uploads, setUploads] = useState<UploadRow[]>([]);
-  const [protectFolders, setProtectFolders] = useState(false);
-  const [stream, enableStream] = useState(false);
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
   const { library, ...results } = useSearch(folder, filter, search, multi);
   const { opened, setFilters, trash } = results;
+  const dialog = useDialog();
+  const { panel, show, item, editingId } = dialog;
   const input = usePanelEffects(panel);
   const partial =
-    panel === "새 폴더" ||
-    panel === "폴더 관리" ||
-    panel === "업로드" ||
-    panel === "파일 정보" ||
+    panel === "newFolder" ||
+    panel === "folder" ||
+    panel === "upload" ||
+    panel === "file" ||
     multi ||
     trash;
   const operation = useOperation(
@@ -236,16 +54,10 @@ export function useWorkspace(logout: () => Promise<void>) {
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
   const { open, preview, display } = usePreview(needsKey, show, read, progress);
   function close() {
-    enableStream(false);
-    setProtectFolders(false);
-    show(undefined);
+    dialog.reset();
     display(undefined);
-    setUploads([]);
-
-    pick(undefined);
-    edit(undefined);
   }
-  function nav(id: string, section = 0) {
+  function nav(id: string, section = allFiles) {
     toggle(false);
     mark(new Set());
     // The index can include folders created after the browse tree was loaded.
@@ -257,26 +69,6 @@ export function useWorkspace(logout: () => Promise<void>) {
     query("");
     notify("");
   }
-  function start(batch: File[], replacement?: View) {
-    notify("");
-    pick(replacement);
-    if (!batch.some((file) => file.webkitRelativePath))
-      setProtectFolders(false);
-    setUploads(batch.map((file) => ({ file, secure: true, status: "대기" })));
-    show("업로드");
-  }
-
-  function save(f: View) {
-    if (needsKey(f)) {
-      show("키 관리");
-      return;
-    }
-    void read(
-      (signal) => restore({ ...f, name: f.display }, signal, progress),
-      false,
-      [f],
-    );
-  }
   return {
     ...results,
     ...library,
@@ -285,22 +77,12 @@ export function useWorkspace(logout: () => Promise<void>) {
     filter,
     search,
     query,
-    panel,
-    show,
-    item,
-    pick,
+    ...dialog,
     dir: editingId
       ? results.folders.find((f) => f.id === editingId)
       : undefined,
-    edit,
     ...operation,
-    uploads,
-    setUploads,
     preview,
-    protectFolders,
-    setProtectFolders,
-    stream,
-    enableStream,
     input,
     selected,
     mark,
@@ -308,11 +90,32 @@ export function useWorkspace(logout: () => Promise<void>) {
     toggle,
     close,
     nav,
-    start,
+    start: (batch: File[], replacement?: View) => {
+      notify("");
+      dialog.start(batch, replacement);
+    },
     needsKey,
-    save,
     open,
     logout,
   };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;
+
+function useDialog() {
+  const [panel, show] = useState<Panel>(),
+    [item, pick] = useState<View>(),
+    [editingId, edit] = useState<string>();
+  const { prepare, reset: clearUpload, ...draft } = useUploadDraft();
+  function reset() {
+    clearUpload();
+    show(undefined);
+    pick(undefined);
+    edit(undefined);
+  }
+  function start(batch: File[], replacement?: View) {
+    pick(replacement);
+    prepare(batch);
+    show("upload");
+  }
+  return { panel, show, item, pick, editingId, edit, ...draft, start, reset };
+}

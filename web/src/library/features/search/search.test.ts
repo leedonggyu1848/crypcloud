@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { emptyFilters, filePredicate } from "./search";
-import type { Item } from "../api/schemas";
+import type { Item } from "../../../api/schemas";
 
 test("combine inclusive local modification days, byte bounds, type and protection", () => {
   const file: Item = {
@@ -19,7 +19,7 @@ test("combine inclusive local modification days, byte bounds, type and protectio
     favorite: false,
   };
   const matches = filePredicate({
-    kind: "2",
+    kind: "image",
     mode: "PLAIN",
     min: "64",
     max: "65",

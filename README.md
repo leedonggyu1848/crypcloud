@@ -69,6 +69,8 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 
 `transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 `Transfers`가 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
 
+[PartWriter](backend/src/main/java/io/crypcloud/transfer/PartWriter.java)는 조각과 썸네일을 저장하고, [VersionHistory](backend/src/main/java/io/crypcloud/transfer/VersionHistory.java)는 이전 버전 조회·복원과 교체된 원본의 만료 처리를 맡는다. 두 서비스는 소유자 범위의 조회와 잠금에 `ContentReader`를 사용한다.
+
 ### 웹
 
 | 경로 | 역할 |
@@ -79,6 +81,16 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 | [media](web/src/media) | 썸네일 생성, MP4 분할, 기기 내 변환, HLS·DASH 재생 |
 | [api](web/src/api) | HTTP·CSRF 처리, 런타임 스키마, [OpenAPI](web/openapi.json) 기반 [Orval 클라이언트](web/src/api/generated/client.ts) |
 | [shared](web/src/shared) | 브라우저에서 파일 저장과 SHA-256 계산에 쓰는 공통 함수 |
+
+파일 탐색 기능은 [library/features](web/src/library/features) 아래에서 기능별로 관리한다. 다른 모듈에서 호출하는 기능은 디렉터리의 `index.ts`로 공개한다. [경계 검사](web/scripts/check-boundaries.mts)가 상대 경로로 다른 기능의 내부 파일을 가져오면 `npm run lint`를 실패시킨다.
+
+| 기능 안에 추가할 파일 | 자동으로 연결되는 위치 |
+|---|---|
+| [section.ts](web/src/library/features/favorite/section.ts) | 사이드바 항목, 파일 필터 조건, 목록 배지. 메뉴 ID는 고유해야 한다. |
+| [actions.tsx](web/src/library/features/download/actions.tsx) | [ActionSlot](web/src/library/ActionSlot.tsx) 이름과 일치하는 컴포넌트를 내보내면 해당 위치에 표시된다. |
+| [panel.ts](web/src/library/features/move/panel.ts) | `feature:`로 시작하는 고유 ID와 제목, 본문 컴포넌트를 등록한다. 버튼에서 `state.show(id)`로 연다. |
+
+검색 조건은 [search.ts](web/src/library/features/search/search.ts)의 `criteria`에 입력 형식과 판별 함수를 함께 정의한다. 초기값과 화면 입력 필드는 이 정의에서 생성한다. 파일 변경 작업에는 기존 `state.run`을 사용하고 여러 파일을 변경할 때는 대상 목록을 넘겨 리비전을 검증한다.
 
 웹 단위 테스트는 대상 코드 옆에 `*.test.ts`로 두고, 브라우저 통합 테스트는 [e2e](web/e2e)에 둔다. [Oxlint](web/.oxlintrc.json)는 전송이나 미디어 처리 코드가 파일 탐색 화면을 직접 가져오는 등의 역방향 참조를 검사한다.
 
@@ -136,9 +148,9 @@ java -jar backend/build/libs/crypcloud.jar
 
 | 대상 | 도구와 실패 기준 |
 |---|---|
-| Java | javac 경고를 오류로 처리한다. Spotless, Checkstyle, PMD, SpotBugs를 실행한다. 파일 350줄, 메서드 65줄, 매개변수 7개, 순환 복잡도 10이 상한이다. |
+| Java | javac 경고를 오류로 처리한다. Spotless, Checkstyle, PMD, SpotBugs를 실행한다. 파일 300줄, 메서드 65줄, 매개변수 7개, 순환 복잡도 10이 상한이다. |
 | 백엔드 테스트 | JaCoCo 전체 줄 88%, 분기 70%, 메서드 80% 이상을 요구한다. |
-| 웹 | Prettier, TypeScript strict, 타입 기반 Oxlint와 Stylelint를 실행한다. 린트 경고는 허용하지 않는다. 파일 350줄, 함수 115줄, 중첩 깊이 3, 순환 복잡도 12가 상한이다. |
+| 웹 | Prettier, TypeScript strict, 타입 기반 Oxlint와 Stylelint를 실행한다. 린트 경고는 허용하지 않는다. 빈 줄과 주석을 제외하고 파일 300줄, 함수 80줄, 중첩 깊이 3, 순환 복잡도 10가 상한이다. |
 | 웹 단위 테스트 | Vitest로 `library`, `folders`, `resume`, `parts`, `schemas`, `http` 각 파일의 줄·구문·함수 90%, 분기 80% 이상을 요구한다. 화면과 워커를 포함한 전체 앱의 수치와는 구분한다. |
 
 수동으로 포맷을 고칠 때는 `web`에서 `npm run format`, `backend`에서 `./gradlew spotlessApply`를 실행한다. 로컬 보고서는 `web/coverage/`와 `backend/build/reports/`에 생성된다. 생성된 API 코드는 포맷과 린트 대상에서 제외하고 타입 검사와 재생성 비교로 검증한다. SpotBugs에서 ORM이 직접 매핑하는 필드의 미사용 경고는 [명시한 필드](backend/config/spotbugs.xml)에 한해 제외한다. 사용자 영상의 자막과 파일 드롭 영역에는 [접근성 규칙 예외](web/.oxlintrc.json)를 한정해 둔다.

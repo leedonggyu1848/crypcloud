@@ -1,5 +1,5 @@
-import { nameKey } from "./names";
-import type { View } from "./library";
+import { nameKey } from "../../names";
+import type { View } from "../../library";
 
 export type Sort = { field: "modified" | "size" | "name"; ascending: boolean };
 const collator = new Intl.Collator("ko", { numeric: true });

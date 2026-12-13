@@ -180,6 +180,13 @@ async function conversion(
   return job;
 }
 
+function compatibleCodecs(
+  video: string | null,
+  audio: string | null | undefined,
+  hasAudio: boolean,
+) {
+  return video === "avc" && (!hasAudio || audio === "aac");
+}
 function describe(
   video: string | null,
   audio: string | null | undefined,
@@ -188,6 +195,9 @@ function describe(
   return (
     (video ?? "미확인") + (hasAudio ? " / " + (audio ?? "미확인") : " · 무음")
   );
+}
+function validDuration(duration: number) {
+  return duration > 0 && duration <= 19999 * interval;
 }
 export async function inspect(
   file: File,
@@ -212,12 +222,11 @@ export async function inspect(
     if (
       !profile &&
       (await input.getFormat()) === MP4 &&
-      v === "avc" &&
-      (!audio || a === "aac")
+      compatibleCodecs(v, a, !!audio)
     )
       return plan;
     const target = profile ?? standard;
-    if (!(duration > 0 && duration <= 19999 * interval))
+    if (!validDuration(duration))
       return {
         ...plan,
         bytes: 0,

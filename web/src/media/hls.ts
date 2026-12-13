@@ -12,7 +12,7 @@ import {
   type Playback,
   type TransferSample,
 } from "./playback";
-import type { Stream, StreamEvents } from "./Video";
+import type { Stream, StreamEvents } from "./stream";
 
 function playlist(durations: number[]) {
   return [
@@ -130,6 +130,55 @@ function limitForward(
   video.addEventListener("timeupdate", update, { signal });
 }
 
+function measureTransfers(
+  segment: Playback["segment"],
+  video: HTMLVideoElement,
+  signal: AbortSignal,
+  events?: StreamEvents,
+) {
+  let generation = 0;
+  const pending = new Map<number, TransferSample>();
+  const read: Playback["segment"] = (index, request) =>
+    segment(
+      index,
+      request,
+      events && index
+        ? {
+            generation,
+            onTransfer(sample) {
+              if (!signal.aborted && sample.generation === generation)
+                pending.set(index, sample);
+            },
+          }
+        : undefined,
+    );
+  function track(hls: HlsPlayer) {
+    hls.on(Events.FRAG_BUFFERED, (_, { frag }) => {
+      if (signal.aborted || typeof frag.sn !== "number") return;
+      const index = frag.sn + 1;
+      const sample = pending.get(index);
+      pending.delete(index);
+      if (sample && !video.seeking)
+        events?.onBuffered(sample, bufferedAhead(video));
+    });
+    function seek() {
+      generation++;
+      pending.clear();
+      events?.onSeek();
+      hls.stopLoad();
+      hls.startLoad(video.currentTime);
+    }
+    // HLS seeks to startPosition itself while attaching a new source.
+    video.addEventListener(
+      "loadeddata",
+      () => {
+        video.addEventListener("seeking", seek, { signal });
+      },
+      { once: true, signal },
+    );
+  }
+  return { read, track };
+}
 export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
   const { timeline, segment } = playback;
   const list = playlist(timeline.map(({ duration }) => duration));
@@ -153,12 +202,11 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
     start?: number,
     onFailure?: (error?: PlaybackError) => void,
   ) => {
-    let stopped = false;
+    const checks = new AbortController();
     const fatal = (error?: PlaybackError) => {
-      if (!stopped) onFailure?.(error);
+      if (!checks.signal.aborted) onFailure?.(error);
     };
     previewFailure = fatal;
-    const checks = new AbortController();
     let timer: number;
     async function check() {
       try {
@@ -167,25 +215,16 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
       } catch (error) {
         if (terminal(error)) return fatal(error);
       }
-      if (!stopped) timer = window.setTimeout(() => void check(), 4000);
+      if (!checks.signal.aborted)
+        timer = window.setTimeout(() => void check(), 4000);
     }
     timer = window.setTimeout(() => void check(), 4000);
-    let generation = 0;
-    const pending = new Map<number, TransferSample>();
-    const read: Playback["segment"] = (index, signal) =>
-      segment(
-        index,
-        signal,
-        events && index
-          ? {
-              generation,
-              onTransfer(sample) {
-                if (!stopped && sample.generation === generation)
-                  pending.set(index, sample);
-              },
-            }
-          : undefined,
-      );
+    const { read, track } = measureTransfers(
+      segment,
+      video,
+      checks.signal,
+      events,
+    );
     const hls = new HlsPlayer({
       loader: loader(list, read, fatal),
       startPosition: start ?? -1,
@@ -204,33 +243,10 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
             : undefined,
         );
     });
-    hls.on(Events.FRAG_BUFFERED, (_, { frag }) => {
-      if (stopped || typeof frag.sn !== "number") return;
-      const index = frag.sn + 1;
-      const sample = pending.get(index);
-      pending.delete(index);
-      if (sample && !video.seeking)
-        events?.onBuffered(sample, bufferedAhead(video));
-    });
-    function seek() {
-      generation++;
-      pending.clear();
-      events?.onSeek();
-      hls.stopLoad();
-      hls.startLoad(video.currentTime);
-    }
-    // HLS seeks to startPosition itself while attaching a new source.
-    video.addEventListener(
-      "loadeddata",
-      () => {
-        video.addEventListener("seeking", seek, { signal: checks.signal });
-      },
-      { once: true, signal: checks.signal },
-    );
+    track(hls);
     hls.attachMedia(video);
     hls.loadSource(location.origin + "/local/stream.m3u8");
     return () => {
-      stopped = true;
       clearTimeout(timer);
       checks.abort();
       hls.destroy();

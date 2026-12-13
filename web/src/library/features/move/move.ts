@@ -1,6 +1,6 @@
-import { moveFiles } from "../api/generated/client";
-import { ApiError } from "../api/http";
-import type { Item } from "../api/schemas";
+import { moveFiles } from "../../../api/generated/client";
+import { ApiError } from "../../../api/http";
+import type { Item } from "../../../api/schemas";
 
 export async function moveSelection(
   batch: Pick<Item, "id" | "revision">[],

@@ -112,7 +112,7 @@ async function sendFile(
   beforeCommit?: () => Promise<void>,
 ) {
   const mode = secure ? "ENCRYPTED" : "PLAIN";
-  const mime = file.type || "application/octet-stream";
+  const mime = uploadMime(file);
   const previous = checkpoint
     ? await recover(checkpoint, signal, vaultId)
     : undefined;
@@ -260,4 +260,8 @@ async function sendParts({
       progress((i + 1) / count);
     },
   );
+}
+
+function uploadMime(file: File) {
+  return file.type || "application/octet-stream";
 }

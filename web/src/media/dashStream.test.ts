@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { withDash, type DashPlayback } from "./dashStream";
 import { PlaybackError } from "./playback";
-import type { Stream } from "./Video";
+import type { Stream } from "./stream";
 
 afterEach(() => vi.unstubAllGlobals());
 

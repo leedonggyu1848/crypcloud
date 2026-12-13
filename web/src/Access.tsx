@@ -93,46 +93,7 @@ export default function Access({ enabled, ready, error, refresh }: Props) {
           await submit(new FormData(e.currentTarget));
         }}
       >
-        <h1>
-          <Layers />
-          CrypCloud {create && "회원가입"}
-        </h1>
-        {create && (
-          <p>
-            아이디는 영문 소문자, 숫자, 밑줄, 하이픈 3~32자입니다. 비밀번호는
-            12자 이상, UTF-8 72바이트 이하입니다. 암호화 키 파일은 로그인
-            비밀번호와 별도로 생성하고 백업하세요.
-          </p>
-        )}
-        <label>
-          아이디
-          <input
-            name="username"
-            autoComplete="username"
-            required
-            defaultValue={create ? "" : name}
-          />
-        </label>
-        <label>
-          비밀번호
-          <input
-            type="password"
-            name="password"
-            autoComplete={create ? "new-password" : "current-password"}
-            required
-          />
-        </label>
-        {create && (
-          <label>
-            비밀번호 확인
-            <input
-              type="password"
-              name="confirm"
-              autoComplete="new-password"
-              required
-            />
-          </label>
-        )}
+        <Credentials create={create} name={name} />
         <button className="primary" disabled={!ready || busy}>
           {busy ? "처리 중…" : create ? "가입하기" : "로그인"}
         </button>
@@ -151,5 +112,53 @@ export default function Access({ enabled, ready, error, refresh }: Props) {
         <p role="alert">{error ? "서버 연결을 확인하세요." : message}</p>
       </form>
     </main>
+  );
+}
+
+function Credentials({ create, name }: { create: boolean; name: string }) {
+  return (
+    <>
+      {" "}
+      <h1>
+        <Layers />
+        CrypCloud {create && "회원가입"}
+      </h1>
+      {create && (
+        <p>
+          아이디는 영문 소문자, 숫자, 밑줄, 하이픈 3~32자입니다. 비밀번호는 12자
+          이상, UTF-8 72바이트 이하입니다. 암호화 키 파일은 로그인 비밀번호와
+          별도로 생성하고 백업하세요.
+        </p>
+      )}
+      <label>
+        아이디
+        <input
+          name="username"
+          autoComplete="username"
+          required
+          defaultValue={create ? "" : name}
+        />
+      </label>
+      <label>
+        비밀번호
+        <input
+          type="password"
+          name="password"
+          autoComplete={create ? "new-password" : "current-password"}
+          required
+        />
+      </label>
+      {create && (
+        <label>
+          비밀번호 확인
+          <input
+            type="password"
+            name="confirm"
+            autoComplete="new-password"
+            required
+          />
+        </label>
+      )}
+    </>
   );
 }

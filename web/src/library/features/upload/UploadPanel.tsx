@@ -1,29 +1,25 @@
+import { sendUploads } from "./sendUploads";
 import { FilePlus, FolderOpen, KeyRound, Upload, Info } from "lucide-react";
-import { hasDuplicate } from "./duplicates";
-import { uploadBatch } from "./uploads";
+import { hasDuplicate } from "../../duplicates";
 import { useEffect, useState, useMemo } from "react";
-import type { WorkspaceState } from "./useWorkspace";
-import { upload } from "../transfer/upload";
-import { thumbnail } from "../media/thumbnail";
-import { folderResolver, importProblem } from "./folders";
-import type { VideoOptions } from "../media/packageVideo";
-import { generateCopies } from "./generateCopies";
+import type { WorkspaceState } from "../../useWorkspace";
+import { importProblem } from "../../folders";
+import type { VideoOptions } from "../../../media/packageVideo";
 import { useVideoPlans } from "./useVideoPlans";
 import { Protection } from "./Protection";
 
-function FilePicker({
+type PickerProps = Pick<
+  WorkspaceState,
+  "busy" | "item" | "start" | "uploads" | "folder" | "folders" | "opened"
+> & { blocked: boolean };
+function useDuplicateNotice({
   blocked,
-  busy,
   item,
-  start,
   uploads,
   folder,
   folders,
   opened,
-}: Pick<
-  WorkspaceState,
-  "busy" | "item" | "start" | "uploads" | "folder" | "folders" | "opened"
-> & { blocked: boolean }) {
+}: PickerProps) {
   const [check, setCheck] = useState<{
     uploads: typeof uploads;
     notice: string;
@@ -58,6 +54,13 @@ function FilePicker({
     void checkNames();
     return () => controller.abort();
   }, [blocked, item, uploads, folder, folders, opened]);
+
+  return notice;
+}
+
+function FilePicker(props: PickerProps) {
+  const { busy, item, start, uploads, blocked } = props;
+  const notice = useDuplicateNotice(props);
   return (
     <>
       <div
@@ -172,7 +175,7 @@ export function UploadPanel(state: WorkspaceState) {
       {!!pending.length &&
         (!problem || problem.unlock) &&
         (needsKey ? (
-          <button disabled={busy} onClick={() => show("키 관리")}>
+          <button disabled={busy} onClick={() => show("keys")}>
             <KeyRound />
             {problem?.unlock ? "키 잠금 해제" : "키 설정"}
           </button>
@@ -192,20 +195,7 @@ function UploadButton({
   state: WorkspaceState;
   count: number;
 }) {
-  const {
-    setUploads,
-    uploads,
-    busy,
-    run,
-    folder,
-    folders,
-    progress,
-    data,
-    item,
-    stream,
-    nav,
-    notify,
-  } = state;
+  const { busy, item, data, run, stream } = state;
   return (
     <button
       disabled={busy || !data || (stream && !plans)}
@@ -215,62 +205,7 @@ function UploadButton({
           window.confirm(
             "원본을 교체할까요? 보호 방식이 같으면 현재 이름을 유지하고, 바뀌면 새 원본의 이름을 사용합니다. 이전 원본은 24시간 보관되며 이미 받은 사본은 그대로 남습니다.",
           )) &&
-        run(async (signal) => {
-          let failed = false;
-          const results: string[] = [];
-          const resolve = folderResolver(folder, folders, state.protectFolders);
-          await uploadBatch(
-            uploads,
-            signal,
-            progress,
-            setUploads,
-            async (row, report, saved, resumable) => {
-              const { file: f, secure } = row;
-              signal.throwIfAborted();
-              const plan = plans?.get(f);
-              const copy = plan && (row.heights?.length || !plan.base.problem);
-              const v = await upload(
-                f,
-                await resolve(f, signal),
-                secure,
-                signal,
-                (n) => report(copy ? n / 2 : n),
-                data!.vaultId,
-                item,
-                resumable,
-                item ? () => state.guard([item], signal) : undefined,
-              );
-              saved();
-              if (copy) {
-                const outcomes = await generateCopies(
-                  row,
-                  plan,
-                  v,
-                  signal,
-                  (n) => report(0.5 + n / 2),
-                );
-                if (outcomes.length)
-                  results.push(f.name + " · " + outcomes.join(" · "));
-              }
-              if (!secure)
-                await thumbnail(f, v, signal).catch(() => {
-                  if (!signal.aborted) failed = true;
-                });
-            },
-            (file) => {
-              const options = plans?.get(file);
-              return (
-                !!options &&
-                (!options.base.problem ||
-                  options.qualities.some(({ plan }) => !plan.problem))
-              );
-            },
-          );
-          nav(folder);
-          if (results.length) notify("원본 저장 완료 · " + results.join(" / "));
-          else if (failed)
-            notify("원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.");
-        })
+        run((signal) => sendUploads(state, plans, signal))
       }
     >
       <Upload />

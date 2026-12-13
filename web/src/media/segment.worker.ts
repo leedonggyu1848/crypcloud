@@ -26,20 +26,10 @@ type Movie = Awaited<ReturnType<typeof readIndex>>;
 function validDurations(values: number[]) {
   return values.length > 0 && values.every((d) => Number.isFinite(d) && d > 0);
 }
-function trackPlan(movie: Movie) {
-  const info = movie.getInfo();
-  const [video] = info.videoTracks,
-    [audio] = info.audioTracks;
-  if (
-    !video?.codec.startsWith("avc1") ||
-    (audio && !audio.codec.startsWith("mp4a.40.")) ||
-    info.isFragmented
-  )
-    throw Error("지원하지 않는 코덱");
-  const tracks = (audio ? [video, audio] : [video]).map(({ id, timescale }) => {
-    movie.setSegmentOptions(id, null, {});
-    return { id, timescale, samples: movie.getTrackSamplesInfo(id) };
-  });
+function segmentTimes(
+  movie: Movie,
+  video: ReturnType<Movie["getInfo"]>["videoTracks"][number],
+) {
   const cuts: number[] = [];
   let prev = 0;
   for (const sample of movie.getTrackSamplesInfo(video.id)) {
@@ -58,6 +48,23 @@ function trackPlan(movie: Movie) {
     return seconds;
   });
   if (!validDurations(durations)) throw Error("재생 시간 오류");
+  return { cuts, durations };
+}
+function trackPlan(movie: Movie) {
+  const info = movie.getInfo();
+  const [video] = info.videoTracks,
+    [audio] = info.audioTracks;
+  if (
+    !video?.codec.startsWith("avc1") ||
+    (audio && !audio.codec.startsWith("mp4a.40.")) ||
+    info.isFragmented
+  )
+    throw Error("지원하지 않는 코덱");
+  const tracks = (audio ? [video, audio] : [video]).map(({ id, timescale }) => {
+    movie.setSegmentOptions(id, null, {});
+    return { id, timescale, samples: movie.getTrackSamplesInfo(id) };
+  });
+  const { cuts, durations } = segmentTimes(movie, video);
   return {
     tracks,
     cuts,

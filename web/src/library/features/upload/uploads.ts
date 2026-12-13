@@ -1,4 +1,4 @@
-import type { Quality } from "../media/renditions";
+import type { Quality } from "../../../media/renditions";
 export type UploadRow = {
   file: File;
   secure: boolean;
@@ -33,10 +33,11 @@ export async function uploadBatch(
     next = 0,
     total = 0;
   const failures: unknown[] = [];
+  const take = (primary: boolean) =>
+    primary && video < media.length ? media[video++] : ordinary[next++];
   const worker = async (primary: boolean) => {
     while (!failures.length && !signal.aborted) {
-      const task =
-        primary && video < media.length ? media[video++] : ordinary[next++];
+      const task = take(primary);
       if (!task) break;
       const { row, index } = task;
       let current = 0;

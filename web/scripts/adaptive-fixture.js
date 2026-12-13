@@ -3,6 +3,21 @@ import { createRoot } from "react-dom/client";
 import Player from "../src/media/Player";
 
 const root = createRoot(document.getElementById("root"));
+function observeTones(video, onTone) {
+  const audio = new AudioContext();
+  const meter = audio.createAnalyser();
+  meter.fftSize = 512;
+  audio
+    .createMediaElementSource(video)
+    .connect(meter)
+    .connect(audio.destination);
+  const waveform = new Float32Array(meter.fftSize);
+  const timer = setInterval(() => {
+    meter.getFloatTimeDomainData(waveform);
+    if (waveform.some((v) => Math.abs(v) > 0.04)) onTone(video.currentTime);
+  }, 10);
+  return () => clearInterval(timer);
+}
 /** @param {import("../src/api/schemas").Item} file
  * @param {import("../src/media/playback").Copy[]} copies */
 window.mount = (file, copies, dash = false) => {
@@ -38,14 +53,7 @@ window.mount = (file, copies, dash = false) => {
     video.addEventListener("waiting", wait);
     video.addEventListener("emptied", wait);
     video.addEventListener("playing", resume);
-    const audio = new AudioContext();
-    const meter = audio.createAnalyser();
-    meter.fftSize = 512;
-    audio
-      .createMediaElementSource(video)
-      .connect(meter)
-      .connect(audio.destination);
-    const waveform = new Float32Array(meter.fftSize);
+    const stopTones = observeTones(video, (time) => record(tones, time));
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -67,13 +75,8 @@ window.mount = (file, copies, dash = false) => {
       video.requestVideoFrameCallback(frame);
     }
     video.requestVideoFrameCallback(frame);
-    const timer = setInterval(() => {
-      meter.getFloatTimeDomainData(waveform);
-      if (waveform.some((v) => Math.abs(v) > 0.04))
-        record(tones, video.currentTime);
-    }, 10);
     video.addEventListener("ended", () => {
-      clearInterval(timer);
+      stopTones();
       const offsets = [];
       for (const [marker, time] of flashes) {
         if (tones.has(marker))

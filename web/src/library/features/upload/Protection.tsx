@@ -1,10 +1,11 @@
+import type { UploadRow } from "./uploads";
 import { Info, Lock, LockOpen } from "lucide-react";
-import type { WorkspaceState } from "./useWorkspace";
-import { size } from "./library";
+import type { WorkspaceState } from "../../useWorkspace";
+import { size } from "../../library";
 import { isVideo } from "./useVideoPlans";
-import type { VideoOptions } from "../media/packageVideo";
-import type { Quality } from "../media/renditions";
-import type { VideoPlan } from "../media/transcode";
+import type { VideoOptions } from "../../../media/packageVideo";
+import type { Quality } from "../../../media/renditions";
+import type { VideoPlan } from "../../../media/transcode";
 
 function QualityOptions({
   options,
@@ -77,6 +78,62 @@ function VideoAdvice({
   );
 }
 
+function ProtectionRow({
+  row: { file: f, secure, status, resumable, heights = [] },
+  busy,
+  options,
+  offer,
+  change,
+}: {
+  row: UploadRow;
+  busy: boolean;
+  options?: VideoOptions;
+  offer: boolean;
+  change: (
+    patch: Partial<Pick<UploadRow, "heights" | "secure" | "resumable">>,
+  ) => void;
+}) {
+  return (
+    <div className="upload-row">
+      <span>
+        {f.webkitRelativePath || f.name}
+        <small>
+          {size(f.size)} · {status}
+        </small>
+        {offer && (
+          <VideoAdvice plan={options?.base} selected={!!heights.length} />
+        )}
+      </span>
+      {secure ? <Lock /> : <LockOpen />}
+      <select
+        aria-label={f.name + " 보호 방식"}
+        disabled={busy || status === "저장 완료"}
+        value={secure ? "secure" : "plain"}
+        onChange={(e) =>
+          change({ secure: e.target.value === "secure", resumable: false })
+        }
+      >
+        <option value="secure">암호화</option>
+        <option value="plain">비암호화</option>
+      </select>
+      {resumable && (
+        <small>
+          이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
+          선택하면 이어서 올릴 수 있습니다.
+        </small>
+      )}
+      {offer && (
+        <QualityOptions
+          options={options}
+          heights={heights}
+          busy={busy}
+          change={(next) => change({ heights: next })}
+        />
+      )}
+    </div>
+  );
+}
+
 export function Protection({
   plans,
   uploads,
@@ -92,66 +149,22 @@ export function Protection({
     stream && status !== "저장 완료" && isVideo(file);
   return (
     <>
-      {uploads.map(
-        ({ file: f, secure, status, resumable, heights = [] }, i) => (
-          <div key={i} className="upload-row">
-            <span>
-              {f.webkitRelativePath || f.name}
-              <small>
-                {size(f.size)} · {status}
-              </small>
-              {offer(f, status) && (
-                <VideoAdvice
-                  plan={plans?.get(f)?.base}
-                  selected={!!heights.length}
-                />
-              )}
-            </span>
-            {secure ? <Lock /> : <LockOpen />}
-            <select
-              aria-label={f.name + " 보호 방식"}
-              disabled={busy || status === "저장 완료"}
-              value={secure ? "secure" : "plain"}
-              onChange={(e) =>
-                setUploads(
-                  uploads.map((row, j) =>
-                    j === i
-                      ? {
-                          ...row,
-                          secure: e.target.value === "secure",
-                          resumable: false,
-                        }
-                      : row,
-                  ),
-                )
-              }
-            >
-              <option value="secure">암호화</option>
-              <option value="plain">비암호화</option>
-            </select>
-            {resumable && (
-              <small>
-                이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
-                선택하면 이어서 올릴 수 있습니다.
-              </small>
-            )}
-            {offer(f, status) && (
-              <QualityOptions
-                options={plans?.get(f)}
-                heights={heights}
-                busy={busy}
-                change={(next) =>
-                  setUploads(
-                    uploads.map((row, j) =>
-                      i === j ? { ...row, heights: next } : row,
-                    ),
-                  )
-                }
-              />
-            )}
-          </div>
-        ),
-      )}
+      {uploads.map((row, i) => (
+        <ProtectionRow
+          key={i}
+          row={row}
+          busy={busy}
+          options={plans?.get(row.file)}
+          offer={offer(row.file, row.status)}
+          change={(patch) =>
+            setUploads(
+              uploads.map((entry, j) =>
+                i === j ? { ...entry, ...patch } : entry,
+              ),
+            )
+          }
+        />
+      ))}
       {uploads.some(({ file: f }) => isVideo(f)) && (
         <div className="flex">
           <label className="stream">

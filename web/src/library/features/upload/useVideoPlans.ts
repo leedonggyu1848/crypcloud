@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import type { WorkspaceState } from "./useWorkspace";
-import { inspectOptions, type VideoOptions } from "../media/packageVideo";
+import type { WorkspaceState } from "../../useWorkspace";
+import { inspectOptions, type VideoOptions } from "../../../media/packageVideo";
 
 export function isVideo(file: File) {
   return (

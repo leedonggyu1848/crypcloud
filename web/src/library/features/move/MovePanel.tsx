@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { moveSelection } from "./move";
-import type { WorkspaceState } from "./useWorkspace";
+import type { WorkspaceState } from "../../useWorkspace";
 
 export function MovePanel({
   items,

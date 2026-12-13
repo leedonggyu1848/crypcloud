@@ -1,4 +1,4 @@
-import { packageVideo, type VideoOptions } from "../media/packageVideo";
+import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import type { UploadRow } from "./uploads";
 
 export async function generateCopies(
