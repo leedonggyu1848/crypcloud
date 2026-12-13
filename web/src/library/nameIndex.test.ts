@@ -93,6 +93,21 @@ test("complete raw cursors, deduplicate IDs, and order mixed names across folder
     nameIndex("user", data, new Map(), new Set()).search("report").items,
   ).toHaveLength(2);
 });
+test("conflicting duplicate rows never overwrite an earlier observation", async () => {
+  const first = files[0]!;
+  const changed = { ...first, version: crypto.randomUUID() };
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(page([first, changed]))
+      .mockResolvedValueOnce(page(files.slice(0, 200)))
+      .mockResolvedValueOnce(page([changed])),
+  );
+  const signal = new AbortController().signal;
+  await expect(loadIndex(vault, signal)).rejects.toThrow("변경을 중지");
+  await expect(loadIndex(vault, signal)).rejects.toThrow("변경을 중지");
+});
 test("reject a changed store, repeated cursor or cancelled last page", async () => {
   const fetch = vi
     .fn()

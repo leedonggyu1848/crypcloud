@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useInfiniteQuery,
   useQueries,
@@ -6,10 +6,33 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { directorySchema, type Item } from "../api/schemas";
+import {
+  directorySchema,
+  type Item,
+  type Library,
+  type Folder,
+} from "../api/schemas";
 import { activeAccount } from "../api/http";
-import { loadIndex, loadPage, nextCursor, StoreChanged } from "./pages";
+import {
+  appendFiles,
+  loadIndex,
+  loadPage,
+  nextCursor,
+  StoreChanged,
+} from "./pages";
+import { MetadataConflict } from "../shared/highWater";
 import { directories } from "../api/generated/client";
+
+function combine(pages: Library[] | undefined, folders: Folder[] | undefined) {
+  const head = pages?.[0];
+  if (!head || !folders) return undefined;
+  const files = new Map<string, Item>();
+  for (const page of pages) {
+    if (page.vaultId !== head.vaultId || !appendFiles(files, page.files))
+      return new MetadataConflict();
+  }
+  return { ...head, folders, files: [...files.values()] };
+}
 
 export function useLibrary(folder: string, trash: boolean, all: boolean) {
   const client = useQueryClient();
@@ -33,7 +56,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     getNextPageParam: (last) => nextCursor(last.files),
   });
   const indexState = useIndexQuery(account, pages?.pages[0]?.vaultId);
-  const more = useRef<HTMLButtonElement>(null);
+  const [sentinel, more] = useState<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (indexState.vaultSearch || !hasNextPage || isFetching || error)
       return undefined;
@@ -41,7 +64,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
       void fetchNextPage();
       return undefined;
     }
-    if (!more.current) return undefined;
+    if (!sentinel) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting))
@@ -49,28 +72,23 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
       },
       { rootMargin: "600px" },
     );
-    observer.observe(more.current);
+    observer.observe(sentinel);
     return () => observer.disconnect();
   }, [
     indexState.vaultSearch,
+    sentinel,
     all,
     hasNextPage,
     isFetching,
     fetchNextPage,
     error,
   ]);
-  const data = useMemo(() => {
-    const head = pages?.pages[0];
-    if (!head || !tree.data) return undefined;
-    const files = new Map<string, Item>();
-    for (const page of pages.pages) {
-      if (page.vaultId !== head.vaultId) return undefined;
-      for (const item of page.files) files.set(item.id, item);
-    }
-    return { ...head, folders: tree.data, files: [...files.values()] };
-  }, [pages, tree.data]);
+  const snapshot = useMemo(
+    () => combine(pages?.pages, tree.data),
+    [pages, tree.data],
+  );
   return {
-    data,
+    data: snapshot instanceof MetadataConflict ? undefined : snapshot,
     more,
     refreshDirectories: tree.refetch,
     syncing: hasNextPage || isFetching || tree.isFetching,
@@ -79,7 +97,8 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     account,
     ...indexState,
     isFetching,
-    error: error || tree.error,
+    error:
+      snapshot instanceof MetadataConflict ? snapshot : error || tree.error,
     refetch: async () => {
       const queryKey = ["library", account];
       const index = { queryKey: ["name-index", account] };

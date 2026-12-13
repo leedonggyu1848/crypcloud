@@ -36,6 +36,7 @@ it.each([
   { ...file, version: uuid() },
   { ...file, display: { ...display, revision: 3 } },
   { ...newer, display: { ...display, revision: 1 } },
+  { ...newer, display: { ...display, revision: 3 } },
   { ...newer, display: { ...display, id: uuid() } },
   { ...newer, display: null },
 ])(

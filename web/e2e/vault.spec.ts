@@ -253,7 +253,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
   }));
   const vaultId = crypto.randomUUID();
   await page.route("**/api/session", (route) =>
-    route.fulfill({ json: { username: "viewer", csrf: "mock" } }),
+    route.fulfill({ json: { username: "v", accountId: vaultId } }),
   );
   await page.route("**/api/directories", (route) =>
     route.fulfill({ json: [] }),

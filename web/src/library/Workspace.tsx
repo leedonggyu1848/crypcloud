@@ -110,8 +110,15 @@ function Sidebar({
   );
 }
 
-function Status({ busy, control, message, notify }: WorkspaceState) {
+function Status({ busy, control, message, notify, warning }: WorkspaceState) {
   const percent = usePercent();
+  if (warning)
+    return (
+      <div role="alert" className="notice">
+        {warning}
+        <button onClick={() => location.reload()}>새로 고침</button>
+      </div>
+    );
   const status = busy ? (
     <div className="notice">
       <progress max="1" value={percent} />
@@ -155,11 +162,13 @@ export default function Workspace({
               start([...e.dataTransfer.files]);
           }}
         >
-          {error && <p role="alert">목록을 불러올 수 없습니다.</p>}
+          {error && !state.warning && (
+            <p role="alert">목록을 불러올 수 없습니다.</p>
+          )}
           <LibraryHeader {...state} />
           {!panel && status}
           <FileList {...state} />
-          {state.hasNextPage && (
+          {state.data && !state.validating && state.hasNextPage && (
             <button ref={state.more} onClick={() => state.fetchNextPage()}>
               더 불러오기
             </button>

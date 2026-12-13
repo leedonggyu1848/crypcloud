@@ -116,25 +116,29 @@ function Selection(state: WorkspaceState) {
             !window.confirm(batch.length + "개 파일을 휴지통으로 이동할까요?")
           )
             return;
-          void run(async (signal) => {
-            const result = await changeTrash(batch, trash, signal);
-            if (result) {
-              const { remaining, unknown } = result;
-              mark(new Set(remaining.map((f) => f.id)));
-              notify(
-                (signal.aborted ? "취소" : "처리 중단") +
-                  " · 완료 " +
-                  (batch.length - remaining.length - unknown) +
-                  "개 · 남은 항목 " +
-                  remaining.length +
-                  "개" +
-                  (unknown ? " · 확인 필요 " + unknown + "개" : ""),
-              );
-              if (remaining.length || unknown) return;
-            }
-            toggle(false);
-            mark(new Set());
-          });
+          void run(
+            async (signal) => {
+              const result = await changeTrash(batch, trash, signal);
+              if (result) {
+                const { remaining, unknown } = result;
+                mark(new Set(remaining.map((f) => f.id)));
+                notify(
+                  (signal.aborted ? "취소" : "처리 중단") +
+                    " · 완료 " +
+                    (batch.length - remaining.length - unknown) +
+                    "개 · 남은 항목 " +
+                    remaining.length +
+                    "개" +
+                    (unknown ? " · 확인 필요 " + unknown + "개" : ""),
+                );
+                if (remaining.length || unknown) return;
+              }
+              toggle(false);
+              mark(new Set());
+            },
+            false,
+            batch,
+          );
         }}
       >
         {trash ? <RotateCcw /> : <Trash2 />}

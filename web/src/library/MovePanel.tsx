@@ -42,19 +42,23 @@ export function MovePanel({
           "destination",
         );
         if (typeof destination !== "string" || !destination) return;
-        void run(async (signal) => {
-          const failed = await moveSelection(
-            batch,
-            destination === "root" ? "" : destination,
-            signal,
-          );
-          mark(new Set(failed.keys()));
-          if (failed.size) report(failed);
-          else {
-            toggle(false);
-            close();
-          }
-        }, true);
+        void run(
+          async (signal) => {
+            const failed = await moveSelection(
+              batch,
+              destination === "root" ? "" : destination,
+              signal,
+            );
+            mark(new Set(failed.keys()));
+            if (failed.size) report(failed);
+            else {
+              toggle(false);
+              close();
+            }
+          },
+          true,
+          batch,
+        );
       }}
     >
       <label>

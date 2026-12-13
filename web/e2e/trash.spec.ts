@@ -23,7 +23,9 @@ for (const restore of [false, true]) {
         playback: null,
       }));
       await page.route("**/api/session", (route) =>
-        route.fulfill({ json: { username: "viewer", csrf: "mock" } }),
+        route.fulfill({
+          json: { username: "viewer", csrf: "mock", accountId: vaultId },
+        }),
       );
       await page.route("**/api/directories", (route) =>
         route.fulfill({ json: [] }),

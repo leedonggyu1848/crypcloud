@@ -5,6 +5,12 @@ const revision = z.int().nonnegative();
 const stamp = z.strictObject({
   revision,
   version: id,
+  // null means plain. Missing only on records from the initial foundation.
+  envelope: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable()
+    .optional(),
   // Explicit null is reserved for a verified legacy row.
   display: z.strictObject({ id, revision }).nullable(),
 });
@@ -38,11 +44,26 @@ function validate(previous: Stamp, next: Stamp) {
   if (next.revision < previous.revision) throw new MetadataConflict();
   if (next.revision === previous.revision && !sameContent(previous, next))
     throw new MetadataConflict();
+  validateEnvelope(previous, next);
   if (
     before &&
     (!after ||
       after.revision < before.revision ||
-      (before.revision === after.revision && before.id !== after.id))
+      (before.revision === after.revision) !== (before.id === after.id))
+  )
+    throw new MetadataConflict();
+}
+
+function validateEnvelope(previous: Stamp, next: Stamp) {
+  const before = previous.display;
+  const after = next.display;
+  // Legacy names can change on any new file revision. A versioned
+  // display stays immutable across same-mode content changes.
+  if (
+    (next.revision === previous.revision ||
+      (before && before.revision === after?.revision)) &&
+    previous.envelope !== undefined &&
+    previous.envelope !== next.envelope
   )
     throw new MetadataConflict();
 }
@@ -109,7 +130,11 @@ function compare(
             previous?.revision !== next.revision
           )
             throw new MetadataConflict();
-          if (action === "observe" && previous?.revision !== next.revision)
+          if (
+            action === "observe" &&
+            (previous?.revision !== next.revision ||
+              previous.envelope !== next.envelope)
+          )
             store.put(next, key);
         } catch (error) {
           failure = error;

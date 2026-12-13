@@ -16,6 +16,7 @@ export async function upload(
   vaultId: string,
   replace?: Item,
   onResumable?: () => void,
+  beforeCommit?: () => Promise<void>,
 ) {
   return withCheckpoint(
     file,
@@ -34,6 +35,7 @@ export async function upload(
           vaultId,
           replace,
           key,
+          beforeCommit,
         );
       } catch (error) {
         if (key && !signal.aborted && localStorage.getItem(key))
@@ -107,6 +109,7 @@ async function sendFile(
   vaultId: string,
   replace?: Item,
   checkpoint?: string,
+  beforeCommit?: () => Promise<void>,
 ) {
   const mode = secure ? "ENCRYPTED" : "PLAIN";
   const mime = file.type || "application/octet-stream";
@@ -158,6 +161,8 @@ async function sendFile(
     const body = secure
       ? await sealUpload(entryId, version, file.name, text)
       : { manifest: text };
+    await beforeCommit?.();
+    signal.throwIfAborted();
     stage = "commit";
     await api.commit(version, body, { signal });
   } catch (e) {

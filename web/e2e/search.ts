@@ -37,7 +37,9 @@ export async function verifyVaultSearch(
   const second = [
     first[199],
     nested,
-    { ...nested, id: crypto.randomUUID(), trashed: encrypted.modified },
+    // A scoped encrypted name belongs to one file. Use a separate plain
+    // trash row so this search fixture contains only valid observations.
+    { ...plain, id: crypto.randomUUID(), trashed: encrypted.modified },
   ];
   const requests: string[] = [];
   const route = "**/api/library*";
@@ -49,7 +51,9 @@ export async function verifyVaultSearch(
         ? [nested]
         : url.searchParams.get("folder") === root.id
           ? [first[0]]
-          : snapshot.files
+          : snapshot.files.map((file) =>
+              file.id === encrypted.id ? encrypted : file,
+            )
       : url.searchParams.has("after")
         ? second
         : first;

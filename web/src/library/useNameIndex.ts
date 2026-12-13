@@ -1,21 +1,19 @@
-import { displayFolders, openFolders } from "./folderNames";
 import { useEffect, useMemo, useState } from "react";
 import type { Library } from "../api/schemas";
 import { lock } from "../vault/keys";
 import { nameIndex } from "./nameIndex";
 import { StoreChanged } from "./pages";
-import { openNames } from "./names";
+import { observeLibrary } from "./observations";
+import { MetadataConflict } from "../shared/highWater";
+import { ZodError } from "zod";
 import type { useLibrary } from "./useLibrary";
 
-const empty = {
-  folderNames: new Map<string, string>(),
-  names: new Map<string, string>(),
-  failed: new Set<string>(),
-};
+const empty = { names: new Map<string, string>(), failed: new Set<string>() };
 type Resolved = typeof empty & {
-  display: Library;
   data: Library;
   account: string;
+  opened: boolean;
+  warning?: string;
 };
 type Source = ReturnType<typeof useLibrary>;
 
@@ -28,43 +26,59 @@ function useResolved(
 ) {
   const [resolved, publish] = useState<Resolved>();
   const current =
-    opened &&
     data &&
     resolved?.account === account &&
+    resolved.opened === opened &&
     resolved.data.vaultId === data.vaultId
       ? resolved
       : undefined;
   if (resolved && !current) publish(undefined);
   useEffect(() => {
-    if (!opened || !data) return undefined;
-    if (current?.data === data) return undefined;
-    let active = true;
-    const stop = () => {
-      active = false;
-    };
+    if (!data || current?.data === data) return undefined;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
     window.addEventListener("session-reset", stop);
-    void Promise.all([
-      openNames(data.files, () => active, current?.names),
-      openFolders(data.folders, () => active, current?.folderNames),
-    ]).then(([result, folderNames]) => {
-      if (!active || !result) return undefined;
-      return publish({
-        ...result,
-        folderNames,
-        display: {
-          ...data,
-          folders: displayFolders(data.folders, folderNames),
-        },
-        data,
-        account,
+    const { signal } = controller;
+    const scope = { account, opened, vaultId: data.vaultId };
+    void observeLibrary(scope, data, signal, current?.names)
+      .then((result) => {
+        if (signal.aborted) return undefined;
+        return publish({ ...result, data, account, opened });
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted)
+          publish({
+            ...empty,
+            data,
+            account,
+            opened,
+            warning:
+              error instanceof Error
+                ? error.message
+                : "파일 정보를 확인하지 못했습니다.",
+          });
       });
-    });
     return () => {
       stop();
       window.removeEventListener("session-reset", stop);
     };
   }, [account, opened, data, current]);
-  return current;
+  return verifiedPrefix(current, data);
+}
+
+function verifiedPrefix(
+  current: Resolved | undefined,
+  data: Library | undefined,
+) {
+  // Keep the verified prefix mounted while validating a new cursor page.
+  if (
+    current &&
+    data &&
+    current.data.files.length < data.files.length &&
+    current.data.files.every((file, i) => data.files[i] === file)
+  )
+    return current;
+  return current?.data === data ? current : undefined;
 }
 
 function useSnapshot(
@@ -73,32 +87,25 @@ function useSnapshot(
 ) {
   const { data, error, fetching } = indexQuery;
   const resolved = useResolved(account, requested ? data : undefined, opened);
-  // Once a new index arrives, stale folder names must not survive an
-  // envelope change while the file names are still being authenticated.
-  const snapshot = useMemo(() => {
-    if (!opened) return data;
-    if (!resolved || !data) return undefined;
-    if (resolved.data.folders === data.folders) return resolved.display;
-    const folders = displayFolders(data.folders, resolved.folderNames, true);
-    return { ...resolved.display, folders };
-  }, [data, opened, resolved]);
+  const snapshot = resolved?.warning ? undefined : resolved?.data;
   const complete = useMemo(() => {
     if (!requested || !snapshot) return undefined;
     const { names, failed } = resolved ?? empty;
     return nameIndex(account, snapshot, names, failed);
   }, [requested, account, snapshot, resolved]);
-  return useMemo(() => {
+  const index = useMemo(() => {
     if (!requested) return { status: "idle" } as const;
     if (complete)
       return {
         status: "complete",
         ...complete,
-        refreshing: fetching || (opened ? resolved?.data : snapshot) !== data,
+        refreshing: fetching || snapshot !== data,
         refreshError: error,
       } as const;
     if (error) return { status: "error" } as const;
     return { status: "syncing" } as const;
-  }, [requested, complete, fetching, snapshot, data, error, opened, resolved]);
+  }, [requested, complete, fetching, snapshot, data, error]);
+  return { index, warning: resolved?.warning };
 }
 
 export function useNameIndex(source: Source) {
@@ -126,26 +133,32 @@ export function useNameIndex(source: Source) {
     window.addEventListener("session-reset", clear);
     return () => window.removeEventListener("session-reset", clear);
   }, [changed]);
-  const resolved = useResolved(account, data, opened);
-  const current = resolved ?? empty;
-  const names = useMemo(() => Object.fromEntries(current.names), [current]);
-  const index = useSnapshot(source, opened);
-  const display = useMemo(() => {
-    if (!opened || !data) return data;
-    if (resolved?.data === data) return resolved.display;
-    if (resolved?.data.folders === data.folders)
-      return { ...data, folders: resolved.display.folders };
-    return {
-      ...data,
-      folders: displayFolders(data.folders, current.folderNames, true),
-    };
-  }, [opened, data, resolved, current.folderNames]);
+  const current = useResolved(account, data, opened);
+  const names = useMemo(
+    () => Object.fromEntries(current?.names ?? empty.names),
+    [current],
+  );
+  const { index, warning } = useSnapshot(source, opened);
+  const blocked = useWarning(source, current?.warning ?? warning);
   return {
-    display,
     index,
     opened,
     setOpened,
     names,
-    failed: current.failed,
+    failed: current?.failed,
+    checked: current && !current.warning ? current.data : undefined,
+    warning: blocked,
   };
+}
+
+function useWarning(source: Source, problem?: string) {
+  const [blocked, block] = useState<string>();
+  for (const error of [source.error, source.indexQuery.error]) {
+    if (error instanceof MetadataConflict) problem = error.message;
+    if (error instanceof ZodError)
+      problem =
+        "파일 정보가 올바르지 않아 변경을 중지했습니다. 목록을 새로 고치세요.";
+  }
+  if (problem && !blocked) block(problem);
+  return blocked;
 }

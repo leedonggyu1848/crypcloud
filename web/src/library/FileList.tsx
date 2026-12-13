@@ -221,7 +221,11 @@ export function FileList(state: WorkspaceState) {
                   title="복원"
                   disabled={busy}
                   onClick={() =>
-                    run(() => api.restore(f.id, { revision: f.revision }))
+                    run(
+                      () => api.restore(f.id, { revision: f.revision }),
+                      false,
+                      [f],
+                    )
                   }
                 >
                   <RotateCcw />
