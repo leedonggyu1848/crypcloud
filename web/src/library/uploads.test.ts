@@ -51,3 +51,32 @@ test("retry only failed and unstarted originals, preserving paths and modes", as
     rows.every((row) => row.status === "저장 완료" && !row.resumable),
   ).toBe(true);
 });
+
+test("mixed batches run one playback job alongside two ordinary uploads", async () => {
+  const rows: UploadRow[] = ["1.mp4", "2.mp4", "a", "b"].map((name) => ({
+    file: new File([], name),
+    secure: true,
+    status: "대기",
+  }));
+  const started: string[] = [];
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const job = uploadBatch(
+    rows,
+    new AbortController().signal,
+    vi.fn(),
+    vi.fn(),
+    async ({ file }, _report, saved) => {
+      started.push(file.name);
+      if (file.name === "1.mp4") await blocked;
+      saved();
+    },
+    (file) => file.name.endsWith(".mp4"),
+  );
+  expect(started).toEqual(["1.mp4", "a", "b"]);
+  release();
+  await job;
+  expect(started).toEqual(["1.mp4", "a", "b", "2.mp4"]);
+});

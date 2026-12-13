@@ -23,6 +23,7 @@
     "comlink": "^4.4.2",
     "hls.js": "^1.7.5",
     "lucide-react": "^1.91.0",
+    "mediabunny": "^1.66.7",
     "motion": "^15.0.2",
     "mp4box": "^2.6.0",
     "react": "^19.3.1",
