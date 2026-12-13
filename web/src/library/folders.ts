@@ -1,14 +1,26 @@
 import { createFolder } from "../api/generated/client";
 import type { Folder } from "../api/schemas";
 
-export function folderResolver(root: string, folders: Folder[]) {
-  const existing = new Map<string, string | Promise<string>>(
-    folders.map((f) => [(f.parentId || "") + "/" + f.name, f.id]),
+export function folderPath(file: File) {
+  return (file.webkitRelativePath || "")
+    .split("/")
+    .slice(0, -1)
+    .map((raw) => raw.trim().normalize());
+}
+
+export function folderIndex(folders: Folder[]) {
+  return new Map(
+    folders
+      .filter((f) => !f.trashed)
+      .map((f) => [(f.parentId || "") + "/" + f.name, f.id]),
   );
+}
+
+export function folderResolver(root: string, folders: Folder[]) {
+  const existing: Map<string, string | Promise<string>> = folderIndex(folders);
   return async (file: File, signal: AbortSignal) => {
     let parent = root;
-    for (const raw of file.webkitRelativePath.split("/").slice(0, -1)) {
-      const name = raw.trim().normalize();
+    for (const name of folderPath(file)) {
       const key = parent + "/" + name;
       if (!existing.has(key)) {
         const folder = createFolder(

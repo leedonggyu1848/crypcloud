@@ -36,6 +36,14 @@ async function reader(item: Item, signal: AbortSignal) {
   };
 }
 
+export const TEXT_LIMIT = 100000;
+export function textPreview(bytes: ArrayBuffer, mime: string) {
+  const text = new TextDecoder().decode(bytes.slice(0, TEXT_LIMIT), {
+    stream: bytes.byteLength > TEXT_LIMIT,
+  });
+  return new Blob([text], { type: mime });
+}
+
 export async function restore(
   item: Item,
   signal: AbortSignal,
@@ -47,7 +55,7 @@ export async function restore(
     const mime = source.mime.toLowerCase();
     if (mime.startsWith("text/") || mime === "application/json") {
       const bytes = source.count ? await source.read(0) : new ArrayBuffer(0);
-      return new Blob([bytes.slice(0, 100000)], { type: mime });
+      return textPreview(bytes, mime);
     }
     if (
       !/^image\/(png|webp|jpeg|avif|gif)$/.test(mime) &&

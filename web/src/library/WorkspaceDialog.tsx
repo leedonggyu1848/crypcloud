@@ -271,7 +271,10 @@ function Preview({ panel, item, preview }: WorkspaceState) {
         <Player key={item.playback} file={item} />
       </Suspense>
     ) : preview.text != null ? (
-      <pre>{preview.text}</pre>
+      <>
+        {preview.truncated && <p>원본이 더 길어 앞부분만 표시합니다.</p>}
+        <pre>{preview.text}</pre>
+      </>
     ) : preview.mime.startsWith("video/") ? (
       <Video key={preview.url} source={preview.url!} />
     ) : (
@@ -286,7 +289,7 @@ export function WorkspaceDialog({
   state: WorkspaceState;
   status: ReactNode;
 }) {
-  const { panel, busy, close, notify, data, run, files, setOpened, show } =
+  const { panel, busy, close, notify, data, run, uploads, setOpened, show } =
     state;
   return (
     <Dialog.Root
@@ -311,10 +314,10 @@ export function WorkspaceDialog({
               data={data}
               run={run}
               read={state.read}
-              resume={files.length > 0}
+              resume={uploads.length > 0}
               onUnlock={() => {
                 setOpened(true);
-                if (files.length) show("업로드");
+                if (uploads.length) show("업로드");
               }}
             />
           )}

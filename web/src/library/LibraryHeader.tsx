@@ -14,7 +14,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useLayout, size, sections } from "./library";
-import * as api from "../api/generated/client";
+import { changeTrash } from "./trash";
 
 function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
   const ratio = data?.limit ? data.used / data.limit : undefined;
@@ -43,6 +43,7 @@ function Selection({
   selected,
   trash,
   run,
+  notify,
   toggle,
 }: Pick<
   WorkspaceState,
@@ -54,6 +55,7 @@ function Selection({
   | "selected"
   | "trash"
   | "run"
+  | "notify"
   | "toggle"
 >) {
   if (!multi) return null;
@@ -87,15 +89,20 @@ function Selection({
           )
             return;
           void run(async (signal) => {
-            for (let i = 0; i < batch.length; i += 500) {
-              signal.throwIfAborted();
-              await api.trashBatch(
-                batch
-                  .slice(i, i + 500)
-                  .map(({ id, revision }) => ({ id, revision })),
-                { restore: trash },
-                { signal },
+            const result = await changeTrash(batch, trash, signal);
+            if (result) {
+              const { remaining, unknown } = result;
+              mark(new Set(remaining.map((f) => f.id)));
+              notify(
+                (signal.aborted ? "취소" : "처리 중단") +
+                  " · 완료 " +
+                  (batch.length - remaining.length - unknown) +
+                  "개 · 남은 항목 " +
+                  remaining.length +
+                  "개" +
+                  (unknown ? " · 확인 필요 " + unknown + "개" : ""),
               );
+              if (remaining.length || unknown) return;
             }
             toggle(false);
             mark(new Set());

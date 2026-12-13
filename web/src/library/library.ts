@@ -58,6 +58,7 @@ export function visibleEntries(
   search: string,
   filter: number,
   names: Record<string, string>,
+  failed?: ReadonlySet<string>,
 ) {
   const trash = filter === 4;
   const folders = data?.folders.filter((f) => !f.trashed) || [];
@@ -75,7 +76,14 @@ export function visibleEntries(
     )
     .map((f) => ({
       ...f,
-      display: f.mode === "PLAIN" ? f.name : names[f.name] || "암호화된 파일",
+      display:
+        f.mode === "PLAIN"
+          ? f.name
+          : failed?.has(f.name)
+            ? "파일명 인증 실패"
+            : Object.hasOwn(names, f.name)
+              ? names[f.name]!
+              : "암호화된 파일",
     }))
     .filter(
       (f) =>

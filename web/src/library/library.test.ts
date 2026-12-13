@@ -1,14 +1,24 @@
 import { expect, test, vi } from "vitest";
 import { category, size, visibleEntries } from "./library";
 import { folderResolver } from "./folders";
-import { createFolder } from "../api/generated/client";
+import { openNames } from "./names";
+import { hasDuplicate } from "./duplicates";
+import { changeTrash } from "./trash";
+import { createFolder, trashBatch } from "../api/generated/client";
 import {
   snapshotSchema,
   keySchema,
   playbackSchema,
   manifestSchema,
 } from "../api/schemas";
-vi.mock("../api/generated/client", () => ({ createFolder: vi.fn() }));
+const browse = vi.hoisted(() => vi.fn());
+vi.mock("../api/generated/client", () => ({
+  createFolder: vi.fn(),
+  browse,
+  trashBatch: vi.fn(),
+}));
+const open = vi.hoisted(() => vi.fn());
+vi.mock("../vault/keys", () => ({ keys: () => ({ open }) }));
 const id = crypto.randomUUID(),
   child = crypto.randomUUID(),
   dead = crypto.randomUUID();
@@ -129,3 +139,183 @@ test("build a root-first path and stop at missing or cyclic parents", () => {
   expect(trail([last, { ...sub, parentId: leaf }])).toEqual([child, leaf]);
   expect(trail([{ ...last, parentId: leaf }])).toEqual([leaf]);
 });
+
+test("a failed name does not hide healthy search matches across 32-file batches", async () => {
+  const files = Array.from({ length: 33 }, (_, i) => ({
+    ...data.files[0]!,
+    id: crypto.randomUUID(),
+    name: String(i),
+  }));
+  open.mockImplementation(async (_purpose: string, name: string) => {
+    if (name === "32") throw Error("auth");
+    return "healthy-" + name;
+  });
+  const result = await openNames(files, () => true);
+  expect(result?.names.size).toBe(32);
+  const visible = (query: string) =>
+    visibleEntries(
+      { ...data, files },
+      "",
+      query,
+      0,
+      Object.fromEntries(result!.names),
+      result!.failed,
+    ).items;
+  expect(visible("healthy-0")).toHaveLength(1);
+  expect(visible("healthy")).toHaveLength(32);
+  expect(visible("인증 실패").map((f) => f.name)).toEqual(["32"]);
+});
+
+test("locking during name decryption discards late results and stops the queue", async () => {
+  let active = true;
+  open.mockClear().mockImplementation(async () => {
+    await Promise.resolve();
+    active = false;
+    return "late";
+  });
+  const files = Array.from({ length: 33 }, (_, i) => ({
+    ...data.files[0]!,
+    name: String(i),
+  }));
+  expect(await openNames(files, () => active)).toBeUndefined();
+  expect(open).toHaveBeenCalledTimes(32);
+});
+
+test.each([
+  ["absent", 0],
+  ["", 1],
+] as const)(
+  "duplicate on page two hidden by search %s or filter %i",
+  async (search, filter) => {
+    const match = { ...data.files[1]!, folderId: null };
+    const first = Array.from({ length: 200 }, (_, i) => ({
+      ...match,
+      id: crypto.randomUUID(),
+      name: String(i),
+    }));
+    expect(
+      visibleEntries(
+        { ...data, files: [...first, match] },
+        "",
+        search,
+        filter,
+        {},
+      ).items,
+    ).toHaveLength(0);
+    browse
+      .mockResolvedValueOnce({ ...data, files: first })
+      .mockResolvedValueOnce({ ...data, files: [match] });
+    const signal = new AbortController().signal;
+    expect(
+      await hasDuplicate([new File([], match.name)], "", [], false, signal),
+    ).toBe(true);
+    expect(browse).toHaveBeenLastCalledWith(
+      {
+        folder: undefined,
+        trash: false,
+        before: first[199]!.modified,
+        after: first[199]!.id,
+      },
+      { signal },
+    );
+  },
+);
+
+test("look up imported destinations locally and never send a decrypted name", async () => {
+  const secret = "private.txt";
+  const chosen = Object.assign(new File([], secret), {
+    webkitRelativePath: "Work/Sub/" + secret,
+  });
+  const check = (opened: boolean) =>
+    hasDuplicate(
+      [chosen],
+      "",
+      data.folders,
+      opened,
+      new AbortController().signal,
+    );
+  const encrypted = { ...data.files[0]!, folderId: child };
+  const other = { ...data.files[1]!, folderId: id, name: secret };
+  browse.mockClear().mockResolvedValue({ ...data, files: [encrypted, other] });
+  open.mockClear().mockResolvedValue(secret);
+  expect(await check(false)).toBe(false);
+  expect(open).not.toHaveBeenCalled();
+  expect(await check(true)).toBe(true);
+  expect(browse).toHaveBeenLastCalledWith(
+    expect.objectContaining({ folder: child }),
+    expect.anything(),
+  );
+  expect(JSON.stringify(browse.mock.calls)).not.toContain(secret);
+});
+
+const batch = Array.from({ length: 501 }, () => ({
+  id: crypto.randomUUID(),
+  revision: 1,
+}));
+test.each([true, false])(
+  "retry only the last file after a second batch conflict, restore=%s",
+  async (restore) => {
+    const signal = new AbortController().signal;
+    vi.mocked(trashBatch)
+      .mockClear()
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(Error("conflict"));
+    const last = {
+      ...data.files[0]!,
+      ...batch[500],
+      revision: 2,
+      trashed: restore ? "today" : null,
+    };
+    browse.mockResolvedValueOnce({ ...data, files: [last] });
+    const result = await changeTrash(batch, restore, signal);
+    const remaining = [{ id: last.id, revision: 2 }];
+    expect(result).toEqual({ remaining, unknown: 0 });
+    expect(trashBatch).toHaveBeenNthCalledWith(
+      1,
+      batch.slice(0, 500),
+      { restore },
+      { signal },
+    );
+    await changeTrash(result!.remaining, restore, signal);
+    expect(trashBatch).toHaveBeenLastCalledWith(
+      remaining,
+      { restore },
+      { signal },
+    );
+  },
+);
+
+test.each([true, false])(
+  "cancel between groups after 500 commits, restore=%s",
+  async (restore) => {
+    const control = new AbortController();
+    vi.mocked(trashBatch)
+      .mockClear()
+      .mockImplementationOnce(async () => control.abort());
+    expect(await changeTrash(batch, restore, control.signal)).toEqual({
+      remaining: batch.slice(500),
+      unknown: 0,
+    });
+    expect(trashBatch).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([true, false])(
+  "lost reply after commit is reconciled, restore=%s",
+  async (restore) => {
+    vi.mocked(trashBatch).mockRejectedValueOnce(TypeError("offline"));
+    const last = {
+      ...data.files[0]!,
+      ...batch[500],
+      trashed: restore ? null : "today",
+    };
+    browse.mockResolvedValueOnce({ ...data, files: [last] });
+    expect(
+      await changeTrash(
+        batch.slice(500),
+        restore,
+        new AbortController().signal,
+      ),
+    ).toEqual({ remaining: [], unknown: 0 });
+  },
+);

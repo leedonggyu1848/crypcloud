@@ -14,6 +14,7 @@ export async function upload(
   progress: (n: number) => void,
   vaultId: string,
   replace?: Item,
+  onResumable?: () => void,
 ) {
   return withCheckpoint(
     file,
@@ -21,7 +22,23 @@ export async function upload(
     signal,
     CHUNK,
     sha,
-    (key) => sendFile(file, folderId, secure, signal, progress, replace, key),
+    async (key) => {
+      try {
+        return await sendFile(
+          file,
+          folderId,
+          secure,
+          signal,
+          progress,
+          replace,
+          key,
+        );
+      } catch (error) {
+        if (key && !signal.aborted && localStorage.getItem(key))
+          onResumable?.();
+        throw error;
+      }
+    },
   );
 }
 async function cancelFailed(
