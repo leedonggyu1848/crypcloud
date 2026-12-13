@@ -287,6 +287,38 @@
       }
     },
     "/api/versions/{id}/playback": {
+      "get": {
+        "tags": [
+          "transfer-controller"
+        ],
+        "operationId": "renditions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Rendition"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "transfer-controller"
@@ -306,6 +338,15 @@
             "name": "count",
             "in": "query",
             "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -1719,6 +1760,23 @@
           },
           "manifest": {
             "type": "string"
+          }
+        }
+      },
+      "Rendition": {
+        "type": "object",
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

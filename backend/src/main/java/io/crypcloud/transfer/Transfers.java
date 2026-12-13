@@ -8,6 +8,9 @@ import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -66,13 +69,39 @@ class Transfers {
         return new Ticket(o.id, o.entryId, o.count());
     }
 
+    record Rendition(UUID id, int height, long size) {}
+
+    private List<Original> copies(UUID source, Original.State state) {
+        return originals.findBySourceIdAndOwnerIdAndState(source, vaults.owner(), state);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Rendition> renditions(UUID sourceId) {
+        require(reader.active(sourceId).sourceId == null);
+        return copies(sourceId, ACTIVE).stream()
+                .map(
+                        o ->
+                                new Rendition(
+                                        o.id,
+                                        o.playbackHeight == null ? 0 : o.playbackHeight,
+                                        o.sizeBytes))
+                .sorted(Comparator.comparingInt(Rendition::height))
+                .toList();
+    }
+
     public Ticket beginPlayback(UUID sourceId, int count) {
+        return beginPlayback(sourceId, count, null);
+    }
+
+    public Ticket beginPlayback(UUID sourceId, int count, Integer height) {
+        require(height == null || List.of(360, 720, 1080).contains(height));
         vaults.lock();
         var source = reader.active(sourceId);
         require(source.sourceId == null && count > 1 && count <= 20000);
         var o = Original.start(source.ownerId, source.entryId, source.mode, Instant.now());
         o.sourceId = sourceId;
         o.segmentCount = count;
+        o.playbackHeight = height;
         o.name = "playback";
         o.mime = "video/mp4";
         originals.save(o);
@@ -164,7 +193,12 @@ class Transfers {
         require(parts.countByOriginalIdAndOrdinalGreaterThanEqual(id, 0) == o.count());
         if (o.sourceId != null) {
             reader.active(o.sourceId);
-            require(originals.findBySourceIdAndState(o.sourceId, ACTIVE).isEmpty());
+            // The vault lock serializes publication, including competing uploads of one height.
+            if (copies(o.sourceId, ACTIVE).stream()
+                    .anyMatch(copy -> Objects.equals(copy.playbackHeight, o.playbackHeight))) {
+                o.cancel(Instant.now());
+                return false;
+            }
         } else if (!publishOriginal(o, encryptedName)) return false;
         o.activate(manifest);
         return true;
@@ -190,7 +224,8 @@ class Transfers {
 
     private void retireCurrent(UUID prior) {
         reader.owned(prior).retire();
-        originals.findBySourceIdAndState(prior, ACTIVE).forEach(Original::retire);
+        copies(prior, ACTIVE).forEach(Original::retire);
+        copies(prior, Original.State.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
     }
 
     record Version(UUID id, long size, Mode mode, Instant replaced, Instant expires) {}
@@ -219,9 +254,7 @@ class Transfers {
                 entry, revision, version, current.mode == selected.mode ? null : selected.name);
         retireCurrent(current.id);
         // Unfinished playback uploads from the prior activation must never resume.
-        originals
-                .findBySourceIdAndState(version, Original.State.OPEN)
-                .forEach(copy -> copy.retireAt(Instant.now()));
+        copies(version, Original.State.OPEN).forEach(copy -> copy.retireAt(Instant.now()));
         selected.activate(selected.manifest);
     }
 

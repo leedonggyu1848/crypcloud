@@ -137,6 +137,10 @@ salt, IV, 인증 태그를 포함한 암호문은 각각 Base64로 인코딩한�
 
 원본 업로드가 끝나면 파일을 먼저 사용할 수 있게 한다. 사용자가 재생 사본을 선택한 영상은 별도 작업으로 패키징하고 별도 버전 ID와 salt를 사용한다. 재생용 매니페스트에 원본 버전 ID를 넣는다. 서버는 해당 원본이 여전히 현재 버전일 때만 재생용 사본을 연결한다. 패키징 실패가 원본 업로드를 취소하지 않는다.
 
+V11부터 현재 원본 버전별로 기존 사본 한 개와 360p·720p·1080p 사본을 각각 한 개씩 활성화할 수 있다. `POST /api/versions/{원본 버전 ID}/playback`의 `count`는 초기화 조각을 포함한다. `height`를 생략하면 기존 형식을 유지한다. 같은 경로의 GET은 활성 사본의 `id`, `height`, 실제 저장 바이트 `size`를 높이순으로 반환한다. 응답의 높이 0과 라이브러리의 `playback`은 기존 사본을 가리킨다. DELETE에는 사본 ID를 사용한다. 삭제한 사본은 즉시 숨기고 저장 객체 정리 후 사용량을 반환한다.
+
+새 화질의 키 파생 범위는 `rendition/{원본 버전 ID}/{height}/{사본 ID}/manifest`와 `rendition/{원본 버전 ID}/{height}/{사본 ID}/parts`다. 조각 인증 데이터에는 조각 번호도 포함한다. 기존 사본은 `playback/{사본 ID}`와 `original/{사본 ID}`를 유지한다. 서버는 화질 구분용 높이와 저장 바이트 수를 알 수 있다.
+
 초기 대상은 H.264 영상과 AAC 오디오를 담은 호환 MP4다. 패키저는 트랙과 키프레임을 분석하고 재인코딩 없이 fMP4 초기화 조각과 미디어 조각으로 재구성한다. 목표 길이는 4초다. 다음 독립 디코딩 지점이 멀면 조각이 길어진다. 최대 버퍼 예산을 넘으면 원본 다운로드를 제공하고 변환 대상으로 분류한다.
 
 호환되지 않는 MP4, MOV, WebM, MKV는 사용자가 사본을 선택하면 전용 워커에서 Mediabunny와 WebCodecs로 처리한다. [WebCodecs 명세](https://www.w3.org/TR/webcodecs/)는 특정 코덱 지원을 보장하지 않는다. 특히 [AAC 인코더 지원](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Codec_selection#aac)은 운영체제마다 다르다. [Conversion.init](https://mediabunny.dev/guide/converting-media-files)으로 입력을 디코딩하고 목표 설정으로 인코딩할 수 있는지 확인한다. 주 영상 또는 주 오디오가 제외되면 사본을 만들지 않는다. 실제 실행 중 자원 부족이나 브라우저 중단으로 실패할 수도 있다.
@@ -188,7 +192,7 @@ sequenceDiagram
 | files/{id}, files/{id}/favorite, files/{id}/restore | 표시 정보 수정, 즐겨찾기, 휴지통 이동과 복원 |
 | uploads, uploads/{id}, uploads/{id}/parts/{index}, uploads/{id}/commit | 세션 시작, 진척 조회, 취소, 조각 전송, 버전 확정 |
 | versions/{id}, versions/{id}/parts/{index} | 현재 원본 또는 사본의 매니페스트와 조각 조회 |
-| versions/{id}/thumbnail, versions/{id}/playback | 비암호화 썸네일 읽기·쓰기, 재생용 버전 생성·제거 |
+| versions/{id}/thumbnail, versions/{id}/playback | 비암호화 썸네일 읽기·쓰기, 재생용 버전 생성·목록 조회·제거 |
 
 ## 7. 비용과 검증 계획
 

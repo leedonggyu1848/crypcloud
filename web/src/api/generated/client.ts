@@ -156,6 +156,12 @@ export interface Description {
   manifest?: string;
 }
 
+export interface Rendition {
+  height?: number;
+  id?: string;
+  size?: number;
+}
+
 export interface Progress {
   completed?: number;
   entryId?: string;
@@ -275,6 +281,7 @@ export type FavoriteParams = {
 
 export type BeginPlaybackParams = {
   count: number;
+  height?: number;
 };
 
 export type RestoreFolderParams = {
@@ -565,6 +572,27 @@ export const favorite = async (id: string,
   {
     ...options,
     method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getRenditionsUrl = (id: string,) => {
+
+
+
+
+  return `/api/versions/${id}/playback`
+}
+
+export const renditions = async (id: string, options?: Parameters<typeof request>[1]): Promise<Rendition[]> => {
+
+  return request<Rendition[]>(getRenditionsUrl(id),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

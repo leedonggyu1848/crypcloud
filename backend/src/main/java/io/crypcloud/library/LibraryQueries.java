@@ -49,7 +49,7 @@ class LibraryQueries {
 select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
        o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id, e.favorite, e.metadata_id, e.metadata_revision
 from (__page__) e join original o on o.id=e.current_id and o.owner_id=e.owner_id
-left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
+left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id and p.playback_height is null
 where o.state='ACTIVE' order by e.modified desc,e.id
 """
                                 .replace("__page__", page),
