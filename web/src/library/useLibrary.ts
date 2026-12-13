@@ -1,28 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useInfiniteQuery,
+  useQueries,
+  queryOptions,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { directorySchema, type Item } from "../api/schemas";
 import { activeAccount } from "../api/http";
-import { loadIndex, loadPage, nextCursor } from "./pages";
+import { loadIndex, loadPage, nextCursor, StoreChanged } from "./pages";
 import { directories } from "../api/generated/client";
 
 export function useLibrary(folder: string, trash: boolean, all: boolean) {
   const client = useQueryClient();
   const account = activeAccount();
-  const [target, setTarget] = useState<{ account: string; vaultId: string }>();
-  const vault = target?.account === account ? target.vaultId : undefined;
-  useEffect(() => {
-    const reset = () => setTarget(undefined);
-    if (target && !vault) reset();
-    window.addEventListener("session-reset", reset);
-    return () => window.removeEventListener("session-reset", reset);
-  }, [target, vault]);
   const tree = useQuery({
     queryKey: ["library", account, "directories"],
-    enabled: !vault,
     queryFn: async ({ signal }) =>
       directorySchema.parse(await directories({ signal })),
   });
@@ -33,16 +26,11 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     isFetching,
     error,
   } = useInfiniteQuery({
-    queryKey: vault
-      ? ["library", account, "index", vault]
-      : ["library", account, "files", folder, trash],
-    gcTime: vault ? 0 : undefined,
+    queryKey: ["library", account, "files", folder, trash],
     initialPageParam: undefined as Pick<Item, "modified" | "id"> | undefined,
     queryFn: ({ pageParam, signal }) =>
-      vault
-        ? loadIndex(vault, signal)
-        : loadPage(folder, trash, pageParam, signal),
-    getNextPageParam: (last) => (vault ? undefined : nextCursor(last.files)),
+      loadPage(folder, trash, pageParam, signal),
+    getNextPageParam: (last) => nextCursor(last.files),
   });
   const more = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -64,7 +52,6 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   }, [all, hasNextPage, isFetching, fetchNextPage, error]);
   const data = useMemo(() => {
     const head = pages?.pages[0];
-    if (vault) return head;
     if (!head || !tree.data) return undefined;
     const files = new Map<string, Item>();
     for (const page of pages.pages) {
@@ -72,28 +59,86 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
       for (const item of page.files) files.set(item.id, item);
     }
     return { ...head, folders: tree.data, files: [...files.values()] };
-  }, [pages, tree.data, vault]);
+  }, [pages, tree.data]);
   return {
     data,
     more,
     hasNextPage,
     fetchNextPage,
     account,
-    requested: !!vault,
-    requestIndex: (enable: boolean) =>
-      setTarget(
-        enable && data ? { account, vaultId: data.vaultId } : undefined,
-      ),
+    ...useIndexQuery(account, pages?.pages[0]?.vaultId),
     isFetching,
-    error: error || (!vault && tree.error),
+    error: error || tree.error,
     refetch: async () => {
       const queryKey = ["library", account];
-      await client.cancelQueries({ queryKey });
+      const index = { queryKey: ["name-index", account] };
+      // Cancel even an initial walk started before this mutation. Only the
+      // current directory and visible pages gate completion of the operation.
+      await Promise.all([
+        client.cancelQueries({ queryKey }),
+        client.cancelQueries(index),
+      ]);
+      void client.invalidateQueries(index);
       client.removeQueries({
         queryKey,
         predicate: (q) => q.getObserversCount() === 0,
       });
       await client.invalidateQueries({ queryKey });
     },
+  };
+}
+
+function useIndexQuery(account: string, vaultId: string | undefined) {
+  const [target, setTarget] = useState<{ account: string; vaultId: string }>();
+  const changed =
+    target &&
+    (target.account !== account || (!!vaultId && target.vaultId !== vaultId));
+  const vault = changed ? undefined : target?.vaultId;
+  const query = useTraversal(account, vault);
+  const invalid = !!changed || query.error instanceof StoreChanged;
+  useEffect(() => {
+    const reset = () => setTarget(undefined);
+    if (invalid) reset();
+    window.addEventListener("session-reset", reset);
+    return () => window.removeEventListener("session-reset", reset);
+  }, [invalid]);
+  const requestIndex = useCallback(
+    (enable: boolean) => {
+      setTarget(enable && vaultId ? { account, vaultId } : undefined);
+    },
+    [account, vaultId],
+  );
+  return {
+    requestIndex,
+    requested: !!vault && !invalid,
+    indexQuery: {
+      data: invalid ? undefined : query.data,
+      error: query.error,
+      fetching: query.fetching,
+    },
+  };
+}
+
+function useTraversal(account: string, vault: string | undefined) {
+  // Unsubscribe completely when idle so no observer retains the previous
+  // store's result for placeholder data.
+  const queries = vault
+    ? [
+        queryOptions({
+          queryKey: ["name-index", account, vault],
+          queryFn: ({ signal }) => loadIndex(vault, signal),
+          gcTime: 0,
+          staleTime: Infinity,
+          retry: false,
+          refetchOnWindowFocus: false,
+          refetchOnReconnect: false,
+        }),
+      ]
+    : [];
+  const [query] = useQueries({ queries });
+  return {
+    data: query?.data,
+    error: query?.error,
+    fetching: !!query?.isFetching,
   };
 }

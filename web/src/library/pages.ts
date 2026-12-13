@@ -51,7 +51,40 @@ export async function loadIndex(vaultId: string, signal: AbortSignal) {
       throw new StoreChanged("저장소가 변경되었습니다.");
     return page;
   }
-  const head = await read();
+  let head = await read();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const snapshot = await walk(head, read);
+    if (!nextCursor(head.files)) return snapshot;
+    // A write can move a previously unseen row ahead of the cursor. Reuse
+    // the verification page for one retry, then fail instead of spinning.
+    const check = await read();
+    if (sameHead(head, check)) return snapshot;
+    head = check;
+  }
+  throw Error("목록이 변경되었습니다. 다시 동기화하세요.");
+}
+
+type Page = Awaited<ReturnType<typeof loadPage>>;
+function sameHead(a: Page, b: Page) {
+  return (
+    a.files.length === b.files.length &&
+    a.files.every((file, i) => {
+      const other = b.files[i]!;
+      return (
+        file.id === other.id &&
+        file.modified === other.modified &&
+        file.revision === other.revision
+      );
+    }) &&
+    a.folders.length === b.folders.length &&
+    sameFolders(a, b)
+  );
+}
+function sameFolders(a: Page, b: Page) {
+  const revisions = new Map(a.folders.map((f) => [f.id, f.revision]));
+  return b.folders.every((f) => revisions.get(f.id) === f.revision);
+}
+async function walk(head: Page, read: (cursor: Cursor) => Promise<Page>) {
   const folders = new Map(head.folders.map((f) => [f.id, f]));
   const files = new Map(head.files.map((f) => [f.id, f]));
   const seen = new Set<string>();

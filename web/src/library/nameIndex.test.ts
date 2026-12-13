@@ -56,7 +56,8 @@ test("complete raw cursors, deduplicate IDs, and order mixed names across folder
     .fn()
     .mockResolvedValueOnce(page(rows.slice(0, 200)))
     .mockResolvedValueOnce(page(rows.slice(200)))
-    .mockResolvedValueOnce(page([rows[0]]));
+    .mockResolvedValueOnce(page([rows[0]]))
+    .mockResolvedValueOnce(page(rows.slice(0, 200)));
   vi.stubGlobal("fetch", fetch);
   const data = await loadIndex(vault, new AbortController().signal);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -68,6 +69,7 @@ test("complete raw cursors, deduplicate IDs, and order mixed names across folder
         "&after=" +
         rows[i]!.id,
     ),
+    "/api/library",
   ]);
   expect(data.files).toHaveLength(400);
   expect(data.folders).toHaveLength(2);
@@ -107,4 +109,37 @@ test("reject a changed store, repeated cursor or cancelled last page", async () 
     return page([]);
   });
   await expect(loadIndex(vault, controller.signal)).rejects.toThrow();
+});
+
+test("retry once from the new head if a row moved ahead of the cursor", async () => {
+  const first = files.slice(0, 200);
+  const moved = { ...files[200]!, modified: "2026-02-01T00:00:00Z" };
+  const next = [moved, ...first.slice(0, 199)];
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page(first))
+    .mockResolvedValueOnce(page([]))
+    .mockResolvedValueOnce(page(next))
+    .mockResolvedValueOnce(page(first.slice(199)))
+    .mockResolvedValueOnce(page(next));
+  vi.stubGlobal("fetch", fetch);
+  const data = await loadIndex(vault, new AbortController().signal);
+  expect(data.files).toEqual([moved, ...first]);
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+test("continuously changing heads cannot publish a partial snapshot or loop forever", async () => {
+  const first = files.slice(0, 200);
+  const changed = first.map((f) => ({ ...f, revision: 1 }));
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(page(first))
+    .mockResolvedValueOnce(page([]))
+    .mockResolvedValueOnce(page(changed))
+    .mockResolvedValueOnce(page([]))
+    .mockResolvedValueOnce(page(first));
+  vi.stubGlobal("fetch", fetch);
+  await expect(loadIndex(vault, new AbortController().signal)).rejects.toThrow(
+    "다시 동기화",
+  );
+  expect(fetch).toHaveBeenCalledTimes(5);
 });
