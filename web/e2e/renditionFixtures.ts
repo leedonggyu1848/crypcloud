@@ -134,7 +134,14 @@ export async function upload(page: Page, path: string, failed = false) {
     );
     await post("/uploads/" + id + "/commit", { manifest: "new" });
   }
-  return { copies, source: file.version, replace };
+  async function remove(id: string) {
+    const response = await page.request.delete(
+      api + "/versions/" + id + "/playback",
+      { headers },
+    );
+    expect(response.ok()).toBe(true);
+  }
+  return { copies, source: file.version, replace, remove };
 }
 
 export function encodeFixture(path: string, seconds = 10, audio = false) {

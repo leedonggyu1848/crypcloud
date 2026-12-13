@@ -68,8 +68,8 @@ test("verified reads measure only transfers, isolate cache buffers and reject st
   expect(stream.cachedBytes).toBe(3);
   reply([]);
   await expect(stream.segment(0, signal)).rejects.toMatchObject({
-    kind: "stale",
-    fatal: true,
+    kind: "missing-copy",
+    fatal: false,
   });
   stream.clear();
   expect(stream.cachedBytes).toBe(0);
@@ -147,7 +147,7 @@ test("only transient transport failures are retryable", async () => {
   const stream = await loadRendition(item, copy, signal);
   for (const [status, kind] of [
     [403, "auth"],
-    [404, "stale"],
+
     [409, "integrity"],
     [503, "network"],
   ] as const) {
@@ -182,5 +182,76 @@ test("retained init and media bytes share one cap and release on lifetime abort"
   }
   expect(part).toHaveBeenCalledTimes(3);
   life.abort();
+  expect(stream.cachedBytes).toBe(0);
+});
+
+test("only a confirmed retirement recovers a 404 from a descriptor or segment", async () => {
+  fetcher.mockReset();
+  const missing = () =>
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const other = { ...copy, id: crypto.randomUUID(), height: 360 };
+  const refresh = vi.fn();
+  missing();
+  reply([other]);
+  await expect(
+    loadRendition(item, copy, signal, undefined, refresh),
+  ).rejects.toMatchObject({ kind: "missing-copy", fatal: false });
+  expect(refresh).toHaveBeenCalledWith([other]);
+  reply({ manifest: JSON.stringify(meta), digests });
+  const stream = await loadRendition(item, copy, signal);
+  missing();
+  reply([]);
+  await expect(stream.segment(1, signal)).rejects.toMatchObject({
+    kind: "missing-copy",
+    fatal: false,
+  });
+  for (const row of [copy, { ...copy, size: 1 }, { ...copy, height: 360 }]) {
+    missing();
+    reply([row]);
+    await expect(stream.segment(1, signal)).rejects.toMatchObject({
+      kind: "integrity",
+      fatal: true,
+    });
+  }
+  for (const [status, kind] of [
+    [404, "stale"],
+    [409, "integrity"],
+    [403, "auth"],
+  ] as const) {
+    missing();
+    fetcher.mockResolvedValueOnce(new Response(null, { status }));
+    await expect(stream.segment(1, signal)).rejects.toMatchObject({
+      kind,
+      fatal: true,
+    });
+  }
+  missing();
+  await expect(stream.visible(signal)).rejects.toMatchObject({
+    kind: "stale",
+    fatal: true,
+  });
+});
+
+test("cancelling a recheck cannot refresh choices or report a missing copy", async () => {
+  const refresh = vi.fn();
+  const life = new AbortController();
+  const stream = await loadRendition(
+    item,
+    copy,
+    life.signal,
+    undefined,
+    refresh,
+  );
+  for (const controller of [new AbortController(), life]) {
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    fetcher.mockImplementationOnce(async () => {
+      controller.abort();
+      return Response.json([]);
+    });
+    await expect(
+      stream.segment(1, controller === life ? signal : controller.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  }
+  expect(refresh).not.toHaveBeenCalled();
   expect(stream.cachedBytes).toBe(0);
 });

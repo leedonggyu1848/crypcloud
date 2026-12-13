@@ -1,4 +1,10 @@
-import { test, expect } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
   setup,
@@ -179,39 +185,19 @@ test("lost active copy resumes a verified alternate and security failures stop p
       .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
       .toBe(360);
   };
-  for (const paused of [true, false]) {
-    await open();
-    await player.evaluate(async (v: HTMLVideoElement, pause) => {
-      if (pause) v.pause();
-      else {
-        v.playbackRate = 0.5;
-        await v.play();
-      }
-      v.currentTime = 3.25;
-    }, paused);
-    await expect
-      .poll(() =>
-        player.evaluate(
-          (v: HTMLVideoElement) => !v.seeking && v.currentTime >= 3.24,
-        ),
-      )
-      .toBe(true);
-    await page.route(listing, (route) => route.fulfill({ json: [copies[1]] }));
-    await expect
-      .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight), {
-        timeout: 10000,
-      })
-      .toBe(720);
-    const state = await player.evaluate((v: HTMLVideoElement) => ({
-      paused: v.paused,
-      time: v.currentTime,
-    }));
-    expect(state.paused).toBe(paused);
-    if (paused) expect(state.time).toBeCloseTo(3.25, 1);
-    else expect(state.time).toBeGreaterThan(3.25);
-    await page.keyboard.press("Escape");
-    await page.unroute(listing);
-  }
+  await open();
+  await position(player, page, false);
+  const init = holdRead(page, "**/versions/" + copies[1]!.id + "/parts/0");
+  await page.route(listing, (route) => route.fulfill({ json: [copies[1]] }));
+  const delayed = await init;
+  await expect(page.getByText("재생 사본 확인 중…")).toBeVisible();
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBe(0);
+  await delayed.continue();
+  await resumed(player, false, 720);
+  await page.keyboard.press("Escape");
+  await page.unroute(listing);
   let alternateRequests = 0;
   page.on("request", (r) => {
     if (r.url().includes("/versions/" + copies[1]!.id)) alternateRequests++;
@@ -224,12 +210,108 @@ test("lost active copy resumes a verified alternate and security failures stop p
   await expect(player).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.unroute(listing);
-  await page.route("**/versions/" + copies[0]!.id + "/parts/0", (route) =>
-    route.fulfill({ body: "bad" }),
-  );
-  await click("recover.mp4");
-  await click("재생");
-  await expect(page.getByRole("alert")).toContainText("스트리밍");
-  await expect(player).toHaveCount(0);
+  for (const result of [{ status: 404 }, { body: "bad" }]) {
+    await page.route(
+      "**/versions/" + copies[0]!.id + "/parts/0",
+      (route) => route.fulfill(result),
+      { times: 1 },
+    );
+    await click("recover.mp4");
+    await click("재생");
+    await expect(page.getByRole("alert")).toContainText("스트리밍");
+    await expect(player).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
   expect(alternateRequests).toBe(0);
 });
+
+function holdRead(page: Page, url: string) {
+  return new Promise<Route>((resolve, reject) => {
+    page.route(url, (route) => resolve(route), { times: 1 }).catch(reject);
+  });
+}
+
+async function position(player: Locator, page: Page, paused: boolean) {
+  await player.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.playbackRate = 0.5;
+    v.currentTime = 1.25;
+  });
+  await expect
+    .poll(() =>
+      player.evaluate(
+        (v: HTMLVideoElement) =>
+          !v.seeking && v.readyState >= 2 && v.currentTime >= 1.24,
+      ),
+    )
+    .toBe(true);
+  if (!paused) {
+    await page
+      .locator(".video-player")
+      .getByRole("button", { name: "재생", exact: true })
+      .click();
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(1.35);
+  }
+}
+
+async function resumed(player: Locator, paused: boolean, height: number) {
+  await expect
+    .poll(
+      () =>
+        player.evaluate((v: HTMLVideoElement) =>
+          v.readyState >= 2 && !v.seeking ? v.videoHeight : 0,
+        ),
+      { timeout: 10000 },
+    )
+    .toBe(height);
+  const time = () => player.evaluate((v: HTMLVideoElement) => v.currentTime);
+  const start = await time();
+  if (paused) expect(start).toBeCloseTo(1.25, 1);
+  else {
+    expect(start).toBeGreaterThan(1.3);
+    await expect.poll(time).toBeGreaterThan(start + 0.1);
+  }
+  expect(await player.evaluate((v: HTMLVideoElement) => v.paused)).toBe(paused);
+}
+
+for (const which of ["alternate", "paused", "playing"]) {
+  test(
+    "real deleted copy 404 preserves playback: " + which,
+    async ({ page }, info) => {
+      test.setTimeout(120000);
+      const { click } = await setup(page);
+      const path = info.outputPath("delete.mp4");
+      encodeFixture(path);
+      const { copies, source, remove } = await upload(page, path);
+      const alternate = which === "alternate";
+      const removed = copies[alternate ? 1 : 0]!.id;
+      const remaining = copies[alternate ? 0 : 1]!;
+      const read =
+        origin + "/api/versions/" + removed + (alternate ? "" : "/parts/2");
+      // Hold this real request so deletion wins before the visibility timer.
+      const pending = holdRead(page, read);
+      await click("delete.mp4");
+      await click("재생");
+      const player = page.locator(".video-player > video");
+      const quality = page.getByRole("combobox", { name: "화질" });
+      await expect
+        .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
+        .toBe(360);
+      await position(player, page, which === "paused");
+      if (alternate) await quality.selectOption(removed);
+      const request = await pending;
+      await remove(removed);
+      const missing = page.waitForResponse(read);
+      const renewed = page.waitForResponse(
+        origin + "/api/versions/" + source + "/playback",
+      );
+      await request.continue();
+      expect((await missing).status()).toBe(404);
+      expect(await (await renewed).json()).toEqual([remaining]);
+      await expect(quality).toHaveCount(0);
+      await resumed(player, which === "paused", remaining.height);
+    },
+  );
+}

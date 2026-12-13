@@ -89,6 +89,11 @@ class Transfers {
                 .toList();
     }
 
+    private boolean hasCopy(UUID sourceId, Integer height) {
+        return copies(sourceId, ACTIVE).stream()
+                .anyMatch(copy -> Objects.equals(copy.playbackHeight, height));
+    }
+
     public Ticket beginPlayback(UUID sourceId, int count) {
         return beginPlayback(sourceId, count, null);
     }
@@ -98,6 +103,7 @@ class Transfers {
         vaults.lock();
         var source = reader.active(sourceId);
         require(source.sourceId == null && count > 1 && count <= 20000);
+        require(!hasCopy(sourceId, height));
         var o = Original.start(source.ownerId, source.entryId, source.mode, Instant.now());
         o.sourceId = sourceId;
         o.segmentCount = count;
@@ -194,8 +200,7 @@ class Transfers {
         if (o.sourceId != null) {
             reader.active(o.sourceId);
             // The vault lock serializes publication, including competing uploads of one height.
-            if (copies(o.sourceId, ACTIVE).stream()
-                    .anyMatch(copy -> Objects.equals(copy.playbackHeight, o.playbackHeight))) {
+            if (hasCopy(o.sourceId, o.playbackHeight)) {
                 o.cancel(Instant.now());
                 return false;
             }

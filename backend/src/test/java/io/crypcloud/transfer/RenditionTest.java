@@ -107,6 +107,8 @@ class RenditionTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].height").value(720))
                 .andExpect(jsonPath("$[0].size").value(42));
+        mvc.perform(post(path + "?count=2&height=720").with(csrf()))
+                .andExpect(status().isConflict());
         mvc.perform(post(path + "?count=2&height=480").with(csrf()))
                 .andExpect(status().isConflict());
         mvc.perform(post(path + "?count=2&height=1080").with(csrf())).andExpect(status().isOk());

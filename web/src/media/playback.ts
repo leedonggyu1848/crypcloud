@@ -17,19 +17,21 @@ export type TransferSample = {
 };
 export const MAX_PART_BYTES = 32 * 1024 * 1024;
 export const MAX_CACHE_BYTES = 32 * 1024 * 1024;
-type Kind = "auth" | "integrity" | "stale" | "limit" | "network";
+type Kind =
+  "auth" | "integrity" | "stale" | "limit" | "network" | "missing-copy";
 export class PlaybackError extends Error {
   readonly kind: Kind;
   readonly fatal: boolean;
   constructor(kind: Kind, cause?: unknown) {
     super("재생 사본을 불러올 수 없습니다.", { cause });
     this.kind = kind;
-    this.fatal = kind !== "network";
+    this.fatal = kind !== "network" && kind !== "missing-copy";
   }
 }
 
 async function checked<T>(
   signal: AbortSignal,
+  visible: ((signal: AbortSignal) => Promise<boolean>) | undefined,
   job: () => Promise<T>,
 ): Promise<T> {
   signal.throwIfAborted();
@@ -43,6 +45,12 @@ async function checked<T>(
     if (error instanceof ApiError) {
       if ([401, 403].includes(error.status))
         throw new PlaybackError("auth", error);
+      if (error.status === 404 && visible) {
+        // A missing part is recoverable only after proving the copy was retired.
+        const listed = await visible(signal);
+        signal.throwIfAborted();
+        throw new PlaybackError(listed ? "integrity" : "missing-copy", error);
+      }
       if (error.status === 404) throw new PlaybackError("stale", error);
       if (error.status === 409) throw new PlaybackError("integrity", error);
     }
@@ -65,7 +73,7 @@ export function listRenditions(
   item: Item,
   signal: AbortSignal,
 ): Promise<Copy[]> {
-  return checked(signal, async () =>
+  return checked(signal, undefined, async () =>
     listing.parse(await renditions(item.version, { signal })),
   );
 }
@@ -112,8 +120,13 @@ async function bounded(response: Response, signal: AbortSignal) {
   }
 }
 
-function descriptor(item: Item, copy: Copy, signal: AbortSignal) {
-  return checked(signal, async () => {
+function descriptor(
+  item: Item,
+  copy: Copy,
+  signal: AbortSignal,
+  visible: (signal: AbortSignal) => Promise<boolean>,
+) {
+  return checked(signal, visible, async () => {
     renditionSchema.parse(copy);
     const { manifest, digests } = description.parse(
       await describe(copy.id, { signal }),
@@ -150,10 +163,21 @@ export async function loadRendition(
     generation: number;
     onTransfer: (sample: TransferSample) => void;
   },
+  onListing?: (rows: Copy[]) => void,
 ) {
   const context = { source: item.version, id: copy.id, height: copy.height };
   const encrypted = item.mode === "ENCRYPTED";
-  const { meta, digests } = await descriptor(item, copy, signal);
+  async function visible(request: AbortSignal) {
+    const abort = AbortSignal.any([signal, request]);
+    const rows = await listRenditions(item, abort);
+    abort.throwIfAborted();
+    const row = rows.find((r) => r.id === copy.id);
+    if (row && (row.height !== copy.height || row.size !== copy.size))
+      throw new PlaybackError("integrity");
+    onListing?.(rows);
+    return !!row;
+  }
+  const { meta, digests } = await descriptor(item, copy, signal, visible);
   let duration = 0;
   const timeline = meta.durations.map((seconds, i) => {
     const start = duration;
@@ -169,24 +193,6 @@ export async function loadRendition(
     retained = 0;
   }
   signal.addEventListener("abort", clear, { once: true });
-  async function visible(request: AbortSignal) {
-    try {
-      const rows = await listRenditions(
-        item,
-        AbortSignal.any([signal, request]),
-      );
-      return rows.some(
-        (row) =>
-          row.id === copy.id &&
-          row.height === copy.height &&
-          row.size === copy.size,
-      );
-    } catch (error) {
-      if (error instanceof PlaybackError && error.kind === "stale")
-        return false;
-      throw error;
-    }
-  }
   function retain(index: number, data: ArrayBuffer) {
     if (cached.has(index)) return;
     while (retained + data.byteLength > MAX_CACHE_BYTES) {
@@ -200,13 +206,13 @@ export async function loadRendition(
   }
   function segment(index: number, request: AbortSignal) {
     const abort = AbortSignal.any([signal, request]);
-    return checked(abort, async () => {
+    return checked(abort, visible, async () => {
       const expected = digests[index];
       if (!Number.isInteger(index) || !expected)
         throw new PlaybackError("integrity");
       const hit = cached.get(index);
       if (hit) {
-        if (!(await visible(abort))) throw new PlaybackError("stale");
+        if (!(await visible(abort))) throw new PlaybackError("missing-copy");
         return hit.arrayBuffer();
       }
       const start = performance.now();

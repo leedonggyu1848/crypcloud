@@ -9,30 +9,29 @@ const label = (copy: Copy) => (copy.height ? copy.height + "p" : "기본");
 
 export default function Player({
   file,
-  copies,
+  copies: initial,
 }: {
   file: Item;
   copies: Copy[];
 }) {
+  const [copies, refresh] = useState(initial);
+  const [stopped, stop] = useState(false);
   const [active, setActive] = useState<Active>();
   const [target, select] = useState<Copy>();
   const [failed, fail] = useState<Set<string>>(new Set());
   const available = copies.filter((copy) => !failed.has(copy.id));
-  const wanted = target ?? active?.copy ?? available[0];
-  const reject = useCallback(
-    (id: string, error?: unknown) => {
-      if (error instanceof PlaybackError && error.fatal) {
-        fail(new Set(copies.map((copy) => copy.id)));
-        select(undefined);
-        setActive(undefined);
-        return;
-      }
-      fail((prev) => new Set(prev).add(id));
-      select((prev) => (prev?.id === id ? undefined : prev));
-      setActive((prev) => (prev?.copy.id === id ? undefined : prev));
-    },
-    [copies],
-  );
+  const wanted = stopped ? undefined : (target ?? active?.copy ?? available[0]);
+  const reject = useCallback((id: string, error?: unknown) => {
+    if (error instanceof PlaybackError && error.fatal) {
+      stop(true);
+      select(undefined);
+      setActive(undefined);
+      return;
+    }
+    fail((prev) => new Set(prev).add(id));
+    select((prev) => (prev?.id === id ? undefined : prev));
+    setActive((prev) => (prev?.copy.id === id ? undefined : prev));
+  }, []);
   const handleFailure = useCallback(
     (error?: PlaybackError) => {
       if (active) reject(active.copy.id, error);
@@ -48,7 +47,13 @@ export default function Player({
     let attached = false;
     async function prepare(copy: Copy) {
       try {
-        const playback = await loadRendition(file, copy, signal);
+        const playback = await loadRendition(
+          file,
+          copy,
+          signal,
+          undefined,
+          refresh,
+        );
         await playback.segment(0, signal);
         signal.throwIfAborted();
         const stream = hlsStream(playback);
@@ -65,7 +70,7 @@ export default function Player({
     };
   }, [file, wanted, active, reject]);
 
-  if (!available.length)
+  if (stopped || !available.length)
     return (
       <p role="alert">
         이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.
@@ -77,6 +82,7 @@ export default function Player({
     return (
       <Video source={null} quality={<output>재생 사본 확인 중…</output>} />
     );
+  const unavailable = copies.filter((copy) => failed.has(copy.id));
   const quality = copies.length > 1 && (
     <div className="flex">
       <label>
@@ -103,10 +109,8 @@ export default function Player({
       <output>
         {target
           ? label(target) + " 확인 중…"
-          : copies
-              .filter((copy) => failed.has(copy.id))
-              .map(label)
-              .join(", ") + (failed.size ? " 사용 불가" : "")}
+          : unavailable.map(label).join(", ") +
+            (unavailable.length ? " 사용 불가" : "")}
       </output>
     </div>
   );
