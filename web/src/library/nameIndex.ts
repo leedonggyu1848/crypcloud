@@ -7,7 +7,7 @@ const tie = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function nameIndex(
   account: string,
-  data: Library,
+  data: Pick<Library, "vaultId" | "folders" | "files">,
   names: ReadonlyMap<string, string>,
   failed: ReadonlySet<string>,
 ) {

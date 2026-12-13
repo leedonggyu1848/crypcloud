@@ -6,17 +6,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { directorySchema, type Item, type Library } from "../api/schemas";
+import { type Item, type Library } from "../api/schemas";
 import { activeAccount } from "../api/http";
-import {
-  appendFiles,
-  loadIndex,
-  loadPage,
-  nextCursor,
-  StoreChanged,
-} from "./pages";
+import { appendFiles, loadPage, nextCursor, StoreChanged } from "./pages";
 import { MetadataConflict } from "../shared/highWater";
-import { directories } from "../api/generated/client";
+import { loadIndex, type IndexState } from "./indexSync";
 
 function combine(pages: Library[] | undefined) {
   const head = pages?.[0];
@@ -35,8 +29,9 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   const [keyGeneration, setKeyGeneration] = useState(0);
   const tree = useQuery({
     queryKey: ["library", account, "directories"],
-    queryFn: async ({ signal }) =>
-      directorySchema.parse(await directories({ signal })),
+    queryFn: ({ signal, queryKey }) =>
+      loadIndex(undefined, signal, client.getQueryData<IndexState>(queryKey)),
+    select: (data) => data.folders,
   });
   const {
     data: pages,
@@ -155,11 +150,13 @@ function useTraversal(
 ) {
   // Unsubscribe completely when idle so no observer retains the previous
   // store's result for placeholder data.
+  const client = useQueryClient();
   const queries = vault
     ? [
         queryOptions({
           queryKey: ["name-index", account, vault, keyGeneration],
-          queryFn: ({ signal }) => loadIndex(vault, signal),
+          queryFn: ({ signal, queryKey }) =>
+            loadIndex(vault, signal, client.getQueryData<IndexState>(queryKey)),
           gcTime: 0,
           structuralSharing: false,
           retry: false,

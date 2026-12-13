@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { loadIndex } from "./pages";
+import { loadIndex } from "./indexSync";
 import { nameIndex } from "./nameIndex";
 import { openNames } from "./names";
 import type { Item } from "../api/schemas";
@@ -31,6 +31,10 @@ const files = Array.from({ length: 400 }, (_, i): Item => ({
 function page(rows: Item[], vaultId = vault) {
   return Response.json({
     vaultId,
+    boundary: "1",
+    next: rows.length === 200 ? rows.at(-1)!.id : null,
+    removedFolders: [],
+    removedFiles: [],
     files: rows,
     folders: [folder, child, folder],
     keyCheck: null,
@@ -57,19 +61,13 @@ test("complete raw cursors, deduplicate IDs, and order mixed names across folder
     .mockResolvedValueOnce(page(rows.slice(0, 200)))
     .mockResolvedValueOnce(page(rows.slice(200)))
     .mockResolvedValueOnce(page([rows[0]]))
-    .mockResolvedValueOnce(page(rows.slice(0, 200)));
+    .mockResolvedValueOnce(page([]));
   vi.stubGlobal("fetch", fetch);
   const data = await loadIndex(vault, new AbortController().signal);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    "/api/library",
-    ...[199, 399].map(
-      (i) =>
-        "/api/library?before=" +
-        encodeURIComponent(rows[i]!.modified) +
-        "&after=" +
-        rows[i]!.id,
-    ),
-    "/api/library",
+    "/api/search-index",
+    ...[199, 399].map((i) => "/api/search-index?after=" + rows[i]!.id),
+    "/api/search-index?since=1",
   ]);
   expect(data.files).toHaveLength(400);
   expect(data.folders).toHaveLength(2);
@@ -126,35 +124,45 @@ test("reject a changed store, repeated cursor or cancelled last page", async () 
   await expect(loadIndex(vault, controller.signal)).rejects.toThrow();
 });
 
-test("retry once from the new head if a row moved ahead of the cursor", async () => {
+test("catch up writes behind a stable ID cursor then merge removals without mutating the cache", async () => {
   const first = files.slice(0, 200);
-  const moved = { ...files[200]!, modified: "2026-02-01T00:00:00Z" };
-  const next = [moved, ...first.slice(0, 199)];
+  const moved = { ...first[0]!, modified: "2026-02-01T00:00:00Z", revision: 1 };
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(page(first))
     .mockResolvedValueOnce(page([]))
-    .mockResolvedValueOnce(page(next))
-    .mockResolvedValueOnce(page(first.slice(199)))
-    .mockResolvedValueOnce(page(next));
+    .mockResolvedValueOnce(page([moved]))
+    .mockResolvedValueOnce(
+      Response.json({
+        vaultId: vault,
+        files: [],
+        folders: [],
+        next: null,
+        boundary: "9",
+        removedFiles: [moved.id],
+        removedFolders: [child.id],
+      }),
+    );
   vi.stubGlobal("fetch", fetch);
-  const data = await loadIndex(vault, new AbortController().signal);
-  expect(data.files).toEqual([moved, ...first]);
-  expect(fetch).toHaveBeenCalledTimes(5);
+  const signal = new AbortController().signal;
+  const data = await loadIndex(vault, signal);
+  expect(data.files[0]).toEqual(moved);
+  const after = await loadIndex(vault, signal, data);
+  expect(after.files).toEqual(first.slice(1));
+  expect(after.folders).toEqual([folder]);
+  expect(data.files).toHaveLength(200);
+  expect(data.folders).toHaveLength(2);
+  expect(fetch.mock.calls[3]![0]).toBe("/api/search-index?since=1");
 });
-test("continuously changing heads cannot publish a partial snapshot or loop forever", async () => {
-  const first = files.slice(0, 200);
-  const changed = first.map((f) => ({ ...f, revision: 1 }));
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(page(first))
-    .mockResolvedValueOnce(page([]))
-    .mockResolvedValueOnce(page(changed))
-    .mockResolvedValueOnce(page([]))
-    .mockResolvedValueOnce(page(first));
+test("reject a second multi-page catch-up rather than publish a partial index", async () => {
+  const fetch = vi.fn().mockImplementation(() => page([]));
+  for (let i = 0; i < 2; i++)
+    fetch
+      .mockImplementationOnce(() => page(files.slice(0, 200)))
+      .mockImplementationOnce(() => page([]));
   vi.stubGlobal("fetch", fetch);
   await expect(loadIndex(vault, new AbortController().signal)).rejects.toThrow(
     "다시 동기화",
   );
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch).toHaveBeenCalledTimes(4);
 });

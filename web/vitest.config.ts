@@ -15,6 +15,7 @@ export default defineConfig({
         "src/library/features/search/sort.ts",
         "src/library/nameIndex.ts",
         "src/library/pages.ts",
+        "src/library/indexSync.ts",
         "src/library/observations.ts",
         "src/library/folders.ts",
         "src/transfer/resume.ts",

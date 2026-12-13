@@ -1,3 +1,4 @@
+import { mockIndex } from "./indexFixture.ts";
 import { verifyResumedUpload } from "./vaultUpload.ts";
 import { captureLegacy } from "./legacy.ts";
 import { verifyHlsFallback, verifyNativeFallback } from "./mediaFallback.ts";
@@ -210,9 +211,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
   await page.route("**/api/session", (route) =>
     route.fulfill({ json: { username: "v", accountId: vaultId } }),
   );
-  await page.route("**/api/directories", (route) =>
-    route.fulfill({ json: [] }),
-  );
+  await mockIndex(page, vaultId, files);
   await page.route("**/api/library?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
     const start =

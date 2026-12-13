@@ -10,8 +10,9 @@ import { ZodError } from "zod";
 import type { useLibrary } from "./useLibrary";
 
 const empty = { names: new Map<string, string>(), failed: new Set<string>() };
-type Resolved = typeof empty & {
-  data: Library;
+type NameSource = Pick<Library, "vaultId" | "files" | "folders">;
+type Resolved<T extends NameSource = Library> = typeof empty & {
+  data: T;
   account: string;
   opened: boolean;
   warning?: string;
@@ -20,13 +21,13 @@ type Source = ReturnType<typeof useLibrary>;
 
 // Keep decrypted names out of React Query. Browse and index have independent
 // lifetimes so leaving the index releases even its last successful snapshot.
-function useResolved(
+function useResolved<T extends NameSource>(
   account: string,
-  data: Library | undefined,
+  data: T | undefined,
   opened: boolean,
   ready: boolean,
 ) {
-  const [resolved, publish] = useState<Resolved>();
+  const [resolved, publish] = useState<Resolved<T>>();
   const current =
     data &&
     resolved?.account === account &&
@@ -73,9 +74,9 @@ function useResolved(
   return verifiedPrefix(current, data);
 }
 
-function verifiedPrefix(
-  current: Resolved | undefined,
-  data: Library | undefined,
+function verifiedPrefix<T extends NameSource>(
+  current: Resolved<T> | undefined,
+  data: T | undefined,
 ) {
   // Keep the verified prefix mounted while validating a new cursor page.
   if (

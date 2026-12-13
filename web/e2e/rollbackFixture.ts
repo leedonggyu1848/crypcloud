@@ -1,3 +1,4 @@
+import { indexFixture } from "./indexFixture.ts";
 import type { BrowserContext, Route } from "@playwright/test";
 import { z } from "zod";
 import type { Item } from "../src/api/schemas.ts";
@@ -115,7 +116,16 @@ export async function fixture(context: BrowserContext) {
       return route.fulfill({
         json: { username: "viewer", accountId, csrf: "mock" },
       });
-    if (path === "/api/directories") return route.fulfill({ json: folders });
+    if (path === "/api/search-index")
+      return route.fulfill({
+        json: indexFixture(
+          vaultId,
+          folders,
+          new URL(request.url()).searchParams.has("directories")
+            ? []
+            : rows(request.url()),
+        ),
+      });
     if (path === "/api/library")
       return route.fulfill({
         json: {

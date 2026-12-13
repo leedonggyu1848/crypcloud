@@ -46,9 +46,12 @@ async function compare(
 
 export async function observeLibrary(
   scope: Scope,
-  data: Library,
+  data: Pick<Library, "vaultId" | "files">,
   signal: AbortSignal,
-  previous?: { data: Library; names: Map<string, string> },
+  previous?: {
+    data: Pick<Library, "vaultId" | "files">;
+    names: Map<string, string>;
+  },
 ) {
   if (scope.vaultId !== data.vaultId) throw new MetadataConflict();
   const result = scope.opened
