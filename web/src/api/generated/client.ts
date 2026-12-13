@@ -85,6 +85,11 @@ export interface Check {
   value: string;
 }
 
+export interface Revision {
+  id?: string;
+  revision?: number;
+}
+
 export interface Description {
   digests?: string[];
   manifest?: string;
@@ -162,6 +167,10 @@ export type RestoreFolderParams = {
 
 export type RestoreParams = {
   revision: number;
+};
+
+export type TrashBatchParams = {
+  restore: boolean;
 };
 
 export type CurrentParams = {
@@ -572,6 +581,33 @@ export const restore = async (id: string,
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getTrashBatchUrl = (params: TrashBatchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/trash-batch?${stringifiedParams}` : `/api/files/trash-batch`
+}
+
+export const trashBatch = async (revision: Revision[],
+    params: TrashBatchParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getTrashBatchUrl(params),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', revision, options?.headers)
   }
 );}
 

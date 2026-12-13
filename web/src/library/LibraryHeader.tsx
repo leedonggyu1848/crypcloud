@@ -113,11 +113,13 @@ function Selection({
           )
             return;
           void run(async (signal) => {
-            for (const f of batch) {
+            for (let i = 0; i < batch.length; i += 500) {
               signal.throwIfAborted();
-              await (trash ? api.restore : api.trash)(
-                f.id,
-                { revision: f.revision },
+              await api.trashBatch(
+                batch
+                  .slice(i, i + 500)
+                  .map(({ id, revision }) => ({ id, revision })),
+                { restore: trash },
                 { signal },
               );
             }

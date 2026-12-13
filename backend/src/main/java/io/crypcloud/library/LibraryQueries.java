@@ -44,6 +44,12 @@ where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modi
                                         r.get(12, Boolean.class)));
     }
 
+    void trashBatch(String owner,List<Library.Revision> files,boolean restore){
+        var batch=db.batch("update entry set trashed=?, revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "+(restore?"not null":"null")+" and (folder_id is null or folder_id in (select id from folder where owner_id=? and trash_root is null))");
+        var time=restore?null:OffsetDateTime.now();
+        for(var file:files)batch.bind(time,owner,file.id(),file.revision(),owner);
+        for(int count:batch.execute()) Library.require(count==1);
+    }
     long used(String owner) {
         return db.fetch("select used_bytes from vault where owner_id=?",owner).getFirst().get(0,Long.class);
     }

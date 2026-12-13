@@ -74,6 +74,11 @@ class LibraryController {
         library.favorite(id, revision, enabled);
     }
 
+    @PostMapping("/files/trash-batch")
+    void trashBatch(@RequestParam boolean restore,@RequestBody @Size(min=1,max=500) java.util.List<Library.Revision> files){
+        library.trashBatch(files,restore);
+    }
+
     @DeleteMapping("/files/{id}")
     void trash(@PathVariable UUID id, @RequestParam long revision) {
         library.trash(id, revision, false);

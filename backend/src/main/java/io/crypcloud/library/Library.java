@@ -196,6 +196,12 @@ public class Library {
         item.favorite = enabled;
     }
 
+    public record Revision(UUID id,long revision){}
+    public void trashBatch(List<Revision> files,boolean restore){
+        var owner=vaults.lock().ownerId();
+        queries.trashBatch(owner,files,restore);
+    }
+
     public void trash(UUID id, long revision, boolean restore) {
         vaults.lock();
         var item = entry(id);

@@ -531,6 +531,42 @@
         }
       }
     },
+    "/api/files/trash-batch": {
+      "post": {
+        "tags": [
+          "library-controller"
+        ],
+        "operationId": "trashBatch",
+        "parameters": [
+          {
+            "name": "restore",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Revision"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/versions/{id}": {
       "get": {
         "tags": [
@@ -862,6 +898,19 @@
         "required": [
           "value"
         ]
+      },
+      "Revision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Description": {
         "type": "object",
