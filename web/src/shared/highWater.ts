@@ -129,11 +129,13 @@ function compare(
 
     for (const { id: itemId, ...next } of data.items) {
       const key = [data.account, data.vaultId, itemId];
-      const read = store.openCursor(key);
+      // A one-row array distinguishes missing keys from corrupt undefined
+      // values without keeping a live cursor for every file in an index.
+      const read = store.getAll(key, 1);
       read.addEventListener("success", () => {
         try {
-          const previous = read.result
-            ? stamp.parse(read.result.value)
+          const previous = read.result.length
+            ? stamp.parse(read.result[0])
             : undefined;
           if (previous) validate(previous, next);
           if (

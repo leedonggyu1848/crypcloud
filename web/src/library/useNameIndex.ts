@@ -116,7 +116,8 @@ function useFolderDisplay(
     };
     window.addEventListener("session-reset", stop);
     void openFolders(folders, () => active, current?.names).then((names) => {
-      if (active) update({ account, vaultId, folders, names });
+      if (active) return update({ account, vaultId, folders, names });
+      return undefined;
     });
     return () => {
       stop();
@@ -217,7 +218,7 @@ export function useNameIndex(source: Source) {
     setOpened,
     names,
     failed: current?.failed,
-    page: useCheckedPage(source, current, index),
+    page: useCheckedPage(source, current, index, opened),
     warning: blocked,
   };
 }
@@ -238,6 +239,7 @@ function useCheckedPage(
   source: Source,
   current: Resolved | undefined,
   index: ReturnType<typeof useSnapshot>["index"],
+  opened: boolean,
 ) {
   const { directories, vaultSearch, isFetching } = source;
   const data = current?.warning ? undefined : current?.data;
@@ -245,7 +247,7 @@ function useCheckedPage(
     source.account,
     source.data?.vaultId,
     directories,
-    !!current?.opened,
+    opened,
   );
   const checked = useMemo(
     () => (data && display ? { ...data, folders: display } : undefined),

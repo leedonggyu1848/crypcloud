@@ -149,32 +149,35 @@ it("fails closed if local storage is unavailable", async () => {
   );
 });
 
-it("stores only identifiers and counters and refuses a malformed local record", async () => {
-  await highWater("observe", current);
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open("crypcloud-high-water");
-    open.addEventListener("success", () => resolve(open.result));
-    open.addEventListener("error", () => reject(open.error));
-  });
-  const tx = db.transaction("items", "readwrite");
-  const store = tx.objectStore("items");
-  const key = [scope.account, scope.vaultId, file.id];
-  const read = store.get(key);
-  store.put({ revision: "invalid" }, key);
-  await new Promise<void>((resolve, reject) => {
-    tx.addEventListener("complete", () => resolve());
-    tx.addEventListener("abort", () => reject(tx.error));
-  });
-  db.close();
-  expect(read.result).toEqual({
-    version: file.version,
-    revision: file.revision,
-    display,
-  });
-  await expect(highWater("observe", rows(newer))).rejects.toThrow(
-    "기록을 확인할 수 없습니다",
-  );
-});
+it.each([undefined, { revision: "invalid" }])(
+  "stores only identifiers and counters and refuses a malformed local record %#",
+  async (invalid) => {
+    await highWater("observe", current);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("crypcloud-high-water");
+      open.addEventListener("success", () => resolve(open.result));
+      open.addEventListener("error", () => reject(open.error));
+    });
+    const tx = db.transaction("items", "readwrite");
+    const store = tx.objectStore("items");
+    const key = [scope.account, scope.vaultId, file.id];
+    const read = store.get(key);
+    store.put(invalid, key);
+    await new Promise<void>((resolve, reject) => {
+      tx.addEventListener("complete", () => resolve());
+      tx.addEventListener("abort", () => reject(tx.error));
+    });
+    db.close();
+    expect(read.result).toEqual({
+      version: file.version,
+      revision: file.revision,
+      display,
+    });
+    await expect(highWater("observe", rows(newer))).rejects.toThrow(
+      "기록을 확인할 수 없습니다",
+    );
+  },
+);
 
 it("reports a blocked open and closes the eventual connection without recording", async () => {
   const request = new IDBOpenDBRequest();

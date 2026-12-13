@@ -320,28 +320,37 @@ export function WorkspaceDialog({
               }}
             />
           )}
-          {panel === "폴더 관리" && !state.dir && (
-            <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>
-          )}
-          {panel === "파일 이동" && <MovePanel {...state} />}
-          {panel === "업로드" && <UploadPanel {...state} />}
-          {panel === "파일 정보" ? (
-            <FileActions {...state} />
-          ) : (
-            <Editor
-              key={JSON.stringify([
-                state.dir?.id,
-                state.dir?.revision,
-                state.dir?.sealedName,
-                state.dir?.nameState,
-              ])}
-              {...state}
-            />
-          )}{" "}
+          <PanelActions {...state} />
           <Preview {...state} />
           {!state.warning && status}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+function PanelActions(state: WorkspaceState) {
+  const { panel, dir } = state;
+  return (
+    <>
+      {panel === "폴더 관리" && !dir && (
+        <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>
+      )}
+      {panel === "파일 이동" && <MovePanel {...state} />}
+      {panel === "업로드" && <UploadPanel {...state} />}
+      {panel === "파일 정보" ? (
+        <FileActions {...state} />
+      ) : (
+        <Editor
+          key={JSON.stringify([
+            dir?.id,
+            dir?.revision,
+            dir?.sealedName,
+            dir?.nameState,
+          ])}
+          {...state}
+        />
+      )}{" "}
+    </>
   );
 }
