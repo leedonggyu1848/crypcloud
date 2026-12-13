@@ -10,10 +10,11 @@ export async function put(
   data: ArrayBuffer,
   type: string,
   signal: AbortSignal,
+  digest?: string,
 ) {
   await send(url, {
     method: "PUT",
-    headers: { "Content-Type": type, "X-SHA256": await sha(data) },
+    headers: { "Content-Type": type, "X-SHA256": digest ?? (await sha(data)) },
     body: data,
     signal,
   });

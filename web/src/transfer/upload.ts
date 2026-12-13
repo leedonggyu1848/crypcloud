@@ -46,11 +46,30 @@ function plan(
   // Never re-encrypt a possibly attempted index with its former key.
   const ranges = previous?.keys.filter((r) => r.first < first) ?? [];
   ranges.push({ first, salt });
-  const persist = () => {
+  let attempted = previous?.attempted ?? 0;
+  let fingerprint =
+    previous?.fingerprint ?? checkpoint?.slice(0, checkpoint.lastIndexOf(":"));
+  const persist = async (index?: number, digest?: string) => {
+    if (
+      checkpoint?.startsWith("crypcloud:pending:v2:") &&
+      index !== undefined &&
+      index >= attempted
+    ) {
+      fingerprint = await sha(
+        new TextEncoder().encode(JSON.stringify([fingerprint, digest])).buffer,
+      );
+      attempted = index + 1;
+    }
     if (checkpoint)
       localStorage.setItem(
         checkpoint,
-        JSON.stringify({ version, keys: ranges, time: Date.now() }),
+        JSON.stringify({
+          version,
+          keys: ranges,
+          time: Date.now(),
+          attempted,
+          fingerprint,
+        }),
       );
   };
   return { salt, first, ranges, persist };
@@ -82,7 +101,7 @@ async function sendFile(
   const count = Math.ceil(file.size / CHUNK);
   const { salt, first, ranges, persist } = plan(previous, version, checkpoint);
   try {
-    persist();
+    await persist();
     await sendParts({
       first,
       count,
@@ -114,10 +133,15 @@ async function sendFile(
   return version;
 }
 
-async function sendPart(url: string, bytes: ArrayBuffer, signal: AbortSignal) {
+async function sendPart(
+  url: string,
+  bytes: ArrayBuffer,
+  signal: AbortSignal,
+  digest?: string,
+) {
   for (let attempt = 0; ; attempt++) {
     try {
-      await put(url, bytes, "application/octet-stream", signal);
+      await put(url, bytes, "application/octet-stream", signal, digest);
       break;
     } catch (e) {
       if (signal.aborted || attempt === 2 || !(e instanceof TypeError)) throw e;
@@ -160,16 +184,22 @@ async function sendParts({
   version: string;
   signal: AbortSignal;
   progress: (n: number) => void;
-  persist: () => void;
+  persist: (index: number, digest: string) => Promise<void>;
 }) {
   for (let i = first; i < count; i++) {
     signal.throwIfAborted();
     const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+    const digest = await sha(raw);
+    await persist(i, digest);
     const bytes = secure
       ? await keys().part("encrypt", version, salt, i, transfer(raw, [raw]))
       : raw;
-    await sendPart(api.getUploadUrl(version, i), bytes, signal);
-    if (i % 32 === 0) persist();
+    await sendPart(
+      api.getUploadUrl(version, i),
+      bytes,
+      signal,
+      secure ? undefined : digest,
+    );
     progress((i + 1) / count);
   }
 }

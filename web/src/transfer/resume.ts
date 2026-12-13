@@ -52,23 +52,45 @@ export async function withCheckpoint(
 ) {
   if (file.size <= chunk || !navigator.locks) return start();
   prune();
-  // Match the entire file, destination and protection mode before reusing any completed prefix.
-  const hashes = [];
-  for (let offset = 0; offset < file.size; offset += chunk) {
-    signal.throwIfAborted();
-    hashes.push(
-      await sha(await file.slice(offset, offset + chunk).arrayBuffer()),
-    );
-  }
-  const key =
-    prefix +
-    (await sha(
-      new TextEncoder().encode(
-        JSON.stringify([target, file.name, file.size, file.type, hashes]),
-      ).buffer,
-    ));
-  return navigator.locks.request(key, { ifAvailable: true }, async (lock) => {
+  const identity = [target, file.name, file.size, file.type];
+  const hash = (data: unknown) =>
+    sha(new TextEncoder().encode(JSON.stringify(data)).buffer);
+  const base = prefix + "v2:" + (await hash(identity));
+  return navigator.locks.request(base, { ifAvailable: true }, async (lock) => {
     if (!lock) throw Error("같은 파일이 다른 탭에서 전송 중입니다.");
-    return start(key);
+    const candidates = Object.keys(localStorage).filter((k) =>
+      k.startsWith(base + ":"),
+    );
+    for (const key of candidates) {
+      const record = checkpointSchema.parse(
+        JSON.parse(localStorage.getItem(key)!),
+      );
+      let chain = base;
+      const n = record.attempted ?? 0;
+      if (n > Math.ceil(file.size / chunk)) continue;
+      for (let i = 0; i < n; i++) {
+        signal.throwIfAborted();
+        chain = await hash([
+          chain,
+          await sha(await file.slice(i * chunk, (i + 1) * chunk).arrayBuffer()),
+        ]);
+      }
+      if (chain === record.fingerprint) return start(key);
+    }
+    // Old checkpoints used a whole-file digest as their storage key.
+    if (
+      Object.keys(localStorage).some(
+        (k) => k.startsWith(prefix) && !k.startsWith(prefix + "v2:"),
+      )
+    ) {
+      const hashes = [];
+      for (let i = 0; i < file.size; i += chunk) {
+        signal.throwIfAborted();
+        hashes.push(await sha(await file.slice(i, i + chunk).arrayBuffer()));
+      }
+      const legacy = prefix + (await hash([...identity, hashes]));
+      if (localStorage.getItem(legacy)) return start(legacy);
+    }
+    return start(base + ":" + crypto.randomUUID());
   });
 }

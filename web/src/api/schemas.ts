@@ -39,6 +39,8 @@ const range = z.object({ first: count, salt });
 export const checkpointSchema = z.object({
   version: id,
   time: count,
+  attempted: count.optional(),
+  fingerprint: z.string().optional(),
   keys: z.array(range).min(1),
 });
 export const manifestSchema = z.object({
