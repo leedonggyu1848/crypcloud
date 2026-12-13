@@ -107,10 +107,15 @@ function duration(bytes, at) {
 
 /** @param {import("playwright").Browser} browser
  * @param {Awaited<ReturnType<typeof encode>>[]} variants */
-async function run(browser, variants, manual = false) {
+async function run(browser, variants, mode) {
   const page = await browser.newPage();
   const copies = variants.map((v) => v.copy);
   let start;
+  async function throttle(bytes) {
+    if (mode === "seek") return;
+    start ??= performance.now();
+    await delay(duration(bytes, performance.now() - start));
+  }
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
@@ -120,33 +125,26 @@ async function run(browser, variants, manual = false) {
       /^\/assets\/[\w-]+\.js$/.test(path)
     )
       return route.fulfill({ path: join(folder, "dist", path) });
-    if (path === "/api/versions/" + file.version + "/playback")
+    if (path === "/api/versions/" + file.version + "/playback") {
+      await throttle(Buffer.byteLength(JSON.stringify(copies)));
       return route.fulfill({ json: copies });
+    }
     const [, , , id, , index] = path.split("/");
     const variant = variants.find((v) => v.copy.id === id);
     if (!variant) return route.abort();
-    if (!index) return route.fulfill({ json: variant.description });
-    const body = variant.parts[Number(index)];
-    if (index !== "0" && !manual) {
-      start ??= performance.now();
-      if (process.env.TRACE)
-        process.stderr.write(
-          JSON.stringify([
-            variants.length,
-            variant.copy.height,
-            index,
-            Math.round(performance.now() - start),
-            body.length,
-          ]) + "\n",
-        );
-      await delay(duration(body.length, performance.now() - start));
+    if (!index) {
+      await throttle(Buffer.byteLength(JSON.stringify(variant.description)));
+      return route.fulfill({ json: variant.description });
     }
+    const body = variant.parts[Number(index)];
+    await throttle(body.length);
     return route.fulfill({ body });
   });
   page.on("pageerror", (error) => process.stderr.write(error.stack + "\n"));
   await page.goto(origin + "/scripts/adaptive.html");
   await page.evaluate((args) => window.mount(...args), [file, copies]);
-  if (manual) {
+  if (mode === "fixed") await page.locator("select").selectOption(copies[1].id);
+  if (mode === "seek") {
     await checkManual(page, copies);
     await page.close();
     return undefined;
@@ -165,10 +163,19 @@ async function run(browser, variants, manual = false) {
       .looseObject({
         heights: z.array(z.number()),
         offsets: z.array(z.number()),
+        maxJump: z.number(),
+        end: z.number(),
+        startupMs: z.number(),
+        stalls: z.number(),
+        stallMs: z.number(),
       })
       .optional()
       .parse(await page.evaluate(() => window.result));
     if (result) {
+      assert.equal(
+        await page.locator("select").inputValue(),
+        mode === "fixed" ? copies[1].id : "auto",
+      );
       await page.close();
       return { ...result, heap, backing };
     }
@@ -233,16 +240,34 @@ try {
   });
   try {
     const [fixed, auto] = await Promise.all([
-      run(browser, variants.slice(1)),
-      run(browser, variants),
+      run(browser, variants, "fixed"),
+      run(browser, variants, "auto"),
     ]);
     process.stdout.write(
       JSON.stringify({ chrome: browser.version(), fixed, auto }) + "\n",
     );
     assert.deepEqual(fixed.heights, [720]);
     assert(auto.heights.includes(360) && auto.heights.includes(720));
-    assert(auto.offsets.length >= 28 && fixed.offsets.length >= 28);
-    await run(browser, variants, true);
+    for (const result of [auto, fixed]) {
+      assert(
+        result.offsets.length >= 28 &&
+          result.offsets.every((ms) => Math.abs(ms) <= 150),
+        "A/V marker drift",
+      );
+      assert(
+        result.maxJump < 0.75 && Math.abs(result.end - 64) < 0.25,
+        "playhead discontinuity",
+      );
+      assert(
+        result.startupMs < 8000 && result.stalls <= 5 && result.stallMs < 20000,
+        "excessive startup or rebuffering",
+      );
+    }
+    assert(
+      auto.stallMs < 6000 && auto.stallMs < fixed.stallMs,
+      "adaptive stall budget",
+    );
+    await run(browser, variants, "seek");
   } finally {
     await browser.close();
   }

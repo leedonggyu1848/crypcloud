@@ -174,10 +174,16 @@ test("only verified network reads with a playback observer produce adaptive samp
 
 test("only transient transport failures are retryable", async () => {
   const stream = await loadRendition(item, copy, signal);
+  fetcher.mockRejectedValueOnce(new TypeError("offline"));
+  await expect(loadRendition(item, copy, signal)).rejects.toMatchObject({
+    kind: "network",
+    fatal: false,
+  });
   for (const [status, kind] of [
     [403, "auth"],
 
     [409, "integrity"],
+    [429, "network"],
     [503, "network"],
   ] as const) {
     fetcher.mockResolvedValueOnce(new Response(null, { status }));

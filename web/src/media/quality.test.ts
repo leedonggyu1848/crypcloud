@@ -133,6 +133,8 @@ test("manual choice wins over pending and slow transfers and survives seeks", as
   expect(session.view.pending).toBeUndefined();
   session.view.choose("auto");
   session.events.onBuffered(slow, 12);
+  expect(session.view.pending).toBeUndefined();
+  session.events.onBuffered({ ...slow, index: 3 }, 12);
   expect(session.view.pending).toBe(low);
   session.stop();
   expect(load.mock.calls.at(-1)![2].aborted).toBe(true);
@@ -156,4 +158,81 @@ test("a broken target stays unavailable, auth stops the session without fallback
   second.view.choose(high.id);
   await vi.waitFor(() => expect(second.view.active).toBeUndefined());
   expect(load).toHaveBeenCalledTimes(4);
+});
+
+test("a failed downgrade can recover on new evidence after four seconds", async () => {
+  const session = await setup();
+  session.view.choose(high.id);
+  await vi.waitFor(() => expect(session.view.active?.copy).toBe(high));
+  const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+  session.view.choose("auto");
+  const target = playback(low);
+  target.segment = vi.fn().mockRejectedValue(new PlaybackError("network"));
+  load.mockResolvedValueOnce(target);
+  const slow = (index: number) =>
+    session.events.onBuffered(
+      { id: high.id, index, generation: 0, bytes: 1e5, elapsedMs: 1000 },
+      3,
+    );
+  slow(1);
+  await vi.waitFor(() => expect(session.view.pending).toBeUndefined());
+  expect(session.view.failed.size).toBe(0);
+  expect(session.view.active?.copy).toBe(high);
+  clock.mockReturnValue(4099);
+  slow(2);
+  expect(load).toHaveBeenCalledTimes(3);
+  clock.mockReturnValue(4100);
+  slow(3);
+  await vi.waitFor(() => expect(session.view.active?.copy).toBe(low));
+  expect(load).toHaveBeenCalledTimes(4);
+  session.stop();
+});
+
+test("cancelled failures cannot block an explicit manual retry", async () => {
+  const session = await setup();
+  let reject!: (error: Error) => void;
+  load.mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+  );
+  session.view.choose(high.id);
+  session.view.choose(low.id);
+  reject(new PlaybackError("network"));
+  await Promise.resolve();
+  expect(session.view.failed.size).toBe(0);
+  load.mockRejectedValueOnce(new PlaybackError("network"));
+  session.view.choose(high.id);
+  await vi.waitFor(() => expect(session.view.pending).toBeUndefined());
+  expect(session.view.preference).toBe(low.id);
+  expect(session.view.failed.size).toBe(0);
+  session.view.choose(high.id);
+  await vi.waitFor(() => expect(session.view.active?.copy).toBe(high));
+  session.stop();
+});
+
+test("startup retries a transient failure once and cancels the timer on disposal", async () => {
+  vi.useFakeTimers();
+  try {
+    load.mockRejectedValue(new PlaybackError("network"));
+    const render = vi.fn<(view: View) => void>();
+    const start = () => qualitySession(file, [low], vi.fn(), render);
+    const stop = start();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(load).toHaveBeenCalledTimes(1);
+    stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(load).toHaveBeenCalledTimes(1);
+    start();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(render.mock.calls.at(-1)![0]).toMatchObject({
+      active: undefined,
+      pending: undefined,
+      failed: new Set(),
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });

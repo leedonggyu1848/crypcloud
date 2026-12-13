@@ -15,7 +15,7 @@ function download(state: State, mbps = 8, aheadSeconds = 16) {
   });
 }
 
-test("requires sustained headroom for each promotion and backs off immediately", () => {
+test("requires sustained headroom and protects a healthy buffer from a single slow sample", () => {
   const warm = download(download(initial));
   expect(warm.level).toBe(0);
   expect(download(warm, 2.49).headroom).toBe(0);
@@ -25,8 +25,12 @@ test("requires sustained headroom for each promotion and backs off immediately",
   expect(download(middle, 2).level).toBe(1);
   const high = download(download(download(middle)));
   expect(high.level).toBe(2);
-  expect(download(high, 3).level).toBe(1);
-  expect(download(high, 0.5).level).toBe(0);
+  const dip = download(high, 3);
+  expect(dip.level).toBe(2);
+  expect(download(download(dip), 3).level).toBe(2);
+  expect(download(dip, 3).level).toBe(1);
+  expect(download(high, 0.5, 8).level).toBe(0);
+  expect(reset(dip).slow).toBe(false);
   expect(download(high, 8, 4).level).toBe(0);
 });
 
@@ -177,11 +181,11 @@ test("same 160 seconds of media on a wall-clock 8 → 1 → 8 Mbps link", () => 
   expect({ auto, fixed }).toMatchInlineSnapshot(`
     {
       "auto": {
-        "levels": "0000001112221000000000000000111222222222",
+        "levels": "0000001112222000000000000001112222222222",
         "peakBytes": 8000000,
         "peakSeconds": 19.5,
-        "stallSeconds": 0,
-        "switches": 6,
+        "stallSeconds": 4,
+        "switches": 5,
       },
       "fixed": {
         "levels": "2222222222222222222222222222222222222222",

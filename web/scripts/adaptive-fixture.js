@@ -11,6 +11,8 @@ window.mount = (file, copies) => {
     flashes = new Map(),
     tones = new Map();
   let first,
+    previousFrame,
+    maxJump = 0,
     waiting,
     stalls = 0,
     stallMs = 0;
@@ -47,7 +49,14 @@ window.mount = (file, copies) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    /** @param {VideoFrameCallbackMetadata} metadata */
     function frame(_, metadata) {
+      if (previousFrame !== undefined)
+        maxJump = Math.max(
+          maxJump,
+          Math.abs(metadata.mediaTime - previousFrame),
+        );
+      previousFrame = metadata.mediaTime;
       first ??= now();
       resume();
       if (video.videoHeight && heights.at(-1) !== video.videoHeight)
@@ -71,6 +80,8 @@ window.mount = (file, copies) => {
           offsets.push(Math.round(tones.get(marker) - time));
       }
       window.result = {
+        maxJump,
+        end: video.currentTime,
         startupMs: Math.round(first),
         stalls,
         stallMs: Math.round(stallMs),

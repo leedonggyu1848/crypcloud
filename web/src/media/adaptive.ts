@@ -6,6 +6,7 @@ interface Selection {
   readonly level: number;
   readonly generation: number;
   readonly headroom: number;
+  readonly slow: boolean;
 }
 
 type Observation = { generation: number } & (
@@ -23,9 +24,10 @@ function positive(value: number) {
 }
 
 function validTransfer(
-  sample: Extract<Observation, { kind: "verified-network" }>,
-) {
+  sample: Observation,
+): sample is Extract<Observation, { kind: "verified-network" }> {
   return (
+    sample.kind === "verified-network" &&
     positive(sample.bytes) &&
     positive(sample.elapsedMs) &&
     Number.isFinite(sample.aheadSeconds) &&
@@ -48,6 +50,7 @@ export function adaptivePolicy(rates: readonly number[]) {
     level: 0,
     generation: 0,
     headroom: 0,
+    slow: false,
   };
 
   // Seek and preference changes invalidate every outstanding request.
@@ -64,6 +67,7 @@ export function adaptivePolicy(rates: readonly number[]) {
       level: mode === "manual" ? manual : 0,
       generation: state.generation + 1,
       headroom: 0,
+      slow: false,
     };
   }
 
@@ -72,7 +76,6 @@ export function adaptivePolicy(rates: readonly number[]) {
     if (
       sample.generation !== state.generation ||
       state.mode === "manual" ||
-      sample.kind !== "verified-network" ||
       !validTransfer(sample)
     )
       return state;
@@ -81,12 +84,17 @@ export function adaptivePolicy(rates: readonly number[]) {
     const next = ladder[state.level + 1];
     let level = state.level;
     let headroom = 0;
+    let slow = false;
     if (sample.aheadSeconds <= 4) level = 0;
     else if (bps < ladder[level]!) {
-      level = Math.max(
-        0,
-        ladder.findLastIndex((rate) => rate <= bps * 0.8),
-      );
+      // Switching discards the current MSE buffer. With more than two
+      // typical fragments left, wait for a second slow transfer.
+      if (sample.aheadSeconds > 8 && !state.slow) slow = true;
+      else
+        level = Math.max(
+          0,
+          ladder.findLastIndex((rate) => rate <= bps * 0.8),
+        );
     } else if (
       next !== undefined &&
       sample.aheadSeconds >= 12 &&
@@ -102,6 +110,7 @@ export function adaptivePolicy(rates: readonly number[]) {
       ...state,
       level,
       headroom,
+      slow,
       generation: state.generation + Number(level !== state.level),
     };
   }

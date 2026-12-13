@@ -39,11 +39,11 @@ function measurements(
   copies: Copy[],
   playback: Playback,
   switchTo: (copy: Copy) => void,
+  warming: boolean,
 ) {
   const policy = policyFor(copies, playback.duration);
   const level = copies.indexOf(playback.copy);
   let state = { ...policy.initial, level };
-  let warming = true;
   // A freshly attached loader can fill the entire buffer in a burst.
   // Observe at least one keyframe interval before discarding it for an upgrade.
   let promoteAfter = performance.now() + 4000;
@@ -81,13 +81,13 @@ function bindStream(
   playback: Playback,
   createStream: StreamFactory,
   controller: AbortController,
-  track: () => StreamEvents,
+  track: (warming: boolean) => StreamEvents,
   automatic: () => boolean,
   onSeek: () => void,
   fatal: () => void,
 ): Active {
   const { signal } = controller;
-  let events = track();
+  let events = track(true);
   let generation = 0;
   return {
     copy: playback.copy,
@@ -104,11 +104,28 @@ function bindStream(
       },
     }),
     resetTracking() {
-      events = track();
+      events = track(false);
     },
     stop: () => controller.abort(),
     onFailure: () => {
       if (!controller.signal.aborted) fatal();
+    },
+  };
+}
+
+function retryPolicy() {
+  const retryAt = new Map<string, number>();
+  return {
+    ready(copy: Copy) {
+      return performance.now() >= (retryAt.get(copy.id) ?? 0);
+    },
+    failure(copy: Copy, error: unknown, starting: boolean) {
+      if (!(error instanceof PlaybackError) || error.kind === "auth")
+        return "stop";
+      if (error.kind !== "network") return "exclude";
+      const first = !retryAt.has(copy.id);
+      retryAt.set(copy.id, performance.now() + 4000);
+      return starting && first ? "retry" : "cooldown";
     },
   };
 }
@@ -123,6 +140,8 @@ export function qualitySession(
     (a, b) => a.size - b.size || a.height - b.height,
   );
   const failed = new Set<string>();
+  const retry = retryPolicy();
+  let startupRetry: ReturnType<typeof setTimeout> | undefined;
   let preference = "auto";
   let active: Active | undefined;
   let pending: Copy | undefined;
@@ -134,6 +153,7 @@ export function qualitySession(
   }
   function stop() {
     stopped = true;
+    clearTimeout(startupRetry);
     request?.abort();
     active?.stop();
   }
@@ -159,11 +179,15 @@ export function qualitySession(
       playback,
       createStream,
       controller,
-      () =>
+      (warming) =>
         measurements(
           copies.filter((c) => !failed.has(c.id)),
           playback,
-          (copy) => void prepare(copy),
+          (copy) => {
+            if (retry.ready(copy)) void prepare(copy);
+            else active?.resetTracking();
+          },
+          warming,
         ),
       () => preference === "auto" && !pending,
       () => {
@@ -179,10 +203,15 @@ export function qualitySession(
     active = next;
   }
   function unavailable(copy: Copy, error: unknown) {
-    if (error instanceof PlaybackError && error.kind === "auth") return fatal();
-    failed.add(copy.id);
+    const action = retry.failure(copy, error, !active);
+    if (action === "stop") return fatal();
+    if (action === "retry") {
+      startupRetry = setTimeout(() => void prepare(copy), 1000);
+      return;
+    }
+    if (action === "exclude") failed.add(copy.id);
     if (!active) {
-      const next = copies.find((c) => !failed.has(c.id));
+      const next = copies[copies.indexOf(copy) + 1];
       if (next) void prepare(next);
       else fatal();
       return;
@@ -192,7 +221,6 @@ export function qualitySession(
     publish();
   }
   async function prepare(copy: Copy) {
-    request?.abort();
     const controller = new AbortController();
     request = controller;
     pending = copy;
