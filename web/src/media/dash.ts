@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { playbackSchema } from "../api/schemas";
 
 const timescale = 1_000_000;
 const opened = z.object({
-  manifest: playbackSchema,
-  digests: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(20_000),
+  id: z.uuid(),
+  durations: z.array(z.number().positive()).min(1).max(19999),
   codecs: z.string().regex(/^avc1\.[a-fA-F0-9]{6}(,mp4a\.40\.[1-9]\d?)?$/),
   bandwidth: z.int().positive().max(0xffffffff),
 });
@@ -31,42 +30,27 @@ function timeline(durations: number[]) {
   return { duration, entries: entries.join("") };
 }
 
-// open must authenticate the descriptor (including vault opening for encrypted
-// copies) and obtain codec information from the verified init before returning.
-export async function buildDash(
-  source: string,
-  playbackIds: readonly string[],
-  open: (id: string) => Promise<z.input<typeof opened>>,
-) {
-  const ids = z.array(z.uuid()).min(1).parse(playbackIds);
+// Only supply timelines from loadRendition and codecs from its verified init.
+export function buildDash(copies: readonly z.input<typeof opened>[]) {
+  const rows = z.array(opened).min(1).max(4).parse(copies);
+  const ids = rows.map((row) => row.id);
   if (new Set(ids).size !== ids.length) throw Error("중복된 재생 사본");
   const representations: string[] = [];
-  let first: { durations: number[]; audio?: string } | undefined;
-  for (const [slot, id] of ids.entries()) {
-    const { manifest, digests, codecs, bandwidth } = opened.parse(
-      await open(id),
-    );
-    const values = manifest.durations;
+  const { durations, codecs: firstCodecs } = rows[0]!;
+  for (const [
+    slot,
+    { durations: values, codecs, bandwidth },
+  ] of rows.entries()) {
     if (
-      manifest.id !== id ||
-      manifest.source !== source ||
-      digests.length !== values.length + 1
-    )
-      throw Error("잘못된 재생 정보");
-    const audio = codecs.split(",")[1];
-    first ??= { durations: values, audio };
-    const baseline = first;
-    if (
-      audio !== baseline.audio ||
-      values.length !== baseline.durations.length ||
-      values.some((d, i) => d !== baseline.durations[i])
+      codecs.split(",")[1] !== firstCodecs.split(",")[1] ||
+      values.length !== durations.length ||
+      values.some((d, i) => d !== durations[i])
     )
       throw Error("화질별 재생 구간 불일치");
     representations.push(
       `<Representation id="${slot}" bandwidth="${bandwidth}" codecs="${codecs}"/>`,
     );
   }
-  const { durations } = first!;
   const { duration, entries } = timeline(durations);
   const mpd = `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:full:2011" type="static" mediaPresentationDuration="PT${duration}S" minBufferTime="PT2S">
   <Period start="PT0S">
