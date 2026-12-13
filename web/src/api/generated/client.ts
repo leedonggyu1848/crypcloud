@@ -203,6 +203,16 @@ export interface Item {
   version?: string;
 }
 
+export interface IndexDelta {
+  boundary?: string;
+  files?: Item[];
+  folders?: Directory[];
+  next?: string;
+  removedFiles?: string[];
+  removedFolders?: string[];
+  vaultId?: string;
+}
+
 export interface Snapshot {
   files?: Item[];
   folders?: Directory[];
@@ -303,6 +313,12 @@ export type TrashBatchParams = {
 
 export type MoveFilesParams = {
   folderId?: string;
+};
+
+export type SearchIndexParams = {
+  since?: number;
+  after?: string;
+  directories?: boolean;
 };
 
 export type BrowseParams = {
@@ -1089,6 +1105,34 @@ export const getCurrentUrl = () => {
 export const current = async ( options?: Parameters<typeof request>[1]): Promise<Session> => {
 
   return request<Session>(getCurrentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getSearchIndexUrl = (params?: SearchIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/search-index?${stringifiedParams}` : `/api/search-index`
+}
+
+export const searchIndex = async (params?: SearchIndexParams, options?: Parameters<typeof request>[1]): Promise<IndexDelta> => {
+
+  return request<IndexDelta>(getSearchIndexUrl(params),
   {
     ...options,
     method: 'GET'

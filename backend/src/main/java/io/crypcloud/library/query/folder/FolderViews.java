@@ -10,7 +10,7 @@ import org.jooq.Records;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class FolderViews {
+public class FolderViews {
     private final DSLContext db;
 
     FolderViews(DSLContext db) {
@@ -27,6 +27,15 @@ class FolderViews {
     }
 
     List<Directory> directories(String owner) {
+        return directories(owner, org.jooq.impl.DSL.noCondition());
+    }
+
+    public List<Directory> indexRows(String owner, List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        return directories(owner, FOLDER.ID.in(ids));
+    }
+
+    private List<Directory> directories(String owner, org.jooq.Condition filter) {
         var f = FOLDER;
         return db.select(
                         f.ID,
@@ -37,6 +46,7 @@ class FolderViews {
                         f.SEALED_NAME)
                 .from(f)
                 .where(f.OWNER_ID.eq(owner))
+                .and(filter)
                 .and(f.TRASH_ROOT.isNull().or(f.ID.eq(f.TRASH_ROOT)))
                 .fetch(Records.mapping(Directory::new));
     }
