@@ -220,6 +220,22 @@ public class Library {
         item.modified = Instant.now();
     }
 
+    public List<UUID> moveFiles(UUID folderId, List<Revision> files) {
+        var owner = vaults.lock().ownerId();
+        require(files.stream().allMatch(f -> f != null && f.id() != null));
+        var ids = files.stream().map(Revision::id).distinct().toList();
+        require(ids.size() == files.size());
+        if (folderId != null) folder(folderId);
+        // Under the vault lock, skip only exact live revisions already at this destination.
+        var unchanged =
+                Set.copyOf(
+                        entries
+                                .findByOwnerIdAndFolderIdAndIdInAndCurrentIdIsNotNullAndTrashedIsNull(
+                                        owner, folderId, ids));
+        var pending = files.stream().filter(file -> !unchanged.contains(file)).toList();
+        return pending.isEmpty() ? List.of() : queries.move(owner, folderId, pending);
+    }
+
     public void favorite(UUID id, long revision, boolean enabled) {
         vaults.lock();
         var item = editableEntry(id, revision);

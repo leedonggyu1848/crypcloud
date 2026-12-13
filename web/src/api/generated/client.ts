@@ -274,6 +274,10 @@ export type TrashBatchParams = {
   restore: boolean;
 };
 
+export type MoveFilesParams = {
+  folderId?: string;
+};
+
 export type BrowseParams = {
   folder?: string;
   trash?: boolean;
@@ -845,6 +849,33 @@ export const trashBatch = async (revision: Revision[],
     params: TrashBatchParams, options?: Parameters<typeof request>[1]): Promise<void> => {
 
   return request<void>(getTrashBatchUrl(params),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', revision, options?.headers)
+  }
+);}
+
+
+
+export const getMoveFilesUrl = (params?: MoveFilesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/move?${stringifiedParams}` : `/api/files/move`
+}
+
+export const moveFiles = async (revision: Revision[],
+    params?: MoveFilesParams, options?: Parameters<typeof request>[1]): Promise<string[]> => {
+
+  return request<string[]>(getMoveFilesUrl(params),
   {
     ...options,
     ...jsonRequestOptions('POST', revision, options?.headers)

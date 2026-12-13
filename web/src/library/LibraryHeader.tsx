@@ -36,6 +36,34 @@ function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
   );
 }
 
+function MoveButton({
+  hidden,
+  disabled,
+  show,
+}: {
+  hidden: number;
+  disabled: boolean;
+  show: WorkspaceState["show"];
+}) {
+  return (
+    <>
+      <button
+        disabled={disabled || hidden > 0}
+        aria-describedby={hidden ? "move-hidden" : undefined}
+        onClick={() => show("파일 이동")}
+      >
+        파일 이동
+      </button>
+      {hidden > 0 && (
+        <small id="move-hidden" aria-live="polite">
+          선택한 파일 {hidden}개가 보이지 않습니다. 검색어와 필터를 지우거나
+          파일을 다시 선택한 후 이동하세요.
+        </small>
+      )}
+    </>
+  );
+}
+
 function Selection(state: WorkspaceState) {
   const {
     hasNextPage,
@@ -54,6 +82,7 @@ function Selection(state: WorkspaceState) {
   if (trash) keys.push(...state.dirs.map((f) => "folder:" + f.id));
   const count = keys.filter((id) => selected.has(id)).length;
   const batch = items.filter((f) => selected.has(f.id));
+  const disabled = busy || !batch.length;
   return (
     <div className="actions flex">
       <input
@@ -68,11 +97,19 @@ function Selection(state: WorkspaceState) {
         onChange={(e) => mark(new Set(e.target.checked ? keys : []))}
       />
       <span>{count}개</span>
-      {trash && <PurgeButton state={state} />}
+      {trash ? (
+        <PurgeButton state={state} />
+      ) : (
+        <MoveButton
+          hidden={selected.size - batch.length}
+          disabled={disabled}
+          show={state.show}
+        />
+      )}
       <button
         title={trash ? "복원" : "휴지통 이동"}
         aria-label={batch.length + "개 " + (trash ? "복원" : "휴지통 이동")}
-        disabled={busy || batch.length === 0 || count !== batch.length}
+        disabled={disabled || count !== batch.length}
         onClick={() => {
           if (
             !trash &&

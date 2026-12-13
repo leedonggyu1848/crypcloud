@@ -1,3 +1,4 @@
+import { sortFiles, type Sort } from "./sort";
 import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { emptyFilters, filePredicate } from "./search";
@@ -133,30 +134,54 @@ function useSearch(
   multi: boolean,
 ) {
   const [filters, setFilters] = useState(emptyFilters);
+  const [sort, setSort] = useState<Sort>({
+    field: "modified",
+    ascending: false,
+  });
+  const custom = sort.field !== "modified" || sort.ascending;
   const filtered = Object.values(filters).some(Boolean);
   const library = useLibrary(
     folder,
     filter === 4,
-    filtered || !!search.trim() || multi || filter !== 0,
+    custom || filtered || !!search.trim() || multi || filter !== 0,
   );
   const { data, vaultSearch } = library;
   const { index, opened, setOpened, names, failed } = useNameIndex(library);
+  const descendingName = sort.field === "name" && !sort.ascending;
   const results = useMemo(() => {
     if (!vaultSearch) return undefined;
     return index.status === "complete"
-      ? { ...index.search(search), tree: index.folders }
+      ? { ...index.search(search, descendingName), tree: index.folders }
       : { items: [], dirs: [] };
-  }, [vaultSearch, index, search]);
+  }, [vaultSearch, index, search, descendingName]);
   const entries = useMemo(
     () => visibleEntries(data, folder, search, filter, names, failed, results),
     [data, folder, search, filter, names, failed, results],
   );
-  const items = useMemo(
-    () =>
-      filtered ? entries.items.filter(filePredicate(filters)) : entries.items,
-    [entries.items, filtered, filters],
-  );
+  const sorting = custom && library.hasNextPage;
+  const items = useMemo(() => {
+    if (sorting) return [];
+    const visible = filtered
+      ? entries.items.filter(filePredicate(filters))
+      : entries.items;
+    // The vault index owns its decrypted names independently of the folder.
+    if (vaultSearch && sort.field === "name") return visible;
+    // Local pages already follow the default server cursor order.
+    return custom || vaultSearch ? sortFiles(visible, sort, names) : visible;
+  }, [
+    entries.items,
+    filtered,
+    filters,
+    sorting,
+    custom,
+    vaultSearch,
+    sort,
+    names,
+  ]);
   return {
+    sort,
+    setSort,
+    sorting,
     ...entries,
     library,
     index,

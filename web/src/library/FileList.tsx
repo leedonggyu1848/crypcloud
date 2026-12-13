@@ -126,12 +126,24 @@ function Tile({
     </>
   );
 }
+function emptyMessage({
+  data,
+  sorting,
+  vaultSearch,
+  index,
+  search,
+  trash,
+}: WorkspaceState) {
+  if (!data || sorting || (vaultSearch && index.status === "syncing"))
+    return "불러오는 중…";
+  if (search) return "검색 결과가 없습니다.";
+  return trash ? "휴지통이 비어 있습니다." : "표시할 파일이 없습니다.";
+}
+
 export function FileList(state: WorkspaceState) {
   const {
     items,
     dirs,
-    data,
-    search,
     trash,
     grid,
     busy,
@@ -149,15 +161,7 @@ export function FileList(state: WorkspaceState) {
     <>
       <Directories {...state} />{" "}
       {status !== "error" && !items.length && !dirs.length && (
-        <p className="empty">
-          {!data || status === "syncing"
-            ? "불러오는 중…"
-            : search
-              ? "검색 결과가 없습니다."
-              : trash
-                ? "휴지통이 비어 있습니다."
-                : "표시할 파일이 없습니다."}
-        </p>
+        <p className="empty">{emptyMessage(state)}</p>
       )}
       {!grid && items.length > 0 && (
         <div className="row head">

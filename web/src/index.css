@@ -851,9 +851,15 @@ button.filename[aria-pressed="true"] {
 }
 
 .actions:has(input) {
+  flex-wrap: wrap;
   background: var(--panel);
   border-radius: 10px;
   padding: 6px 12px;
+}
+
+.actions > small {
+  order: 1;
+  flex-basis: 100%;
 }
 
 .actions input + span {
