@@ -9,6 +9,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 class FailureAdvice {
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    void stale(HttpServletResponse response) throws IOException {
+        response.sendError(HttpStatus.CONFLICT.value());
+    }
+
     @ExceptionHandler(Failure.class)
     void handle(Failure failure, HttpServletResponse response) throws IOException {
         var status =

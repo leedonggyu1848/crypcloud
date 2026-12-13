@@ -25,6 +25,10 @@ public interface Entries extends JpaRepository<Entry, UUID> {
         return item;
     }
 
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Entry> findLockedByIdAndOwnerId(UUID id, String ownerId);
+
     Optional<Entry> findByIdAndOwnerId(UUID id, String ownerId);
 
     // Keep the bind count constant regardless of the number of descendant folders.

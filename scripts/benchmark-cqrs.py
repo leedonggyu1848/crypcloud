@@ -1,6 +1,8 @@
 """Compare local boot jars with identical fixtures, each on a disposable PostgreSQL 17."""
 
 import argparse
+import concurrent.futures
+import threading
 import http.client
 import json
 import os
@@ -125,6 +127,63 @@ def measure(sql, client):
     )
     if int(changed) != len(ids):
         raise ValueError("Unexpected final revisions")
+
+    contention(sql, client)
+
+
+def contention(sql, client):
+    workers = 8
+    ids = sql("SELECT id FROM entry WHERE revision=0 ORDER BY id LIMIT 8").splitlines()
+    barrier = threading.Barrier(workers, timeout=15)
+
+    def favorite(index):
+        conn = http.client.HTTPConnection(
+            client.http.host, client.http.port, timeout=15
+        )
+        try:
+
+            def change(file, version, enabled):
+                url = f"/api/files/{file}/favorite?revision={version}&enabled={enabled}"
+                conn.request("PUT", url, headers=client.headers)
+                res = conn.getresponse()
+                res.read()
+                return res.status
+
+            barrier.wait()
+            status = change(ids[0], 0, "true")
+            barrier.wait()
+            times = []
+            for i in range(20):
+                start = time.perf_counter()
+                result = change(
+                    ids[index],
+                    i + int(index == 0),
+                    str((i + int(index == 0)) % 2 == 0).lower(),
+                )
+                if result != 200:
+                    raise RuntimeError(f"Unexpected HTTP {result}")
+                times.append(1000 * (time.perf_counter() - start))
+            return status, times
+        finally:
+            conn.close()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(favorite, range(workers)))
+    codes = sorted(code for code, _ in results)
+    if codes != [200] + [409] * (workers - 1):
+        raise ValueError(f"Stale favorite accepted: {codes}")
+    if (
+        sql(
+            "SELECT count(*) FROM entry WHERE (revision=20 AND NOT favorite) OR (revision=21 AND favorite)"
+        )
+        != "8"
+    ):
+        raise ValueError("Concurrent writes lost")
+    samples = [t for _, times in results for t in times]
+    print(
+        f"favorite workers={workers} conflicts={codes.count(409)} median={statistics.median(samples):.2f}ms p95={statistics.quantiles(samples,n=100,method='inclusive')[94]:.2f}ms",
+        flush=True,
+    )
 
 
 def run(jar, work):
