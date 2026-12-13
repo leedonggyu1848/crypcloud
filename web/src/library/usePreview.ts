@@ -41,6 +41,7 @@ export function usePreview(
 ) {
   const [preview, display] = useState<{
     copies?: Copy[];
+    dash?: boolean;
     url?: string;
     text?: string;
     truncated?: boolean;
@@ -52,7 +53,7 @@ export function usePreview(
     },
     [preview],
   );
-  function open(f: View) {
+  function open(f: View, dash = false) {
     if (needsKey(f)) {
       show("키 관리");
       return;
@@ -61,10 +62,12 @@ export function usePreview(
       async (signal) => {
         const copies = await discover(f, signal);
         if (copies.length) {
-          display({ mime: "stream", copies });
+          display({ mime: "stream", copies, dash });
           show("원본 열기");
           return;
         }
+        if (dash)
+          throw Error("DASH 재생 사본이 없습니다. 원본을 다운로드하세요.");
         const blob = await restore(f, signal, progress, true);
         if (!blob) return;
         const mime = blob.type;

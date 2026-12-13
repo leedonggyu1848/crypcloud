@@ -175,15 +175,15 @@ test("discard late seek and lifetime results even when the reader ignores cancel
 test("serialize appends, cap lookahead and evict old data before extending", async () => {
   const { buffer, video, start } = fixture();
   const stop = await start();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 6; i++) {
     buffer.finish();
     await Promise.resolve();
   }
-  expect(buffer.appended).toEqual([1, 2, 3]);
+  expect(buffer.appended).toEqual([1, 2, 3, 4, 5, 6]);
   video.currentTime = 4;
   video.dispatchEvent(new Event("timeupdate"));
   await Promise.resolve();
-  expect(buffer.appended).toEqual([1, 2, 3, 4]);
+  expect(buffer.appended).toEqual([1, 2, 3, 4, 5, 6, 7]);
   video.currentTime = 8;
   video.dispatchEvent(new Event("timeupdate"));
   expect(buffer.remove).not.toHaveBeenCalled();
@@ -191,6 +191,20 @@ test("serialize appends, cap lookahead and evict old data before extending", asy
   expect(buffer.remove).toHaveBeenCalledWith(0, 2);
   buffer.finish();
   await Promise.resolve();
-  expect(buffer.appended).toEqual([1, 2, 3, 4, 5]);
+  expect(buffer.appended).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  stop();
+});
+
+test("reserve room for a maximum-size read before extending the forward buffer", async () => {
+  const { buffer, reader, start } = fixture();
+  const stop = await start();
+  const part = new ArrayBuffer(32 * 1024 * 1024);
+  reader.segment.mockResolvedValue(part);
+  for (let i = 0; i < 3; i++) {
+    buffer.finish();
+    await Promise.resolve();
+  }
+  expect(buffer.appended).toEqual([1, part.byteLength, part.byteLength]);
+  expect(reader.segment).toHaveBeenCalledTimes(3);
   stop();
 });

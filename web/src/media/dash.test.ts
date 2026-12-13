@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import { buildDash } from "./dash";
+import single from "../../scripts/fixtures/single.mpd?raw";
+import aligned from "../../scripts/fixtures/aligned.mpd?raw";
 
 const a = crypto.randomUUID();
 const b = crypto.randomUUID();
@@ -15,6 +17,7 @@ function copy(id: string, durations = [4.000001, 5, 0.000001]) {
 test("keep legacy muxed VOD boundaries exact and metadata private", () => {
   const rows = [copy(a)];
   const { mpd, resolve } = buildDash(rows);
+  expect(mpd).toBe(single.trim());
   rows[0]!.id = b;
   expect(mpd).toContain(
     'type="static" mediaPresentationDuration="PT9.000002S"',
@@ -36,6 +39,7 @@ test("one aligned timeline routes init and media to each authenticated copy", ()
     { ...copy(b), codecs: "avc1.4d401f,mp4a.40.2", bandwidth: 900000 },
   ]);
   expect(mpd.match(/<SegmentTimeline>/g)).toHaveLength(1);
+  expect(mpd).toBe(aligned.trim());
   expect(() =>
     buildDash([copy(a), { ...copy(b), codecs: "avc1.4d401f" }]),
   ).toThrow();

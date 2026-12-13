@@ -1,33 +1,17 @@
 import { buildDash } from "./dash";
 import { attachDash, DashError } from "./dashBuffer";
-import type { Stream } from "./Video";
+import type { Stream, StreamEvents as DashEvents } from "./Video";
+import { MAX_PART_BYTES, PlaybackError, type Playback } from "./playback";
 
-export type DashSample = {
-  generation: number;
-  id: string;
-  index: number;
-  bytes: number;
-  elapsedMs: number;
+type Observation = Parameters<Playback["segment"]>[2];
+
+// Only pass copies opened by loadRendition for the same item.
+export type DashPlayback = Pick<
+  Playback,
+  "duration" | "timeline" | "segment" | "visible" | "clear"
+> & {
+  copy: Pick<Playback["copy"], "id" | "size">;
 };
-export interface DashEvents {
-  onBuffered(sample: DashSample, aheadSeconds: number): void;
-  onSeek(): void;
-}
-type Observation = { generation: number; onTransfer(sample: DashSample): void };
-
-// Structural subset of #27 Playback. Only pass copies opened for the same item.
-export interface DashPlayback {
-  copy: { id: string; size: number };
-  duration: number;
-  timeline: readonly { index: number; start: number; duration: number }[];
-  segment(
-    index: number,
-    signal: AbortSignal,
-    options?: Observation,
-  ): Promise<ArrayBuffer>;
-  visible(signal: AbortSignal): Promise<boolean>;
-  clear(): void;
-}
 
 async function read(
   playback: DashPlayback,
@@ -39,7 +23,7 @@ async function read(
   const bytes = await playback.segment(index, signal, options);
   signal.throwIfAborted();
   if (!bytes.byteLength) throw new DashError("integrity");
-  if (bytes.byteLength > 32 * 1024 * 1024) throw new DashError("limit");
+  if (bytes.byteLength > MAX_PART_BYTES) throw new DashError("limit");
   return bytes;
 }
 
@@ -179,13 +163,15 @@ export async function dashStream(
   return Object.assign(attach, { preview });
 }
 
-// Create once at module scope with withDash(hlsStream). Each attach owns its
+// Keep the factory stable across quality changes. Each attach owns its
 // async preparation so a detached rendition cannot replace its successor.
 export function withDash<P extends DashPlayback>(
   fallback: (playback: P, events: DashEvents) => Stream,
+  onTransport?: (transport: "DASH" | "HLS") => void,
 ) {
   return (playback: P, events: DashEvents): Stream => {
     let current: Stream | undefined;
+    let failed: ((error: unknown) => void) | undefined;
     const attach = (
       video: HTMLVideoElement,
       start?: number,
@@ -204,6 +190,8 @@ export function withDash<P extends DashPlayback>(
           );
           if (signal.aborted) return;
           current = dash ?? fallback(playback, events);
+          failed = onFailure;
+          onTransport?.(dash ? "DASH" : "HLS");
           detach = dash
             ? dash(video, start, onFailure)
             : current(video, start, () => onFailure?.(new DashError("media")));
@@ -216,11 +204,22 @@ export function withDash<P extends DashPlayback>(
         controller.abort();
         detach?.();
         current = undefined;
+        failed = undefined;
       };
     };
     async function preview(seconds: number, signal: AbortSignal) {
       if (!current) throw new DOMException("Detached", "AbortError");
-      return current.preview(seconds, signal);
+      try {
+        return await current.preview(seconds, signal);
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          ((error instanceof PlaybackError && error.fatal) ||
+            error instanceof DashError)
+        )
+          failed?.(error);
+        throw error;
+      }
     }
     return Object.assign(attach, { preview });
   };

@@ -5,7 +5,7 @@ import Player from "../src/media/Player";
 const root = createRoot(document.getElementById("root"));
 /** @param {import("../src/api/schemas").Item} file
  * @param {import("../src/media/playback").Copy[]} copies */
-window.mount = (file, copies) => {
+window.mount = (file, copies, dash = false) => {
   const began = performance.now();
   const heights = [],
     flashes = new Map(),
@@ -93,5 +93,5 @@ window.mount = (file, copies) => {
     });
   });
   observer.observe(document.body, { childList: true, subtree: true });
-  root.render(createElement(Player, { file, copies }));
+  root.render(createElement(Player, { file, copies, dash }));
 };

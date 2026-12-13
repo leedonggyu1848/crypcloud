@@ -58,7 +58,7 @@ try {
   assert.equal(result.segments, 7);
   assert.equal(result.detached, true);
   assert.equal(result.previewMatches, true);
-  assert.ok(result.initial.includes(1) && Math.max(...result.initial) <= 2);
+  assert.ok(result.initial.includes(1) && Math.max(...result.initial) <= 6);
   process.stdout.write("DASH Chromium playback passed\n");
 } finally {
   await browser?.close();

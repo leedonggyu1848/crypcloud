@@ -1,9 +1,6 @@
-import type {
-  DashPlan,
-  DashPlayback,
-  DashSample,
-  DashEvents,
-} from "./dashStream";
+import type { DashPlan, DashPlayback } from "./dashStream";
+import type { StreamEvents as DashEvents } from "./Video";
+import { MAX_PART_BYTES, type TransferSample as DashSample } from "./playback";
 
 export class DashError extends Error {
   readonly fatal = true;
@@ -47,6 +44,7 @@ function schedule(
   let generation = 0;
   let appended: DashSample | undefined;
   let pending: AbortController | undefined;
+  const sizes = new Map<number, number>();
 
   function seek() {
     generation++;
@@ -74,6 +72,7 @@ function schedule(
       );
       if (request.signal.aborted || signal.aborted) return;
       buffer.appendBuffer(bytes);
+      sizes.set(next, bytes.byteLength);
       appended = sample;
       next++;
     } catch (error) {
@@ -88,6 +87,7 @@ function schedule(
     const current = plan.position(now);
     if (reset) {
       reset = false;
+      sizes.clear();
       // Include the preceding keyframe for reordered video and overlapping AAC.
       next = oldest = Math.max(0, current - 1);
       if (buffer.buffered.length) {
@@ -97,6 +97,7 @@ function schedule(
     }
     if (oldest < current - 1 && oldest < next) {
       // End removal inside the old GOP to avoid rounding into the next one.
+      sizes.delete(oldest);
       const old = plan.entries[oldest++]!;
       buffer.remove(0, (old.start + old.end) / 2);
       return;
@@ -106,8 +107,16 @@ function schedule(
       if (media.readyState === "open") media.endOfStream();
       return;
     }
-    // At most one previous, current and one following part (32 MiB each).
-    if (next > current + 1 || entry.start > now + 20) return;
+    // Reserve a full 32 MiB read within 64 MiB forward, plus one prior
+    // keyframe interval. Leave room for the shared policy's 12s threshold.
+    let forward = 0;
+    for (const [i, size] of sizes) if (i >= current) forward += size;
+    if (
+      forward + MAX_PART_BYTES > 64 * 1024 * 1024 ||
+      next - current >= 20 ||
+      entry.start >= now + 20
+    )
+      return;
     pending = new AbortController();
     void append(entry.index, pending);
   }
@@ -133,7 +142,8 @@ function schedule(
     },
     { signal },
   );
-  pump();
+  // Assigning currentTime for a quality change already queued a seek.
+  if (!video.seeking) pump();
 }
 
 export function attachDash(
