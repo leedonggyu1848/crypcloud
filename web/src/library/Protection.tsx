@@ -159,6 +159,7 @@ export function Protection({
             <input
               type="checkbox"
               role="switch"
+              aria-describedby="copy-help"
               aria-checked={stream}
               checked={stream}
               disabled={busy}
@@ -169,7 +170,10 @@ export function Protection({
             <summary aria-label="사본 저장 안내">
               <Info />
             </summary>
-            저장 공간을 추가로 사용합니다.
+            <span id="copy-help">
+              저장 공간을 추가로 사용합니다. 기기와 코덱에 따라 재생이 안 되면
+              파일 정보에서 원본을 다운로드하세요.
+            </span>
           </details>
         </div>
       )}

@@ -11,10 +11,23 @@ import Video, { type StreamFactory } from "./Video";
 
 const label = (copy: Copy) => (copy.height ? copy.height + "p" : "기본");
 
-function failure(dash: boolean, error?: PlaybackError) {
-  return dash && error
-    ? dashMessage(error)
-    : "이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.";
+function failure(
+  dash: boolean,
+  download: React.ReactNode,
+  error?: PlaybackError,
+) {
+  const blocked =
+    error && ["auth", "integrity", "stale", "limit"].includes(error.kind);
+  const message =
+    error && (dash || blocked)
+      ? (dash ? "" : "스트리밍 중단 · ") + dashMessage(error)
+      : "재생용 사본을 스트리밍할 수 없습니다. 원본을 저장해 다른 플레이어로 열어 보세요.";
+  return (
+    <>
+      <p role="alert">{message}</p>
+      {!blocked && download}
+    </>
+  );
 }
 
 const supportedHls: StreamFactory = (playback, events) => {
@@ -32,11 +45,13 @@ export default function Player({
   file,
   copies: initial,
   dash = false,
+  download,
   createStream = hlsStream,
 }: {
   file: Item;
   copies: Copy[];
   dash?: boolean;
+  download: React.ReactNode;
   createStream?: StreamFactory;
 }) {
   const [view, setView] = useState<View>();
@@ -56,7 +71,7 @@ export default function Player({
     );
   const { active, preference, pending, failed, temporary, choose, copies } =
     view;
-  if (!active) return <p role="alert">{failure(dash, view.error)}</p>;
+  if (!active) return failure(dash, download, view.error);
   const unavailable = copies.filter((c) => failed.has(c.id));
   const quality = copies.length > 1 && (
     <div className="flex">

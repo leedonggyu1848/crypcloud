@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+jar="$PWD/backend/build/libs/crypcloud.jar"
+probe="$PWD/web/scripts/media-check.mjs"
+h2=( "${GRADLE_USER_HOME:-$HOME/.gradle}"/caches/modules-2/files-2.1/com.h2database/h2/*/*/h2-*.jar )
+[[ -f "$jar" && -f "${h2[0]}" ]] || { echo 'Build bootJar and run backend tests first' >&2; exit 1; }
+work=$(mktemp -d)
+trap '
+  if [[ -n ${pid:-} ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+  rm -rf "$work"
+' EXIT
+cd "$work"
+ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 \
+  -f lavfi -i 'sine=frequency=880:sample_rate=48000' -t 12 \
+  -vf "drawbox=color=white:t=fill:enable='lt(mod(t,1),0.1)'" \
+  -af "volume='if(lt(mod(t,1),0.1),1,0)':eval=frame" \
+  -c:v libx264 -preset ultrafast -g 48 -bf 0 -c:a aac -movflags +faststart clip.mp4
+ffmpeg -loglevel error -i clip.mp4 -an -c:v copy silent.mp4
+cp "$jar" test.jar
+export ADMIN_PASSWORD
+ADMIN_PASSWORD=$(openssl rand -hex 24)
+export DATABASE_URL='jdbc:h2:mem:media;MODE=PostgreSQL;DB_CLOSE_DELAY=-1'
+export DB_USER=sa DB_PASSWORD=test STORAGE=local DATA_DIR="$work/data"
+export SERVER_ADDRESS=127.0.0.1 SERVER_PORT=0 COOKIE_SECURE=false
+java -Xmx512m -Dloader.path="${h2[0]}" -cp test.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher >server.log 2>&1 &
+pid=$!
+for _ in {1..60}; do
+  port=$(sed -nE 's/.*Tomcat started on port ([0-9]+).*/\1/p' server.log | head -1)
+  if [[ -n "$port" ]] && curl -fs "http://127.0.0.1:$port/api/session" >/dev/null; then
+    node "$probe" "$port" "$pid"
+    exit 0
+  fi
+  if ! kill -0 "$pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+tail -40 server.log >&2
+exit 1

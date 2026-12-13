@@ -10,6 +10,8 @@ import { z } from "zod";
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
 const origin = process.env.E2E_ORIGIN!;
+const originalDownload = (page: Page) =>
+  page.getByRole("button", { name: "원본 다운로드", exact: true });
 async function upload(page: Page) {
   test.skip(!process.env.E2E_VIDEO, "Needs a local 12s MP4");
   await prepare(page);
@@ -59,6 +61,7 @@ test("legacy DASH seeks and stops when its session expires", async ({
   await expect(page.getByText(/세션이 만료되었습니다/)).toBeVisible({
     timeout: 9000,
   });
+  await expect(originalDownload(page)).toHaveCount(0);
   await expect(video).toHaveCount(0);
 });
 
@@ -93,6 +96,7 @@ test("report HLS fallback and guide download when neither transport is supported
   await expect(
     page.getByText(/DASH와 HLS 재생을 지원하지 않습니다/),
   ).toBeVisible();
+  await expect(originalDownload(page)).toBeVisible();
   await expect(video).toHaveCount(0);
 });
 
@@ -167,6 +171,7 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
     );
     await open();
     await expect(page.getByText(/재생 사본 검증에 실패/)).toBeVisible();
+    await expect(originalDownload(page)).toHaveCount(0);
     await expect(player).toHaveCount(0);
     await page.keyboard.press("Escape");
   }
@@ -242,6 +247,7 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
   await expect(page.getByText(/원본 또는 재생 사본이 변경/)).toBeVisible({
     timeout: 9000,
   });
+  await expect(originalDownload(page)).toHaveCount(0);
   await expect(player).toHaveCount(0);
 });
 
@@ -335,11 +341,13 @@ test("native DASH decode failure keeps the paused playhead on another quality, t
   await pausedAt(360);
   await fail();
   await pausedAt(720);
+  await expect(originalDownload(page)).toHaveCount(0);
   await expect(
     quality.locator('option[value="' + copies[0]!.id + '"]'),
   ).toBeDisabled();
   await expect(page.getByText("DASH", { exact: true })).toBeVisible();
   await fail();
   await expect(page.getByText("이 영상의 재생을 중지했습니다.")).toBeVisible();
+  await expect(originalDownload(page)).toBeVisible();
   await expect(player).toHaveCount(0);
 });

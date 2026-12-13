@@ -27,7 +27,7 @@ import KeyPanel from "../vault/KeyPanel";
 import { keys } from "../vault/keys";
 import { size } from "./library";
 import { UploadPanel } from "./UploadPanel";
-import { Preview } from "./Preview";
+import { Preview, SaveHelp } from "./Preview";
 function fieldsFor({
   dir,
   item,
@@ -204,6 +204,7 @@ function FileActions(state: WorkspaceState) {
         </button>
       </div>
       <DashAction {...state} />
+      <SaveHelp video={video} bytes={item.size} />
       {editing ? (
         <Editor {...state} />
       ) : (
@@ -297,7 +298,9 @@ export function WorkspaceDialog({
             />
           )}
           <PanelActions {...state} />
-          <Preview {...state} />
+          {panel === "원본 열기" && (
+            <Preview key={state.item?.version} {...state} />
+          )}
           {!state.warning && status}
         </Dialog.Content>
       </Dialog.Portal>

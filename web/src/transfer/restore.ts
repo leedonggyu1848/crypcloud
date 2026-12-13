@@ -37,6 +37,12 @@ async function reader(item: Item, signal: AbortSignal) {
 }
 
 export const TEXT_LIMIT = 100000;
+export const BLOB_LIMIT = 128 * 1024 * 1024;
+export const largeFileHelp =
+  "128 MiB 초과 원본은 스트리밍 저장이 가능한 데스크톱 브라우저에서 파일 정보의 다운로드 버튼으로 저장하세요.";
+export function canStreamSave() {
+  return typeof window.showSaveFilePicker === "function";
+}
 export function textPreview(bytes: ArrayBuffer, mime: string) {
   const text = new TextDecoder().decode(bytes.slice(0, TEXT_LIMIT), {
     stream: bytes.byteLength > TEXT_LIMIT,
@@ -105,12 +111,14 @@ async function collect(
 }
 async function saveTarget(item: Item, preview: boolean) {
   const target =
-    !preview && "showSaveFilePicker" in window
+    !preview && canStreamSave()
       ? await window.showSaveFilePicker({ suggestedName: item.name })
       : null;
-  if (!target && item.size > 128 * 1024 * 1024)
+  if (!target && item.size > BLOB_LIMIT)
     throw Error(
-      "128 MiB 초과 파일은 스트리밍 저장을 지원하는 데스크톱 브라우저에서 다운로드하세요.",
+      preview
+        ? "메모리 미리보기는 128 MiB까지 가능합니다. " + largeFileHelp
+        : largeFileHelp,
     );
   return target;
 }
