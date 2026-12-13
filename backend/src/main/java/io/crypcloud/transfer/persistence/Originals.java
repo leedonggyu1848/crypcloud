@@ -23,7 +23,14 @@ public interface Originals extends JpaRepository<Original, UUID> {
 
     @org.springframework.data.jpa.repository.Lock(
             jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    List<Original> findLockedByEntryIdAndOwnerId(UUID id, String owner);
+    List<Original> findLockedByOwnerIdAndEntryIdInOrderById(String owner, List<UUID> ids);
+
+    List<Original> findByOwnerIdAndIdIn(String owner, List<UUID> ids);
 
     List<Original> findByEntryId(UUID id);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(
+            "update Original o set o.state=?3,o.expires=?4 where o.ownerId=?1 and o.entryId in ?2")
+    void retire(String owner, List<UUID> entries, OriginalState state, Instant deadline);
 }

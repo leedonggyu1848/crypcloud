@@ -101,8 +101,10 @@ class PurgeTest {
                                 "purge-tree"))
                 .isZero();
         var usage = "select used_bytes from vault where owner_id=?";
-        assertThat(db.queryForObject(usage, Long.class, "purge-tree")).isEqualTo(3);
+        assertThat(db.queryForObject(usage, Long.class, "purge-tree")).isEqualTo(4);
         cleanup.sweepOwner("purge-tree");
+        cleanup.sweepOwner("purge-tree");
+        assertThat(db.queryForObject(usage, Long.class, "purge-tree")).isEqualTo(4);
         cleanup.sweepOwner("purge-tree");
         assertThat(db.queryForObject(usage, Long.class, "purge-tree")).isZero();
     }

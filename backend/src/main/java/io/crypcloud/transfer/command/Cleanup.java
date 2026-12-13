@@ -1,9 +1,12 @@
 package io.crypcloud.transfer.command;
 
 import io.crypcloud.access.UserAccess;
+import io.crypcloud.domain.Batches;
+import io.crypcloud.library.OriginalState;
 import io.crypcloud.library.Revision;
 import io.crypcloud.library.command.trash.TrashCollection;
 import io.crypcloud.storage.ObjectStore;
+import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.persistence.Originals;
 import io.crypcloud.transfer.persistence.Parts;
 import io.crypcloud.vault.StorageBytes;
@@ -86,48 +89,48 @@ class Cleanup {
 
     private List<UUID> retire(String owner, List<UUID> entries, Instant deadline) {
         var ids = new java.util.ArrayList<UUID>();
-        for (var id : entries) {
-            for (var o : originals.findLockedByEntryIdAndOwnerId(id, owner)) {
-                o.retireAt(deadline);
-                ids.add(o.id());
-            }
-        }
+        Batches.of(entries)
+                .forEach(
+                        group -> {
+                            var versions =
+                                    originals.findLockedByOwnerIdAndEntryIdInOrderById(
+                                            owner, group);
+                            versions.forEach(version -> ids.add(version.id()));
+                            originals.retire(owner, group, OriginalState.RETIRED, deadline);
+                        });
         return ids;
     }
 
     private void execute(Plan plan) {
-        for (var id : plan.ids()) remove(plan.owner(), id);
+        Batches.of(plan.ids()).forEach(group -> remove(plan.owner(), group));
     }
 
-    private void remove(String owner, UUID id) {
-        // Expired versions cannot be reopened. Keep metadata for retries on partial failure.
+    private void remove(String owner, List<UUID> ids) {
         var page = org.springframework.data.domain.PageRequest.of(0, 500);
-        var batch = parts.batch(id, page);
-        while (!batch.isEmpty()) {
+        while (true) {
+            var batch = parts.batchFor(ids, page);
+            if (batch.isEmpty()) break;
             try {
                 store.deleteBatch(batch);
             } catch (UncheckedIOException | IllegalStateException | SdkException failure) {
-                // Detachment committed. Keep this version charged and retry the batch on sweep.
+                // Unconfirmed batches remain charged and can be retried idempotently.
                 org.slf4j.LoggerFactory.getLogger(Cleanup.class)
                         .warn("Object cleanup deferred ({})", failure.getClass().getSimpleName());
                 return;
             }
             parts.deleteAllByIdInBatch(batch);
-            batch = parts.batch(id, page);
         }
-        tx.executeWithoutResult(
-                status -> {
-                    vaults.lock(owner);
-                    originals
-                            .findByIdAndOwnerId(id, owner)
-                            .ifPresent(
-                                    o -> {
-                                        vaults.release(owner, new StorageBytes(o.reserved()));
-                                        originals.delete(o);
-                                        originals.flush();
-                                        if (originals.findByEntryId(o.entryId()).isEmpty())
-                                            trash.removeDraft(owner, o.entryId());
-                                    });
-                });
+        tx.executeWithoutResult(status -> settle(owner, ids));
+    }
+
+    private void settle(String owner, List<UUID> ids) {
+        vaults.lock(owner);
+        // Another sweep may already have reclaimed some versions.
+        var remaining = originals.findByOwnerIdAndIdIn(owner, ids);
+        if (remaining.isEmpty()) return;
+        var released = remaining.stream().mapToLong(Original::reserved).reduce(0L, Math::addExact);
+        vaults.release(owner, new StorageBytes(released));
+        originals.deleteAllByIdInBatch(remaining.stream().map(Original::id).toList());
+        trash.removeDrafts(owner, remaining.stream().map(Original::entryId).distinct().toList());
     }
 }

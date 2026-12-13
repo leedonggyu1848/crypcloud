@@ -33,6 +33,10 @@ public interface Folders extends JpaRepository<Folder, UUID> {
 
     List<Folder> findByOwnerIdAndTrashRoot(String owner, UUID root);
 
+    List<Folder> findByOwnerIdAndIdIn(String owner, List<UUID> ids);
+
+    List<Folder> findByOwnerIdAndTrashRootIn(String owner, List<UUID> ids);
+
     List<Folder> findByOwnerId(String ownerId);
 
     List<Folder> findByOwnerIdAndParentId(String ownerId, UUID parentId);
