@@ -7,6 +7,7 @@ import {
   Lock,
   LockOpen,
 } from "lucide-react";
+import { useMemo } from "react";
 import type { WorkspaceState } from "./useWorkspace";
 import { size } from "./library";
 import { upload } from "../transfer/upload";
@@ -19,6 +20,7 @@ function FilePicker({
   files,
   items,
 }: Pick<WorkspaceState, "busy" | "item" | "start" | "files" | "items">) {
+  const names = useMemo(() => new Set(items.map((f) => f.display)), [items]);
   return (
     <>
       <div
@@ -80,10 +82,9 @@ function FilePicker({
           볼 수 있습니다.
         </details>
       )}
-      {files.some((f) =>
-        items.some((existing) => existing.display === f.name),
-      ) &&
-        !item && <p>동일 이름 · 새 파일로 추가</p>}
+      {files.some((f) => names.has(f.name)) && !item && (
+        <p>동일 이름 · 새 파일로 추가</p>
+      )}
     </>
   );
 }
