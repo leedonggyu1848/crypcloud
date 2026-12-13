@@ -1,4 +1,5 @@
 /// <reference types="@types/wicg-file-system-access" />
+import { pipeline } from "./pipeline";
 import * as api from "../api/generated/client";
 import { keys } from "../vault/keys";
 import { manifestSchema, type Item } from "../api/schemas";
@@ -41,18 +42,46 @@ export async function restore(
   progress: (n: number) => void,
   preview = false,
 ) {
+  if (preview) {
+    const source = await reader(item, signal);
+    const mime = source.mime.toLowerCase();
+    if (mime.startsWith("text/") || mime === "application/json") {
+      const bytes = source.count ? await source.read(0) : new ArrayBuffer(0);
+      return new Blob([bytes.slice(0, 100000)], { type: mime });
+    }
+    if (
+      !/^image\/(png|webp|jpeg|avif|gif)$/.test(mime) &&
+      !mime.startsWith("video/")
+    )
+      throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
+    return collect(item, signal, progress, true, source);
+  }
+  return collect(item, signal, progress, false);
+}
+async function collect(
+  item: Item,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  preview: boolean,
+  prepared?: Awaited<ReturnType<typeof reader>>,
+) {
   const target = await saveTarget(item, preview);
   const stream = await target?.createWritable();
   const parts: ArrayBuffer[] = [];
   try {
-    const source = await reader(item, signal);
-    for (let i = 0; i < source.count; i++) {
-      const bytes = await source.read(i);
-      signal.throwIfAborted();
-      if (stream) await stream.write(bytes);
-      else parts.push(bytes);
-      progress((i + 1) / source.count);
-    }
+    const source = prepared ?? (await reader(item, signal));
+    await pipeline(
+      0,
+      source.count,
+      signal,
+      (i) => source.read(i),
+      async (i, bytes) => {
+        signal.throwIfAborted();
+        if (stream) await stream.write(bytes);
+        else parts.push(bytes);
+        progress((i + 1) / source.count);
+      },
+    );
     signal.throwIfAborted();
     if (stream) await stream.close();
     else {

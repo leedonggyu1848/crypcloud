@@ -6,11 +6,13 @@ export default function KeyPanel({
   busy,
   data,
   run,
+  read,
   resume,
   onUnlock,
 }: {
   busy: boolean;
   data: Library;
+  read: (job: () => Promise<unknown>, keep: boolean) => Promise<void>;
   run: (job: () => Promise<unknown>, keep: boolean) => Promise<void>;
   resume: boolean;
   onUnlock: () => void;
@@ -41,7 +43,7 @@ export default function KeyPanel({
         <button
           disabled={busy}
           onClick={() =>
-            run(async () => {
+            read(async () => {
               backup(await keyFile(data.vaultId, password));
               setPassword("");
             }, true)
@@ -64,7 +66,7 @@ export default function KeyPanel({
               const file = e.target.files?.[0];
               e.target.value = "";
               if (file)
-                void run(async () => {
+                void (data.keyCheck ? read : run)(async () => {
                   await unlock(data, file, created, password);
                   onUnlock();
                 }, resume);

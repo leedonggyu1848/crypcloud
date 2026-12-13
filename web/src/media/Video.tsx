@@ -8,11 +8,13 @@ import {
   VolumeX,
 } from "lucide-react";
 
-export type Stream = (
+export type Stream = ((
   video: HTMLVideoElement,
   start?: number,
   onFailure?: () => void,
-) => () => void;
+) => () => void) & {
+  preview: (seconds: number, signal: AbortSignal) => Promise<Blob>;
+};
 type Source = Stream | string;
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -45,7 +47,8 @@ function Preview({
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
-    let release: (() => void) | undefined;
+    let url: string | undefined;
+    let pending: AbortController | undefined;
     let timer: number | undefined;
     let target = 0;
     const error = () => fail(true);
@@ -77,11 +80,25 @@ function Preview({
     requestFrame.current = (seconds) => {
       if (Math.abs(video.currentTime - seconds) > 0.25) frame.hidden = true;
       target = seconds;
-      if (timer !== undefined) return;
+      clearTimeout(timer);
       timer = window.setTimeout(() => {
         timer = undefined;
-        if (typeof source === "function" && !release) {
-          release = source(video, target, error);
+        if (typeof source === "function") {
+          pending?.abort();
+          pending = new AbortController();
+          const { signal } = pending;
+          void source
+            .preview(target, signal)
+            .then((blob) => {
+              if (signal.aborted) return undefined;
+              if (url) URL.revokeObjectURL(url);
+              url = URL.createObjectURL(blob);
+              video.src = url;
+              return undefined;
+            })
+            .catch(() => {
+              if (!signal.aborted) error();
+            });
         } else if (typeof source === "string" && !video.src) {
           video.src = source;
         } else if (video.readyState >= 1) seek();
@@ -91,7 +108,8 @@ function Preview({
     return () => {
       clearTimeout(timer);
       events.abort();
-      release?.();
+      pending?.abort();
+      if (url) URL.revokeObjectURL(url);
       video.removeAttribute("src");
       video.load();
     };

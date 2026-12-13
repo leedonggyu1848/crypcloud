@@ -310,6 +310,7 @@ export function WorkspaceDialog({
               busy={busy}
               data={data}
               run={run}
+              read={state.read}
               resume={files.length > 0}
               onUnlock={() => {
                 setOpened(true);

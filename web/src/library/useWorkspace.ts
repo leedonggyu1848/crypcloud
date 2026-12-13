@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import * as api from "../api/generated/client";
+import { useLibrary } from "./useLibrary";
+
 import { keys, lock } from "../vault/keys";
 import { restore } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
-import { snapshotSchema, type Folder } from "../api/schemas";
+import type { snapshotSchema, Folder } from "../api/schemas";
 function usePanelEffects(
   opened: boolean,
   data: ReturnType<typeof snapshotSchema.parse> | undefined,
@@ -28,7 +28,8 @@ function usePanelEffects(
         else pending.push(file.name);
       }
       async function processNames() {
-        while (active && pending.length) {
+        while (pending.length) {
+          if (!active) return;
           await Promise.all(
             pending.splice(-32).map(async (name) => {
               decrypted.set(name, await keys().open("name", name));
@@ -61,7 +62,7 @@ function usePanelEffects(
   return input;
 }
 export const usePercent = create<number>(() => 0);
-const progress = (value: number) => usePercent.setState(value);
+const reportProgress = (value: number) => usePercent.setState(value);
 function useOperation(refetch: () => Promise<unknown>) {
   const [message, notify] = useState(""),
     [busy, wait] = useState(false);
@@ -78,14 +79,17 @@ function useOperation(refetch: () => Promise<unknown>) {
     job: (signal: AbortSignal) => Promise<unknown>,
     keep = false,
     refresh = true,
+    partial = false,
   ) {
     if (busy) return;
     control.current = new AbortController();
+    let dirty = partial;
     wait(true);
     notify("");
-    progress(0);
+    reportProgress(0);
     try {
       await job(control.current.signal);
+      dirty = true;
       if (!keep) close();
     } catch (e) {
       if (e instanceof Error && e.name !== "AbortError")
@@ -96,11 +100,11 @@ function useOperation(refetch: () => Promise<unknown>) {
         );
     } finally {
       wait(false);
-      progress(0);
-      if (refresh) await refetch();
+      reportProgress(0);
+      if (refresh && dirty) await refetch();
     }
   }
-  return { busy, progress, notify, message, control, execute };
+  return { busy, progress: reportProgress, notify, message, control, execute };
 }
 function usePreview(
   needsKey: (item: View) => boolean,
@@ -137,7 +141,7 @@ function usePreview(
       if (!blob) return;
       const mime = blob.type;
       if (mime.startsWith("text/") || mime === "application/json")
-        display({ text: await blob.slice(0, 100000).text(), mime });
+        display({ text: await blob.text(), mime });
       else if (
         /^image\/(png|webp|jpeg|avif|gif)$/.test(mime) ||
         mime.startsWith("video/")
@@ -151,10 +155,6 @@ function usePreview(
   return { open, preview, display };
 }
 export function useWorkspace(logout: () => Promise<void>) {
-  const { data, refetch, error } = useQuery({
-    queryKey: ["library"],
-    queryFn: async () => snapshotSchema.parse(await api.browse()),
-  });
   const { compact, grid } = useLayout();
   const [folder, go] = useState(""),
     [filter, choose] = useState(0),
@@ -170,11 +170,16 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
+  const { data, refetch, error, more, hasNextPage, fetchNextPage } = useLibrary(
+    folder,
+    filter === 4,
+    !!search.trim() || multi || (filter !== 0 && filter !== 4),
+  );
   const { busy, progress, notify, message, control, execute } =
     useOperation(refetch);
   const input = usePanelEffects(opened, data, panel, rename, notify);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep);
+    execute(close, job, keep, true, panel === "업로드" || multi);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, false);
   const { open, preview, display } = usePreview(needsKey, show, read, progress);
@@ -219,6 +224,9 @@ export function useWorkspace(logout: () => Promise<void>) {
   );
   return {
     ...entries,
+    more,
+    hasNextPage,
+    fetchNextPage,
     data,
     error,
     compact,
@@ -256,6 +264,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     nav,
     start,
     run,
+    read,
     needsKey,
     save,
     open,

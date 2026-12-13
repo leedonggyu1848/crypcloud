@@ -85,6 +85,11 @@ export interface Check {
   value: string;
 }
 
+export interface Revision {
+  id?: string;
+  revision?: number;
+}
+
 export interface Description {
   digests?: string[];
   manifest?: string;
@@ -164,8 +169,19 @@ export type RestoreParams = {
   revision: number;
 };
 
+export type TrashBatchParams = {
+  restore: boolean;
+};
+
 export type CurrentParams = {
   token: CsrfToken;
+};
+
+export type BrowseParams = {
+  folder?: string;
+  trash?: boolean;
+  before?: string;
+  after?: string;
 };
 
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
@@ -577,6 +593,33 @@ export const restore = async (id: string,
 
 
 
+export const getTrashBatchUrl = (params: TrashBatchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/trash-batch?${stringifiedParams}` : `/api/files/trash-batch`
+}
+
+export const trashBatch = async (revision: Revision[],
+    params: TrashBatchParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getTrashBatchUrl(params),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', revision, options?.headers)
+  }
+);}
+
+
+
 export const getDescribeUrl = (id: string,) => {
 
 
@@ -709,17 +752,45 @@ export const current = async (params: CurrentParams, options?: Parameters<typeof
 
 
 
-export const getBrowseUrl = () => {
+export const getBrowseUrl = (params?: BrowseParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/library`
+  return stringifiedParams.length > 0 ? `/api/library?${stringifiedParams}` : `/api/library`
 }
 
-export const browse = async ( options?: Parameters<typeof request>[1]): Promise<Snapshot> => {
+export const browse = async (params?: BrowseParams, options?: Parameters<typeof request>[1]): Promise<Snapshot> => {
 
-  return request<Snapshot>(getBrowseUrl(),
+  return request<Snapshot>(getBrowseUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getDirectoriesUrl = () => {
+
+
+
+
+  return `/api/directories`
+}
+
+export const directories = async ( options?: Parameters<typeof request>[1]): Promise<Directory[]> => {
+
+  return request<Directory[]>(getDirectoriesUrl(),
   {
     ...options,
     method: 'GET'

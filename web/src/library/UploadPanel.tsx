@@ -199,13 +199,14 @@ export function UploadPanel(state: WorkspaceState) {
               run(async (signal) => {
                 let failed = false;
                 const resolve = folderResolver(folder, folders);
-                for (const [i, f] of files.entries()) {
+                await uploadBatch(files, progress, async (f, i, report) => {
+                  signal.throwIfAborted();
                   const v = await upload(
                     f,
                     await resolve(f, signal),
                     modes[i] ?? true,
                     signal,
-                    (n) => progress((i + n) / files.length),
+                    (n) => report(stream && f.type === "video/mp4" ? n / 2 : n),
                     data!.vaultId,
                     item,
                   );
@@ -213,12 +214,8 @@ export function UploadPanel(state: WorkspaceState) {
                     try {
                       const { packageVideo } =
                         await import("../media/packageVideo");
-                      await packageVideo(
-                        f,
-                        v,
-                        modes[i] ?? true,
-                        signal,
-                        progress,
+                      await packageVideo(f, v, modes[i] ?? true, signal, (n) =>
+                        report(0.5 + n / 2),
                       );
                     } catch {
                       failed = true;
@@ -228,7 +225,7 @@ export function UploadPanel(state: WorkspaceState) {
                     await thumbnail(f, v, signal).catch(() => {
                       if (!signal.aborted) failed = true;
                     });
-                }
+                });
                 nav(folder);
                 if (failed)
                   notify(
@@ -243,4 +240,39 @@ export function UploadPanel(state: WorkspaceState) {
         ))}
     </>
   );
+}
+
+async function uploadBatch(
+  files: File[],
+  progress: (n: number) => void,
+  send: (
+    file: File,
+    index: number,
+    report: (n: number) => void,
+  ) => Promise<void>,
+) {
+  let next = 0,
+    total = 0;
+  const failures: unknown[] = [];
+  const worker = async () => {
+    while (next < files.length) {
+      if (failures.length) return;
+      const i = next++;
+      let current = 0;
+      const report = (n: number) => {
+        total += n - current;
+        current = n;
+        progress(total / files.length);
+      };
+      try {
+        await send(files[i]!, i, report);
+        report(1);
+      } catch (error) {
+        failures.push(error);
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+  if (failures.length) throw failures[0];
 }

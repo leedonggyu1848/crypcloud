@@ -223,3 +223,58 @@ async function verifySelection(
   await search.clear();
   await click("선택 해제");
 }
+
+test("cursor pages keep the last row searchable and the DOM bounded", async ({
+  page,
+}) => {
+  const files = Array.from({ length: 405 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    version: crypto.randomUUID(),
+    folderId: null,
+    revision: 0,
+    name: "row-" + index + ".txt",
+    size: 12,
+    mime: "text/plain",
+    mode: "PLAIN",
+    modified: new Date(1800000000000 - index).toISOString(),
+    trashed: null,
+    thumbnail: false,
+    favorite: false,
+    playback: null,
+  }));
+  const vaultId = crypto.randomUUID();
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { username: "viewer", csrf: "mock" } }),
+  );
+  await page.route("**/api/directories", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/library?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const start =
+      files.findIndex((file) => file.id === params.get("after")) + 1;
+    return route.fulfill({
+      json: {
+        vaultId,
+        keyCheck: null,
+        used: 0,
+        limit: 100000,
+        folders: [],
+        files: files.slice(start, start + 200),
+      },
+    });
+  });
+  await page.goto(process.env.E2E_ORIGIN!);
+  await expect(page.getByText("row-0.txt", { exact: true })).toBeVisible();
+  for (const count of ["400개+", "405개"]) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByText(count, { exact: true })).toBeVisible();
+  }
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByText("row-404.txt", { exact: true })).toBeVisible();
+  expect(await page.locator("article").count()).toBeLessThan(60);
+  await page.locator('[title="격자 보기"]').click();
+  await page.getByPlaceholder("현재 폴더 검색").fill("row-404");
+  await expect(page.locator(".card")).toHaveCount(1);
+  await expect(page.locator(".card")).toContainText("row-404.txt");
+});

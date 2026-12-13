@@ -13,6 +13,17 @@ import { keys } from "../vault/keys";
 import { readPart } from "../transfer/parts";
 import type { Item } from "../api/schemas";
 
+function playlist(durations: number[]) {
+  return [
+    "#EXTM3U",
+    "#EXT-X-VERSION:7",
+    "#EXT-X-PLAYLIST-TYPE:VOD",
+    "#EXT-X-TARGETDURATION:" + Math.ceil(Math.max(...durations)),
+    '#EXT-X-MAP:URI="0.m4s"',
+    ...durations.map((d, i) => "#EXTINF:" + d + ",\n" + (i + 1) + ".m4s"),
+    "#EXT-X-ENDLIST",
+  ].join("\n");
+}
 async function prepare(item: Item, signal: AbortSignal) {
   if (!item.playback) throw Error("재생 사본 없음");
   const id = item.playback;
@@ -32,18 +43,35 @@ async function prepare(item: Item, signal: AbortSignal) {
     !durations.every((d) => Number.isFinite(d) && d > 0)
   )
     throw Error("잘못된 재생 정보");
-  const list = [
-    "#EXTM3U",
-    "#EXT-X-VERSION:7",
-    "#EXT-X-PLAYLIST-TYPE:VOD",
-    "#EXT-X-TARGETDURATION:" + Math.ceil(Math.max(...durations)),
-    '#EXT-X-MAP:URI="0.m4s"',
-    ...durations.map((d, i) => "#EXTINF:" + d + ",\n" + (i + 1) + ".m4s"),
-    "#EXT-X-ENDLIST",
-  ].join("\n");
+  const list = playlist(durations);
   const source = { version: id, mode: item.mode, salt: meta.salt, digests };
-  function segment(index: number, abort: AbortSignal) {
-    return readPart(source, index, abort);
+  // Keep verified bytes local to this player. HLS can transfer its input
+  // to a worker, so retain immutable Blobs for the seek preview.
+  const cached = new Map<number, Blob>();
+  let retained = 0;
+  async function segment(index: number, abort: AbortSignal) {
+    const hit = cached.get(index);
+    if (hit) return hit.arrayBuffer();
+    const data = await readPart(source, index, abort);
+    if (!cached.has(index)) {
+      while (retained + data.byteLength > 32 * 1024 * 1024) {
+        const oldest = Array.from(cached.keys()).find((i) => i !== 0);
+        if (oldest === undefined) break;
+        retained -= cached.get(oldest)!.size;
+        cached.delete(oldest);
+      }
+      cached.set(index, new Blob([data]));
+      retained += data.byteLength;
+    }
+    return data;
+  }
+  async function preview(seconds: number, abort: AbortSignal) {
+    let end = 0;
+    const i = durations.findIndex((duration) => (end += duration) > seconds);
+    const index = i < 0 ? durations.length : i + 1;
+    const init = cached.get(0) ?? (await segment(0, abort));
+    const part = cached.get(index) ?? (await segment(index, abort));
+    return new Blob([init, part], { type: "video/mp4" });
   }
   class AuthenticatedLoader {
     stats = new LoadStats();
@@ -87,14 +115,17 @@ async function prepare(item: Item, signal: AbortSignal) {
         });
     }
   }
-  return (video: HTMLVideoElement, start?: number, onFailure?: () => void) => {
-    const preview = start !== undefined;
+  const attach = (
+    video: HTMLVideoElement,
+    start?: number,
+    onFailure?: () => void,
+  ) => {
     const hls = new HlsPlayer({
       loader: AuthenticatedLoader,
       startPosition: start ?? -1,
-      backBufferLength: preview ? 0 : 10,
-      maxBufferLength: preview ? 1 : 20,
-      maxBufferSize: preview ? 1 : 64 * 1024 * 1024,
+      backBufferLength: 10,
+      maxBufferLength: 20,
+      maxBufferSize: 64 * 1024 * 1024,
     });
     hls.on(Events.ERROR, (_, data) => {
       if (data.fatal) onFailure?.();
@@ -103,6 +134,7 @@ async function prepare(item: Item, signal: AbortSignal) {
     hls.loadSource(location.origin + "/local/stream.m3u8");
     return () => hls.destroy();
   };
+  return Object.assign(attach, { preview });
 }
 
 export default function Player({ file }: { file: Item }) {

@@ -8,7 +8,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 interface Folders extends JpaRepository<Folder, UUID> {
     Optional<Folder> findByIdAndOwnerId(UUID id, String ownerId);
 
-    List<Folder> findByOwnerIdAndTrashRoot(String owner, UUID root);
+    List<Folder> findByOwnerIdAndParentIdIn(String owner, List<UUID> parents);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query(
+            "update Folder f set f.trashRoot=?3,f.trashed=?4,f.revision=f.revision+1 where f.ownerId=?1 and f.id in ?2")
+    void mark(String owner, List<UUID> ids, UUID root, java.time.Instant now);
 
     List<Folder> findByOwnerIdAndTrashedBefore(String owner, java.time.Instant cutoff);
 

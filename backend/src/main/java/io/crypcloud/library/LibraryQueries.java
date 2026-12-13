@@ -15,17 +15,45 @@ class LibraryQueries {
         this.db = db;
     }
 
-    List<Library.Item> browse(String owner) {
+    List<Library.Item> browse(
+            String owner, UUID folder, Boolean trash, OffsetDateTime before, UUID after) {
+        var params = new java.util.ArrayList<Object>();
+        params.add(owner);
+        String scope = "";
+        if (Boolean.TRUE.equals(trash)) scope = " and e.trashed is not null";
+        else if (trash != null || folder != null) {
+            scope = " and e.trashed is null and e.folder_id ";
+            if (folder == null) scope += "is null";
+            else {
+                scope += "=?";
+                params.add(folder);
+            }
+        }
+        if (!Boolean.FALSE.equals(trash))
+            scope +=
+                    " and not exists(select 1 from folder f where f.id=e.folder_id and f.trash_root is not null)";
+        if (before != null) {
+            scope += " and e.modified<=? and (e.modified<? or e.id>?)";
+            params.add(before);
+            params.add(before);
+            params.add(after);
+        }
+        // Limit the published entries before joining their original and optional playback.
+        // Folder deletion sets trashed on every descendant in the same transaction.
+        String page =
+                "select e.* from entry e where e.owner_id=? and e.current_id is not null"
+                        + scope
+                        + " order by e.modified desc,e.id limit 200";
         return db.fetch(
                         """
 select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
        o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id, e.favorite
-from entry e join original o on o.id=e.current_id and o.owner_id=e.owner_id
+from (__page__) e join original o on o.id=e.current_id and o.owner_id=e.owner_id
 left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
-left join folder f on f.id=e.folder_id
-where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modified desc, e.id
-""",
-                        owner)
+where o.state='ACTIVE' order by e.modified desc,e.id
+"""
+                                .replace("__page__", page),
+                        params.toArray())
                 .map(
                         r ->
                                 new Library.Item(
@@ -44,15 +72,30 @@ where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modi
                                         r.get(12, Boolean.class)));
     }
 
+    void trashBatch(String owner, List<Library.Revision> files, boolean restore) {
+        var batch =
+                db.batch(
+                        "update entry set trashed=?, revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "
+                                + (restore ? "not null" : "null")
+                                + " and (folder_id is null or folder_id in (select id from folder where owner_id=? and trash_root is null))");
+        var time = restore ? null : OffsetDateTime.now();
+        for (var file : files) batch = batch.bind(time, owner, file.id(), file.revision(), owner);
+        for (int count : batch.execute()) Library.require(count == 1);
+    }
+
     long used(String owner) {
-        return db.fetch(
-                        """
-select coalesce(sum(size_bytes + thumbnail_bytes +
-    case when mode='ENCRYPTED' and source_id is null then 16 * ceil(size_bytes / 4194304.0) else 0 end),0)
-from original where owner_id=?
-""",
-                        owner)
+        return db.fetch("select used_bytes from vault where owner_id=?", owner)
                 .getFirst()
                 .get(0, Long.class);
+    }
+
+    void reserve(String owner, long bytes, long limit) {
+        Library.require(
+                db.execute(
+                                "update vault set used_bytes=used_bytes+? where owner_id=? and used_bytes<=?",
+                                bytes,
+                                owner,
+                                limit - bytes)
+                        == 1);
     }
 }

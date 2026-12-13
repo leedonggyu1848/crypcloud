@@ -9,4 +9,8 @@ public interface ObjectStore {
     byte[] get(UUID id);
 
     void delete(UUID id);
+
+    default void deleteBatch(java.util.List<UUID> ids) {
+        ids.forEach(this::delete);
+    }
 }

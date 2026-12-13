@@ -101,6 +101,8 @@ class Original {
     }
 
     long reserved() {
-        return sizeBytes + (mode == Mode.ENCRYPTED ? 16L * count() : 0) + thumbnailBytes;
+        return sizeBytes
+                + (mode == Mode.ENCRYPTED && sourceId == null ? 16L * count() : 0)
+                + thumbnailBytes;
     }
 }

@@ -23,12 +23,13 @@ const item = z.object({
   playback: id.nullable(),
   favorite: z.boolean(),
 });
+export const directorySchema = z.array(folder);
 export const snapshotSchema = z.object({
   vaultId: id,
   keyCheck: z.string().nullable(),
   used: count,
   limit: count,
-  folders: z.array(folder),
+  folders: directorySchema,
   files: z.array(item),
 });
 export type Library = z.infer<typeof snapshotSchema>;
@@ -39,6 +40,8 @@ const range = z.object({ first: count, salt });
 export const checkpointSchema = z.object({
   version: id,
   time: count,
+  attempted: count.optional(),
+  fingerprint: z.string().optional(),
   keys: z.array(range).min(1),
 });
 export const manifestSchema = z.object({

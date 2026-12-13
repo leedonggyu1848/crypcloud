@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ContentReader {
     record Description(String manifest, List<String> digests) {}
 
+    private final org.springframework.transaction.support.TransactionTemplate reads;
     private final Originals originals;
     private final Vaults vaults;
     private final Library library;
@@ -25,7 +26,14 @@ class ContentReader {
     private final ObjectStore store;
 
     ContentReader(
-            Originals originals, Vaults vaults, Library library, Parts parts, ObjectStore store) {
+            Originals originals,
+            Vaults vaults,
+            Library library,
+            Parts parts,
+            ObjectStore store,
+            org.springframework.transaction.PlatformTransactionManager manager) {
+        reads = new org.springframework.transaction.support.TransactionTemplate(manager);
+        reads.setReadOnly(true);
         this.originals = originals;
         this.vaults = vaults;
         this.library = library;
@@ -50,19 +58,21 @@ class ContentReader {
 
     public Description describe(UUID id) {
         var o = active(id);
-        return new Description(
-                o.manifest,
-                parts.findByOriginalIdOrderByOrdinal(id).stream()
-                        .filter(p -> p.ordinal >= 0)
-                        .map(p -> p.digest)
-                        .toList());
+        return new Description(o.manifest, parts.digests(id));
     }
 
-    public byte[] read(UUID id, int index) {
+    private Part locate(UUID id, int index) {
         var o = active(id);
         if (index < 0 && (index != -1 || !o.allowsThumbnail())) throw missing();
-        var p = parts.findByOriginalIdAndOrdinal(id, index).orElseThrow(Library::missing);
+        return parts.findByOriginalIdAndOrdinal(id, index).orElseThrow(Library::missing);
+    }
+
+    @Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public byte[] read(UUID id, int index) {
+        var p = java.util.Objects.requireNonNull(reads.execute(status -> locate(id, index)));
         var bytes = store.get(p.id);
+        if (p.ordinal == -1) require(bytes.length <= 524288);
         require(Part.digest(bytes).equals(p.digest));
         return bytes;
     }

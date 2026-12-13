@@ -1,3 +1,4 @@
+import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
 import { motion } from "motion/react";
@@ -24,11 +25,12 @@ function Directories({
   WorkspaceState,
   "dirs" | "trash" | "nav" | "busy" | "run" | "edit" | "show"
 >) {
+  const { ref, style, visible } = useWindowedRows(dirs);
   return (
     <>
       {" "}
-      <section className="dirs">
-        {dirs.map((f) => (
+      <section ref={ref} style={style} className="dirs">
+        {visible.map((f) => (
           <div key={f.id}>
             <button disabled={trash} onClick={() => nav(f.id)}>
               <FolderIcon />
@@ -109,6 +111,7 @@ export function FileList(state: WorkspaceState) {
     run,
     save,
   } = state;
+  const { ref, style, visible } = useWindowedRows(items);
   return (
     <>
       <Directories {...state} />{" "}
@@ -123,16 +126,16 @@ export function FileList(state: WorkspaceState) {
                 : "표시할 파일이 없습니다."}
         </p>
       )}
-      <section className={grid ? "cards" : "rows"}>
-        {!grid && items.length > 0 && (
-          <div className="row head">
-            <span>파일 이름</span>
-            <span>크기</span>
-            <span className="date">수정일</span>
-            <span>보호</span>
-          </div>
-        )}
-        {items.map((f) => {
+      {!grid && items.length > 0 && (
+        <div className="row head">
+          <span>파일 이름</span>
+          <span>크기</span>
+          <span className="date">수정일</span>
+          <span>보호</span>
+        </div>
+      )}
+      <section ref={ref} style={style} className={grid ? "cards" : "rows"}>
+        {visible.map((f) => {
           return (
             <motion.article
               key={f.id}

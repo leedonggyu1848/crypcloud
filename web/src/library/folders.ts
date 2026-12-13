@@ -2,7 +2,7 @@ import { createFolder } from "../api/generated/client";
 import type { Folder } from "../api/schemas";
 
 export function folderResolver(root: string, folders: Folder[]) {
-  const existing = new Map(
+  const existing = new Map<string, string | Promise<string>>(
     folders.map((f) => [(f.parentId || "") + "/" + f.name, f.id]),
   );
   return async (file: File, signal: AbortSignal) => {
@@ -11,13 +11,16 @@ export function folderResolver(root: string, folders: Folder[]) {
       const name = raw.trim().normalize();
       const key = parent + "/" + name;
       if (!existing.has(key)) {
-        const folder = await createFolder(
+        const folder = createFolder(
           { name, parentId: parent || undefined },
           { signal },
         );
-        existing.set(key, folder.id!);
+        existing.set(
+          key,
+          folder.then((value) => value.id!),
+        );
       }
-      parent = existing.get(key)!;
+      parent = await existing.get(key)!;
     }
     return parent || undefined;
   };

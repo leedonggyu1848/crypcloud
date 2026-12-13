@@ -74,17 +74,27 @@ public class Library {
     }
 
     public Snapshot browse() {
-        var v = vaults.lock();
+        return browse(null, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Directory> directories() {
+        return folders.findByOwnerId(vaults.owner()).stream()
+                .filter(f -> f.trashRoot == null || f.id.equals(f.trashRoot))
+                .map(Directory::new)
+                .toList();
+    }
+
+    public Snapshot browse(UUID folder, Boolean trash, OffsetDateTime before, UUID after) {
+        require((before == null) == (after == null));
+        var v = vaults.snapshot();
         return new Snapshot(
                 v.vaultId(),
                 v.keyCheck(),
                 queries.used(v.ownerId()),
                 limit,
-                folders.findByOwnerId(v.ownerId()).stream()
-                        .filter(f -> f.trashRoot == null || f.id.equals(f.trashRoot))
-                        .map(Directory::new)
-                        .toList(),
-                queries.browse(v.ownerId()));
+                trash == null && after == null ? directories() : List.of(),
+                queries.browse(v.ownerId(), folder, trash, before, after));
     }
 
     public void registerKey(String check) {
@@ -136,7 +146,8 @@ public class Library {
     }
 
     public void capacity(long bytes) {
-        require(bytes >= 0 && bytes <= limit - queries.used(vaults.owner()));
+        require(bytes >= 0);
+        queries.reserve(vaults.owner(), bytes, limit);
     }
 
     Folder folder(UUID id) {
@@ -194,6 +205,13 @@ public class Library {
         vaults.lock();
         var item = editableEntry(id, revision);
         item.favorite = enabled;
+    }
+
+    public record Revision(UUID id, long revision) {}
+
+    public void trashBatch(List<Revision> files, boolean restore) {
+        var owner = vaults.lock().ownerId();
+        queries.trashBatch(owner, files, restore);
     }
 
     public void trash(UUID id, long revision, boolean restore) {
