@@ -186,6 +186,22 @@ export interface Snapshot {
   vaultId?: string;
 }
 
+export type VersionMode = typeof VersionMode[keyof typeof VersionMode];
+
+
+export const VersionMode = {
+  ENCRYPTED: 'ENCRYPTED',
+  PLAIN: 'PLAIN',
+} as const;
+
+export interface Version {
+  expires?: string;
+  id?: string;
+  mode?: VersionMode;
+  replaced?: string;
+  size?: number;
+}
+
 export interface Current {
   accounts?: number;
   capacity?: number;
@@ -243,6 +259,10 @@ export type BeginPlaybackParams = {
 };
 
 export type RestoreFolderParams = {
+  revision: number;
+};
+
+export type RestoreVersionParams = {
   revision: number;
 };
 
@@ -744,6 +764,38 @@ export const restoreFolder = async (id: string,
 
 
 
+export const getRestoreVersionUrl = (id: string,
+    version: string,
+    params: RestoreVersionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/${id}/versions/${version}/restore?${stringifiedParams}` : `/api/files/${id}/versions/${version}/restore`
+}
+
+export const restoreVersion = async (id: string,
+    version: string,
+    params: RestoreVersionParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getRestoreVersionUrl(id,version,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getRestoreUrl = (id: string,
     params: RestoreParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -987,6 +1039,27 @@ export const getBrowseUrl = (params?: BrowseParams,) => {
 export const browse = async (params?: BrowseParams, options?: Parameters<typeof request>[1]): Promise<Snapshot> => {
 
   return request<Snapshot>(getBrowseUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getVersionsUrl = (id: string,) => {
+
+
+
+
+  return `/api/files/${id}/versions`
+}
+
+export const versions = async (id: string, options?: Parameters<typeof request>[1]): Promise<Version[]> => {
+
+  return request<Version[]>(getVersionsUrl(id),
   {
     ...options,
     method: 'GET'

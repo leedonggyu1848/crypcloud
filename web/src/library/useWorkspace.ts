@@ -147,8 +147,9 @@ export function useWorkspace(logout: () => Promise<void>) {
   const { data } = library;
   const { index, opened, setOpened, names, failed } = useNameIndex(library);
   const input = usePanelEffects(panel);
+  const partial = panel === "업로드" || panel === "파일 정보" || multi || trash;
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep, true, panel === "업로드" || multi || trash);
+    execute(close, job, keep, true, partial);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, false);
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;

@@ -206,6 +206,20 @@ public class Library {
         item.modified = Instant.now();
     }
 
+    public UUID current(UUID id) {
+        var item = entry(id);
+        if (item.trashed != null || item.currentId == null) throw missing();
+        return item.currentId;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void restoreVersion(UUID id, long revision, UUID version, String replacementName) {
+        var item = editableEntry(id, revision);
+        item.currentId = version;
+        if (replacementName != null) item.name = replacementName;
+        item.modified = Instant.now();
+    }
+
     public void favorite(UUID id, long revision, boolean enabled) {
         vaults.lock();
         var item = editableEntry(id, revision);

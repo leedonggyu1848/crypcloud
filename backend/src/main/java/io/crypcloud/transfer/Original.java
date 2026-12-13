@@ -86,6 +86,14 @@ class Original {
         expires = deadline;
     }
 
+    boolean restorable(Instant now) {
+        return sourceId == null && state == State.RETIRED && now.isBefore(expires);
+    }
+
+    static Instant replaced(Instant deadline) {
+        return deadline.minus(RETENTION);
+    }
+
     boolean allowsThumbnail() {
         return sourceId == null
                 && mode == Mode.PLAIN
