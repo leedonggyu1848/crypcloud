@@ -263,7 +263,7 @@ function Preview({ panel, item, preview }: WorkspaceState) {
     preview &&
     (preview.mime === "stream" && item ? (
       <Suspense fallback="재생 준비 중…">
-        <Player key={item.playback} file={item} />
+        <Player key={item.version} file={item} copies={preview.copies!} />
       </Suspense>
     ) : preview.text != null ? (
       <>

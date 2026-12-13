@@ -1,3 +1,4 @@
+import { listRenditions, type Copy } from "../media/playback";
 import { useEffect, useState } from "react";
 import type { Item } from "../api/schemas";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
@@ -14,6 +15,7 @@ export function usePreview(
   progress: (n: number) => void,
 ) {
   const [preview, display] = useState<{
+    copies?: Copy[];
     url?: string;
     text?: string;
     truncated?: boolean;
@@ -32,8 +34,12 @@ export function usePreview(
     }
     void run(
       async (signal) => {
-        if (f.playback) {
-          display({ mime: "stream" });
+        const copies =
+          f.playback || f.mode === "ENCRYPTED" || f.mime.startsWith("video/")
+            ? await listRenditions(f, signal)
+            : [];
+        if (copies.length) {
+          display({ mime: "stream", copies });
           show("원본 열기");
           return;
         }

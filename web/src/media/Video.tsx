@@ -131,10 +131,34 @@ function Preview({
   );
 }
 
+function useStream(
+  ref: React.RefObject<HTMLVideoElement | null>,
+  source: Source,
+  onFailure?: () => void,
+) {
+  const resume = useRef<{ time: number; playing: boolean } | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    if (typeof source !== "function") return undefined;
+    const video = ref.current!;
+    const previous = resume.current;
+    video.autoplay = previous?.playing ?? true;
+    const detach = source(video, previous?.time, onFailure);
+    return () => {
+      if (video.readyState > 0)
+        resume.current = { time: video.currentTime, playing: !video.paused };
+      detach();
+    };
+  }, [ref, source, onFailure]);
+}
+
 export default function Video({
   source,
   onFailure,
+  quality,
 }: {
+  quality?: React.ReactNode;
   source: Source;
   onFailure?: () => void;
 }) {
@@ -144,11 +168,7 @@ export default function Video({
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(1);
   const [full, setFull] = useState(false);
-  useEffect(() => {
-    return typeof source === "function"
-      ? source(ref.current!, undefined, onFailure)
-      : undefined;
-  }, [source, onFailure]);
+  useStream(ref, source, onFailure);
   useEffect(() => {
     const change = () =>
       setFull(document.fullscreenElement === ref.current?.parentElement);
@@ -168,7 +188,6 @@ export default function Video({
         ref={ref}
         src={typeof source === "string" ? source : undefined}
         playsInline
-        autoPlay={typeof source === "function"}
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -180,6 +199,7 @@ export default function Video({
         }
         onTimeUpdate={({ currentTarget: v }) => setCurrent(v.currentTime)}
       />
+      {quality}
       <Timeline
         source={source}
         current={current}
