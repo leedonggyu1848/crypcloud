@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layers } from "lucide-react";
 import { request, setCsrf, send } from "./api/http";
 import { lock } from "./vault/keys";
-import Workspace from "./library/Workspace";
+const Workspace = lazy(() => import("./library/Workspace"));
 
 const sessions =
   typeof BroadcastChannel !== "undefined"
@@ -55,16 +55,18 @@ export default function App() {
   }, [session.data?.username]);
   if (session.data?.username)
     return (
-      <Workspace
-        logout={async () => {
-          await send("/api/logout", { method: "POST" });
-          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only accepts a message.
-          sessions?.postMessage("logout");
-          lock();
-          client.clear();
-          location.reload();
-        }}
-      />
+      <Suspense fallback="불러오는 중…">
+        <Workspace
+          logout={async () => {
+            await send("/api/logout", { method: "POST" });
+            // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only accepts a message.
+            sessions?.postMessage("logout");
+            lock();
+            client.clear();
+            location.reload();
+          }}
+        />
+      </Suspense>
     );
   return (
     <main className="login">
