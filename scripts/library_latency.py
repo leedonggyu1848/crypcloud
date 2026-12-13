@@ -13,11 +13,12 @@ def database_times(sql, kind):
           WHEN query LIKE 'select "page".%' THEN 'page'
           WHEN query LIKE 'select "folder".%' THEN 'folders'
           WHEN query LIKE 'update "entry" %' THEN 'entry_update'
+          WHEN query LIKE 'insert into "index_change" %' THEN 'index_write'
         END AS operation, calls, round(mean_exec_time::numeric, 3),
             round(max_exec_time::numeric, 3), round(wal_bytes/calls)
         FROM pg_stat_statements
         WHERE toplevel AND (query LIKE 'select "page".%' OR query LIKE 'select "folder".%'
-                            OR query LIKE 'update "entry" %')
+                            OR query LIKE 'update "entry" %' OR query LIKE 'insert into "index_change" %')
         ORDER BY operation
     """
     )
@@ -61,6 +62,26 @@ def measure(sql, client, latency):
                 samples.append(elapsed)
         if latency:
             database_times(sql, kind)
+        if (
+            kind == "move"
+            and sql(
+                "SELECT to_regprocedure('mark_entry_updates()') IS NULL AND to_regclass('index_change') IS NOT NULL"
+            )
+            == "t"
+        ):
+            writes, rows = sql(
+                """
+              SELECT coalesce(sum(calls),0), coalesce(sum(rows),0) FROM pg_stat_statements
+              WHERE toplevel AND query LIKE 'insert into "index_change" %'
+            """
+            ).split("|")
+            if int(writes) != count or int(rows) != len(ids) * count:
+                raise ValueError(
+                    f"Expected one projection per move, got {writes} statements for {rows} rows"
+                )
+            print(
+                f"projection statements/request=1 rows/request={len(ids)}", flush=True
+            )
         selects, updates = sql(
             """
           SELECT coalesce(sum(calls) FILTER (WHERE query ~* '^select '),0),

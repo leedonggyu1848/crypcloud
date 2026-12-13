@@ -60,6 +60,8 @@ jobs:
       - name: Analyze Java, run tests, verify coverage and package application
         working-directory: backend
         run: ./gradlew clean check bootJar --continue --no-daemon --max-workers=3
+      - name: Verify PostgreSQL projection batches, rollback and commit ordering
+        run: python3 -B scripts/benchmark-cqrs.py --verify-index backend/build/libs/crypcloud.jar
       - name: Check Chrome and install video fixture tools
         run: |
           google-chrome --version

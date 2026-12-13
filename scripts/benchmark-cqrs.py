@@ -48,9 +48,11 @@ class Client:
         self.http = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         self.headers = {}
 
-    def send(self, path, body=None, content="application/json", expected=200):
+    def send(
+        self, path, body=None, content="application/json", expected=200, method=None
+    ):
         self.http.request(
-            "POST" if body else "GET",
+            method or ("POST" if body else "GET"),
             "/api/" + path,
             body,
             dict(self.headers, **{"Content-Type": content}),
@@ -219,6 +221,15 @@ def run(jar, work, verify, latency):
             try:
                 client.login(password, server)
                 sql(FIXTURE)
+                # Direct fixture inserts bypass the command pipeline on V16 and later.
+                if sql("SELECT to_regclass('index_change') IS NOT NULL") == "t":
+                    if sql("SELECT count(*) FROM index_change") == "0":
+                        sql(
+                            """INSERT INTO index_change
+                            SELECT owner_id,id,false,0,false FROM entry UNION ALL
+                            SELECT owner_id,id,true,0,false FROM folder;
+                            ANALYZE index_change"""
+                        )
                 measure(sql, client, latency)
                 contention(sql, client)
                 if verify:

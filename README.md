@@ -85,6 +85,7 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 |---|---|---|
 | `command` | 변경 요청 검증, 잠금, 트랜잭션과 작업 순서 | [파일 이동](backend/src/main/java/io/crypcloud/library/command/file/MoveFiles.java), [원본 게시](backend/src/main/java/io/crypcloud/transfer/command/UploadPublication.java) |
 | `query` | 읽기 전용 트랜잭션, jOOQ 조회와 DTO 매핑 | [파일 페이지](backend/src/main/java/io/crypcloud/library/query/file/LibraryQueries.java), [폴더 목록](backend/src/main/java/io/crypcloud/library/query/folder/FolderViews.java), [버전·진행률](backend/src/main/java/io/crypcloud/transfer/query/TransferQueries.java) |
+| `projection` | 트랜잭션 단위 이벤트 병합과 검색 변경 기록 | [SearchProjection](backend/src/main/java/io/crypcloud/library/projection/SearchProjection.java) |
 | `domain` | 엔티티 상태 전이와 공유 값 객체 | [파일](backend/src/main/java/io/crypcloud/library/domain/Entry.java), [원본](backend/src/main/java/io/crypcloud/transfer/domain/Original.java) |
 | `persistence` | 변경을 위한 JPA 리포지토리, 조건부·일괄 쓰기 | [버전별 일괄 변경](backend/src/main/java/io/crypcloud/library/persistence/EntryBatch.java), [용량 예약](backend/src/main/java/io/crypcloud/vault/persistence/VaultUsage.java) |
 
@@ -97,8 +98,17 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 - [검색 조회 모델](backend/src/main/java/io/crypcloud/library/query/search/SearchIndex.java)은 `GET /api/search-index`에서 현재 사용자의 파일과 폴더를 반환한다. `directories=true`는 폴더만 읽는다. 이름과 검색어를 서버로 보내지 않고 브라우저에서 정렬·검색한다. 암호화된 이름은 키를 연 브라우저에서만 해독한다.
 - 첫 조회는 객체 ID 순으로 1,000개씩 가져온다. 파일과 폴더의 ID가 같으면 둘을 같은 페이지에 넣는다. 다음 페이지는 `after=next`로 요청한다. [웹 클라이언트](web/src/library/indexSync.ts)는 첫 페이지의 `boundary`를 보관하고 다음 동기화에서 `since`로 전달한다. 여러 페이지를 읽는 동안 변경된 항목은 마지막에 한 차례 더 확인한다. 폴더 목록과 검색 결과는 독립적으로 관리한다.
 - 기존 항목은 ID 기준으로 교체하고 `removedFiles`, `removedFolders`는 목록에서 지운다. 삭제와 휴지통 하위 항목의 숨김을 모두 반영한다. 동기화 도중 실패하면 마지막으로 확인한 검색 결과는 조회만 허용한다. 계정이나 저장소가 달라지면 이전 결과를 재사용하지 않는다.
-- V12는 기존 객체 ID를 채운다. PostgreSQL의 [V13](backend/src/main/resources/db/postgresql/V13__index_tracking.sql)은 변경 트리거와 트랜잭션 경계를 설치한다. 배포 시 기존 서버의 쓰기를 중지하고 두 마이그레이션을 함께 적용한다. Flyway 경로를 재정의하면 `classpath:db/migration`과 `classpath:db/postgresql`을 모두 포함한다. H2는 코드 생성과 단위 테스트에 사용한다.
+- V12는 기존 객체 ID를 채운다. [V16](backend/src/main/resources/db/postgresql/V16__application_index_events.sql)은 V13의 변경 추적 트리거 4개와 함수 2개를 제거한다. 동기화 경계 뷰와 기존 변경·삭제 기록은 유지한다. Flyway 경로에는 `classpath:db/migration`과 `classpath:db/postgresql`을 모두 포함한다.
+- **V16 배포 전 구버전 서버와 예약 작업의 쓰기를 모두 중지한다.** 구버전 서버와 직접 실행한 SQL은 변경을 자동 기록할 수 없다. 운영 데이터 보정 시 같은 트랜잭션에서 해당 ID의 변경 기록도 갱신해야 한다. 구버전으로 돌아갈 때는 쓰기를 재개하기 전에 V13의 트리거와 함수를 복구하고 Flyway 이력과 앱 버전을 맞춘다.
 - 트랜잭션 번호 순서와 커밋 순서는 다를 수 있다. 가장 오래된 진행 중 트랜잭션부터 다시 조회하므로 장기 트랜잭션이 있으면 이미 받은 항목도 재전송될 수 있다. 변경 테이블에는 객체별 최근 상태 한 건을 유지하며 삭제 ID도 남는다. 오래된 클라이언트가 삭제를 놓칠 수 있으므로 삭제 이력을 임의로 지우지 않는다.
+
+#### 명령과 이벤트 처리
+
+파일·폴더 편집과 휴지통 명령은 [CommandPipeline](backend/src/main/java/io/crypcloud/library/command/CommandPipeline.java)에 명령 객체와 핸들러를 전달한다. 파이프라인이 사용자 권한과 트랜잭션을 관리하고 `vault` 또는 `entry`로 잠금 범위를 선택한다. 핸들러는 소유권과 revision 등 기능별 조건을 확인한 뒤 결과와 [LibraryEvent](backend/src/main/java/io/crypcloud/library/LibraryEvent.java)를 함께 반환한다. 일괄 이동은 UPDATE가 실제로 반환한 ID만 전달한다.
+
+업로드 게시, 버전 복원, 재생본·썸네일 변경, 영구 삭제는 기존 트랜잭션 안에서 `LibraryEvents.collect`를 호출한다. 원본을 게시하기 전의 임시 파일과 중복 업로드 재시도는 변경 대상으로 등록하지 않는다. 객체 스토리지 호출은 DB 트랜잭션 밖에서 실행한다.
+
+[수집기](backend/src/main/java/io/crypcloud/library/projection/TransactionEvents.java)는 쓰기 트랜잭션마다 한 번 등록된다. 커밋 직전에 각 `LibraryProjection`에 전체 이벤트 목록을 한 번 전달한다. 검색용으로 소유자·객체 ID·파일/폴더 구분별 마지막 상태를 남기고 [IndexWriter](backend/src/main/java/io/crypcloud/library/persistence/IndexWriter.java)가 JPA 변경을 반영한 뒤 500건 단위로 UPSERT한다. 실패하면 원본 변경도 함께 롤백한다. 외부 통신이나 새 이벤트 발행은 이 단계에서 수행하지 않는다.
 
 #### 변경과 잠금
 
@@ -126,7 +136,7 @@ python3 -B scripts/benchmark-cqrs.py --verify-index /path/to/before.jar backend/
 python3 -B scripts/benchmark-cqrs.py --latency before.jar after.jar after.jar before.jar
 ```
 
-추가로 8개 클라이언트가 같은 revision으로 경합할 때 1건만 성공하는지 확인하고 서로 다른 파일을 각 20회 변경한다. `--verify-index`는 검색 초기 동기화와 로컬 객체 500개 영구 삭제를 한 번씩 측정한다. 새 버전에서는 변경·삭제 반영, 트랜잭션 커밋 순서가 뒤바뀐 경우, 서로 다른 revision이 섞인 이동과 휴지통 일괄 변경의 롤백도 검증한다. SQL 횟수는 PostgreSQL이 실행한 최상위 SELECT, UPDATE, DELETE를 합산한다. 트리거 내부 작업, 객체 스토리지 호출, 네트워크 왕복 횟수와는 다르다.
+추가로 8개 클라이언트가 같은 revision으로 경합할 때 1건만 성공하는지 확인하고 서로 다른 파일을 각 20회 변경한다. `--verify-index`는 검색 초기 동기화와 로컬 객체 500개 영구 삭제를 한 번씩 측정한다. 새 버전에서는 변경·삭제 반영, 트랜잭션 커밋 순서가 뒤바뀐 경우, 서로 다른 revision이 섞인 이동과 휴지통 일괄 변경의 롤백도 검증한다. SQL 횟수는 PostgreSQL이 실행한 최상위 SELECT, INSERT, UPDATE, DELETE를 합산한다. CI는 V16에서 요청당 파일 500개 이동의 검색 UPSERT가 1회, 처리 행이 500건인지 확인한다. 트리거 내부 작업, 객체 스토리지 호출, 네트워크 왕복 횟수와는 다르다.
 
 ### 웹
 
