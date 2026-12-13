@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { moveSelection } from "./move";
-import type { WorkspaceState } from "../../useWorkspace";
-
+import type { Fields } from "../../featureProps";
+import type { moveFields } from "./panel";
 export function MovePanel({
   items,
   selected,
@@ -12,7 +12,7 @@ export function MovePanel({
   toggle,
   busy,
   close,
-}: WorkspaceState) {
+}: Fields<(typeof moveFields)[number]>) {
   const [batch] = useState(() => items.filter((file) => selected.has(file.id)));
   const [failures, report] = useState(new Map<string, string>());
   if (failures.size)

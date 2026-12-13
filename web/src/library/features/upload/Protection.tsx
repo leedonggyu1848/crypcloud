@@ -1,6 +1,6 @@
 import type { UploadRow } from "./uploads";
 import { Info, Lock, LockOpen } from "lucide-react";
-import type { WorkspaceState } from "../../useWorkspace";
+import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
 import { isVideo } from "./useVideoPlans";
 import type { VideoOptions } from "../../../media/packageVideo";
@@ -142,7 +142,7 @@ export function Protection({
   stream,
   enableStream,
 }: Pick<
-  WorkspaceState,
+  UploadState,
   "uploads" | "setUploads" | "busy" | "stream" | "enableStream"
 > & { plans?: Map<File, VideoOptions> }) {
   const offer = (file: File, status: string) =>

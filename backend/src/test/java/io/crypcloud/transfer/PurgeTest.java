@@ -6,6 +6,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.crypcloud.library.FileTrash;
+import io.crypcloud.library.FolderEdits;
 import io.crypcloud.library.FolderTrash;
 import io.crypcloud.library.Library;
 import io.crypcloud.library.Library.Revision;
@@ -34,8 +36,12 @@ class PurgeTest {
     @Autowired MockMvc mvc;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
     @Autowired Library library;
+    @Autowired FileTrash fileTrash;
+    @Autowired FolderEdits folderEdits;
     @Autowired FolderTrash folders;
     @Autowired Transfers transfers;
+    @Autowired PlaybackCopies copies;
+    @Autowired UploadPublication publication;
     @Autowired PartWriter writer;
     @Autowired Cleanup cleanup;
     @Autowired ContentReader reader;
@@ -55,7 +61,7 @@ class PurgeTest {
                                 1L));
         byte[] bytes = new byte[] {42};
         writer.upload(t.id(), 0, bytes, Part.digest(bytes));
-        transfers.commit(t.id(), t.id().toString());
+        publication.commit(t.id(), t.id().toString());
         return library.browse().files().stream()
                 .filter(i -> i.id().equals(t.entryId()))
                 .findFirst()
@@ -65,8 +71,8 @@ class PurgeTest {
     @Test
     @WithMockUser("purge-tree")
     void retryAfterStorageFailure() throws Exception {
-        var root = library.saveFolder(null, null, "root", 0);
-        var child = library.saveFolder(null, root.id(), "child", 0);
+        var root = folderEdits.saveFolder(null, null, "root", 0);
+        var child = folderEdits.saveFolder(null, root.id(), "child", 0);
         var file = publish(child.id(), null);
         publish(child.id(), file);
         publish(child.id(), null);
@@ -79,7 +85,7 @@ class PurgeTest {
                 .when(store)
                 .deleteBatch(org.mockito.ArgumentMatchers.anyList());
         var roots = List.of(new Revision(root.id(), root.revision() + 1));
-        var body = json.writeValueAsBytes(new TransferController.Purge(List.of(), roots));
+        var body = json.writeValueAsBytes(new PurgeController.Purge(List.of(), roots));
         mvc.perform(
                         post("/api/trash/purge")
                                 .with(csrf())
@@ -115,7 +121,7 @@ class PurgeTest {
     @WithMockUser("purge-contention")
     void purgeWaitsForRestoreThenRejectsStaleSelection() throws Exception {
         var file = publish(null, null);
-        library.trash(file.id(), file.revision(), false);
+        fileTrash.trash(file.id(), file.revision(), false);
         var ref = new Revision(file.id(), file.revision() + 1);
         Runnable purge =
                 () ->
@@ -129,7 +135,7 @@ class PurgeTest {
             var contender =
                     tx.execute(
                             status -> {
-                                library.trash(ref.id(), ref.revision(), true);
+                                fileTrash.trash(ref.id(), ref.revision(), true);
                                 var pending =
                                         pool.submit(new DelegatingSecurityContextRunnable(purge));
                                 awaitVaultContention();
@@ -145,13 +151,13 @@ class PurgeTest {
     @WithMockUser("purge-file")
     void restoredSelectionIsSafe() {
         var file = publish(null, null);
-        library.trash(file.id(), file.revision(), false);
-        library.trash(file.id(), file.revision() + 1, true);
+        fileTrash.trash(file.id(), file.revision(), false);
+        fileTrash.trash(file.id(), file.revision() + 1, true);
         var stale = List.of(new Revision(file.id(), file.revision() + 1));
         assertThatThrownBy(() -> cleanup.purge(stale, List.of()))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(reader.read(file.version(), 0)).containsExactly(42);
-        library.trash(file.id(), file.revision() + 2, false);
+        fileTrash.trash(file.id(), file.revision() + 2, false);
         assertThatThrownBy(() -> cleanup.purge(stale, List.of()))
                 .isInstanceOf(ResponseStatusException.class);
         cleanup.purge(List.of(new Revision(file.id(), file.revision() + 3)), List.of());
@@ -161,19 +167,19 @@ class PurgeTest {
     @Test
     @WithMockUser("purge-related")
     void onlyConfirmedRootsAndFilesAreRemoved() {
-        var root = library.saveFolder(null, null, "folder", 0);
-        var child = library.saveFolder(null, root.id(), "child", 0);
+        var root = folderEdits.saveFolder(null, null, "folder", 0);
+        var child = folderEdits.saveFolder(null, root.id(), "child", 0);
         var nested = publish(child.id(), null);
         var file = publish(null, null);
         var keep = publish(null, null);
         byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         writer.thumbnail(nested.version(), cover, Part.digest(cover));
-        var playback = transfers.beginPlayback(nested.version(), 2);
+        var playback = copies.beginPlayback(nested.version(), 2);
         for (int i = 0; i < 2; i++) writer.upload(playback.id(), i, cover, Part.digest(cover));
-        transfers.commit(playback.id(), "playlist");
+        publication.commit(playback.id(), "playlist");
         folders.trash(root.id(), root.revision());
-        library.trash(file.id(), file.revision(), false);
-        library.trash(keep.id(), keep.revision(), false);
+        fileTrash.trash(file.id(), file.revision(), false);
+        fileTrash.trash(keep.id(), keep.revision(), false);
         var selected = List.of(new Revision(file.id(), file.revision() + 1));
         var roots = List.of(new Revision(root.id(), root.revision() + 1));
         assertThatThrownBy(

@@ -32,6 +32,7 @@
     "e2e",
     "sync-api.mts",
     "scripts/check-boundaries.mts",
+    "scripts/check-optional.mts",
     "vitest.config.ts"
   ]
 }

@@ -4,11 +4,14 @@ import { lock } from "../vault/keys";
 import type { Panel, View } from "./library";
 import type { Item } from "../api/schemas";
 import { requireFiles } from "./observations";
-import type { useSearch } from "./features/search";
+import type { Listing } from "./useListing";
 export const usePercent = create<number>(() => 0);
 const reportProgress = (value: number) => usePercent.setState(value);
 export function useOperation(
-  library: ReturnType<typeof useSearch>["library"],
+  library: Pick<
+    Listing["library"],
+    "account" | "data" | "error" | "displayOnly" | "refetch"
+  >,
   warning: string | undefined,
   opened: boolean,
   panel: Panel | undefined,

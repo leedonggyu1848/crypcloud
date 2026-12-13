@@ -41,7 +41,17 @@ async function rename(
   });
 }
 function saveChanges(
-  { run, item, dir, folder, folders, nav }: WorkspaceState,
+  {
+    run,
+    item,
+    dir,
+    folder,
+    folders,
+    nav,
+  }: Pick<
+    WorkspaceState,
+    "run" | "item" | "dir" | "folder" | "folders" | "nav"
+  >,
   values: FormData,
 ) {
   const title = text(values, "title").trim();
@@ -83,7 +93,24 @@ function DeleteFolder({
   );
 }
 
-export function Editor(state: WorkspaceState) {
+export function Editor(
+  state: Pick<
+    WorkspaceState,
+    | "run"
+    | "item"
+    | "dir"
+    | "folder"
+    | "folders"
+    | "nav"
+    | "path"
+    | "opened"
+    | "busy"
+    | "progress"
+    | "notify"
+    | "panel"
+    | "needsKey"
+  >,
+) {
   const { panel, dir, item, folder, folders, busy, needsKey } = state;
   const { parent, locked, name } = fieldsFor({ dir, item, folder, needsKey });
 

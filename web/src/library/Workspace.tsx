@@ -1,3 +1,11 @@
+import {
+  sidebarProps,
+  headerProps,
+  dialogProps,
+  listProps,
+  select,
+} from "./viewProps";
+import { FeatureProvider, featureProps } from "./featureProps";
 import { MotionConfig } from "motion/react";
 import { Layers, PanelLeft, Lock, KeyRound, LogOut, X } from "lucide-react";
 import { usePercent } from "./useOperation";
@@ -7,7 +15,10 @@ import { useLayout } from "./library";
 import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
-function Sidebar({ admin, ...state }: { admin: boolean } & WorkspaceState) {
+function Sidebar({
+  admin,
+  ...state
+}: { admin: boolean } & ReturnType<typeof sidebarProps>) {
   const { compact, filter, nav, folder, busy } = state;
   return (
     <>
@@ -61,7 +72,16 @@ function Sidebar({ admin, ...state }: { admin: boolean } & WorkspaceState) {
   );
 }
 
-function Status({ busy, control, message, notify, warning }: WorkspaceState) {
+function Status({
+  busy,
+  control,
+  message,
+  notify,
+  warning,
+}: Pick<
+  WorkspaceState,
+  "busy" | "control" | "message" | "notify" | "warning"
+>) {
   const percent = usePercent();
   if (warning)
     return (
@@ -95,38 +115,44 @@ export default function Workspace({
   logout: () => Promise<void>;
 }) {
   const state = useWorkspace(logout);
-  const { compact, busy, trash, start, error, panel } = state;
-  const status = <Status {...state} />;
+  const { compact, busy, trash, openFiles, error, panel } = state;
+  const status = (
+    <Status
+      {...select(state, ["busy", "control", "message", "notify", "warning"])}
+    />
+  );
   return (
     <MotionConfig reducedMotion="user">
-      <div
-        aria-busy={busy}
-        className={"workspace " + (compact ? "compact" : "")}
-      >
-        <Sidebar admin={admin} {...state} />{" "}
-        <main
-          className="library"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (!busy && !trash && e.dataTransfer.files.length)
-              start([...e.dataTransfer.files]);
-          }}
+      <FeatureProvider value={featureProps(state)}>
+        <div
+          aria-busy={busy}
+          className={"workspace " + (compact ? "compact" : "")}
         >
-          {error && !state.warning && (
-            <p role="alert">목록을 불러올 수 없습니다.</p>
-          )}
-          <LibraryHeader {...state} />
-          {!panel && status}
-          <FileList {...state} />
-          {state.data && !state.validating && state.hasNextPage && (
-            <button ref={state.more} onClick={() => state.fetchNextPage()}>
-              더 불러오기
-            </button>
-          )}
-        </main>
-        <WorkspaceDialog state={state} status={status} />
-      </div>
+          <Sidebar admin={admin} {...sidebarProps(state)} />{" "}
+          <main
+            className="library"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (!busy && !trash && e.dataTransfer.files.length)
+                openFiles([...e.dataTransfer.files]);
+            }}
+          >
+            {error && !state.warning && (
+              <p role="alert">목록을 불러올 수 없습니다.</p>
+            )}
+            <LibraryHeader {...headerProps(state)} />
+            {!panel && status}
+            <FileList {...listProps(state)} />
+            {state.data && !state.validating && state.hasNextPage && (
+              <button ref={state.more} onClick={() => state.fetchNextPage()}>
+                더 불러오기
+              </button>
+            )}
+          </main>
+          <WorkspaceDialog state={dialogProps(state)} status={status} />
+        </div>
+      </FeatureProvider>
     </MotionConfig>
   );
 }
@@ -140,7 +166,18 @@ function SessionButtons({
   show,
   control,
   logout,
-}: WorkspaceState) {
+}: Pick<
+  WorkspaceState,
+  | "busy"
+  | "opened"
+  | "setOpened"
+  | "mark"
+  | "query"
+  | "close"
+  | "show"
+  | "control"
+  | "logout"
+>) {
   return (
     <section>
       <button

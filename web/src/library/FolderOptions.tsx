@@ -7,7 +7,10 @@ export function Conversion({
   run,
   progress,
   notify,
-}: WorkspaceState) {
+}: Pick<
+  WorkspaceState,
+  "folders" | "opened" | "busy" | "run" | "progress" | "notify"
+>) {
   const count = folders.filter((f) => !f.sealedName).length;
   if (!count) return null;
   return (
@@ -29,7 +32,11 @@ export function Conversion({
     </button>
   );
 }
-export function FolderOption({ dir, opened, busy }: WorkspaceState) {
+export function FolderOption({
+  dir,
+  opened,
+  busy,
+}: Pick<WorkspaceState, "dir" | "opened" | "busy">) {
   return (
     <>
       <label>

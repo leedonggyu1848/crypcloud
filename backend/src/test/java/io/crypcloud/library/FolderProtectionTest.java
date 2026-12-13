@@ -3,6 +3,7 @@ package io.crypcloud.library;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.vault.Vaults;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -18,6 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 @AutoConfigureMockMvc
 class FolderProtectionTest {
     @Autowired Library library;
+    @Autowired FolderEdits folderEdits;
+    @Autowired Vaults vaults;
     @Autowired FolderTrash trash;
     @Autowired JdbcTemplate db;
 
@@ -36,38 +39,43 @@ class FolderProtectionTest {
     @Test
     @WithMockUser("folders22")
     void protectMoveAndRestore() {
-        var plain = library.saveFolder(null, null, "before", 0);
+        var plain = folderEdits.saveFolder(null, null, "before", 0);
         var cipher = envelope();
         var convert = new DirectoryChange(null, null, plain.revision(), cipher, Map.of());
-        assertThatThrownBy(() -> library.saveFolder(plain.id(), convert))
+        assertThatThrownBy(() -> folderEdits.saveFolder(plain.id(), convert))
                 .isInstanceOf(ResponseStatusException.class);
-        library.registerKey("registered");
-        var protectedDir = library.saveFolder(plain.id(), convert);
+        vaults.registerKey("registered");
+        var protectedDir = folderEdits.saveFolder(plain.id(), convert);
         assertThat(protectedDir.sealedName()).isEqualTo(cipher);
         assertThat(
                         db.queryForObject(
                                 "select name from folder where id=?", String.class, plain.id()))
                 .doesNotContain("before");
         assertThatThrownBy(
-                        () -> library.saveFolder(plain.id(), null, "leak", protectedDir.revision()))
+                        () ->
+                                folderEdits.saveFolder(
+                                        plain.id(), null, "leak", protectedDir.revision()))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> library.saveFolder(null, null, "unchecked", 0))
+        assertThatThrownBy(() -> folderEdits.saveFolder(null, null, "unchecked", 0))
                 .isInstanceOf(ResponseStatusException.class);
         var snapshot = Map.of(plain.id().toString(), protectedDir.revision());
-        var other = library.saveFolder(null, new DirectoryChange(null, "other", 0, null, snapshot));
+        var other =
+                folderEdits.saveFolder(null, new DirectoryChange(null, "other", 0, null, snapshot));
         assertThatThrownBy(
                         () ->
-                                library.saveFolder(
+                                folderEdits.saveFolder(
                                         null,
                                         new DirectoryChange(null, null, 0, envelope(), snapshot)))
                 .isInstanceOf(ResponseStatusException.class);
         var moved =
-                library.saveFolder(
+                folderEdits.saveFolder(
                         plain.id(),
                         new DirectoryChange(
                                 other.id(), null, protectedDir.revision(), cipher, Map.of()));
         assertThatThrownBy(
-                        () -> library.saveFolder(other.id(), moved.id(), "cycle", other.revision()))
+                        () ->
+                                folderEdits.saveFolder(
+                                        other.id(), moved.id(), "cycle", other.revision()))
                 .isInstanceOf(ResponseStatusException.class);
         trash.trash(moved.id(), moved.revision());
         var deleted =
@@ -101,9 +109,9 @@ class FolderProtectionTest {
                 0,
                 envelope());
         assertThat(library.directories()).isEmpty();
-        assertThatThrownBy(() -> library.saveFolder(null, foreign, "child", 0))
+        assertThatThrownBy(() -> folderEdits.saveFolder(null, foreign, "child", 0))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> library.saveFolder(foreign, null, "rename", 0))
+        assertThatThrownBy(() -> folderEdits.saveFolder(foreign, null, "rename", 0))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> trash.restore(foreign, 0))
                 .isInstanceOf(ResponseStatusException.class);

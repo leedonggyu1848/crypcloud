@@ -1,3 +1,4 @@
+import type { dialogProps } from "./viewProps";
 import { isVideoItem, mayHaveCopies } from "./usePreview";
 import { CopyActions } from "./CopyActions";
 import { Editor } from "./Editor";
@@ -12,7 +13,6 @@ import {
   Trash2,
   Play,
   Eye,
-  Replace,
   Ellipsis,
   Pencil,
   File,
@@ -22,9 +22,14 @@ import * as api from "../api/generated/client";
 import KeyPanel from "../vault/KeyPanel";
 
 import { size } from "./library";
-import { UploadPanel } from "./features/upload";
+
 import { Preview } from "./Preview";
-function DashAction({ item, busy, open }: WorkspaceState) {
+type DialogState = ReturnType<typeof dialogProps>;
+function DashAction({
+  item,
+  busy,
+  open,
+}: Pick<WorkspaceState, "item" | "busy" | "open">) {
   if (!item || !mayHaveCopies(item)) return null;
   return (
     <button disabled={busy} onClick={() => open(item, true)}>
@@ -32,8 +37,8 @@ function DashAction({ item, busy, open }: WorkspaceState) {
     </button>
   );
 }
-function FileActions(state: WorkspaceState) {
-  const { item, busy, run, open, start, folders, needsKey } = state;
+function FileActions(state: DialogState) {
+  const { item, busy, run, open, folders, needsKey } = state;
   const [editing, setEditing] = useState(false);
   const [more, setMore] = useState(false);
   if (!item) return null;
@@ -51,14 +56,14 @@ function FileActions(state: WorkspaceState) {
             <ProtectionIcon mode={item.mode} />
           </div>
         </div>
-        <ActionSlot name="Summary" state={state} file={item} />
+        <ActionSlot name="Summary" file={item} />
       </div>
       <div className="file-tools">
         <button className="primary" disabled={busy} onClick={() => open(item)}>
           {video ? <Play /> : <Eye />}
           {video ? "재생" : "미리보기"}
         </button>
-        <ActionSlot name="Tools" state={state} file={item} />
+        <ActionSlot name="Tools" file={item} />
         <button
           title="이름 및 위치 편집"
           disabled={busy || needsKey(item)}
@@ -69,7 +74,7 @@ function FileActions(state: WorkspaceState) {
         </button>
       </div>
       <DashAction {...state} />
-      <ActionSlot name="Help" file={item} state={state} />
+      <ActionSlot name="Help" file={item} />
       {editing ? (
         <Editor {...state} />
       ) : (
@@ -78,7 +83,7 @@ function FileActions(state: WorkspaceState) {
           {folders.find((f) => f.id === item.folderId)?.name || "내 저장소"}
         </div>
       )}
-      <ActionSlot name="Details" file={item} state={state} />
+      <ActionSlot name="Details" file={item} />
       <details
         className="more"
         onToggle={(event) => setMore(event.currentTarget.open)}
@@ -87,10 +92,7 @@ function FileActions(state: WorkspaceState) {
           <Ellipsis />
           더보기
         </summary>
-        <button disabled={busy} onClick={() => start([], item)}>
-          <Replace />
-          원본 교체
-        </button>
+        <ActionSlot name="More" file={item} />
         {more && mayHaveCopies(item) && (
           <CopyActions key={item.version} item={item} busy={busy} run={run} />
         )}
@@ -110,24 +112,35 @@ function FileActions(state: WorkspaceState) {
   );
 }
 
-function dialogTitle({ panel, item, preview }: WorkspaceState) {
+function dialogTitle({
+  panel,
+  item,
+  preview,
+}: Pick<WorkspaceState, "panel" | "item" | "preview">) {
   return panel === "preview"
     ? preview?.mime === "stream" || preview?.mime.startsWith("video/")
       ? "재생"
       : "미리보기"
-    : panel === "upload" && item
-      ? "원본 교체"
-      : panel && panelTitle(panel);
+    : panel && panelTitle(panel, !!item);
 }
 export function WorkspaceDialog({
   state,
   status,
 }: {
-  state: WorkspaceState;
+  state: DialogState;
   status: ReactNode;
 }) {
-  const { panel, busy, close, notify, data, run, uploads, setOpened, show } =
-    state;
+  const {
+    panel,
+    busy,
+    close,
+    notify,
+    data,
+    run,
+    resumePanel,
+    setOpened,
+    resumeAfterUnlock,
+  } = state;
   return (
     <Dialog.Root
       open={!!panel}
@@ -155,10 +168,10 @@ export function WorkspaceDialog({
               data={data}
               run={run}
               read={state.read}
-              resume={uploads.length > 0}
+              resume={!!resumePanel}
               onUnlock={() => {
                 setOpened(true);
-                if (uploads.length) show("upload");
+                resumeAfterUnlock();
               }}
             />
           )}
@@ -173,7 +186,7 @@ export function WorkspaceDialog({
   );
 }
 
-function PanelActions(state: WorkspaceState) {
+function PanelActions(state: DialogState) {
   const { panel, dir } = state;
 
   return (
@@ -182,9 +195,9 @@ function PanelActions(state: WorkspaceState) {
         <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>
       )}
       {panelEntries.map(
-        ({ id, Content }) => panel === id && <Content key={id} {...state} />,
+        ({ id, Content }) =>
+          (state.resumePanel ?? panel) === id && <Content key={id} />,
       )}
-      {panel === "upload" && <UploadPanel {...state} />}
       {panel === "file" ? (
         <FileActions {...state} />
       ) : (

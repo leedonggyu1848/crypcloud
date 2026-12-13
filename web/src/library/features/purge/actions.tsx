@@ -1,11 +1,25 @@
-import type { WorkspaceState } from "../../useWorkspace";
+import { headerAction, type Fields } from "../../featureProps";
+const purgeFields = [
+  "trash",
+  "data",
+  "items",
+  "selected",
+  "dirs",
+  "busy",
+  "syncing",
+  "run",
+  "mark",
+  "toggle",
+  "error",
+] as const;
+type PurgeState = Fields<(typeof purgeFields)[number]>;
 import { purge, type Revision } from "../../../api/generated/client";
 
 function ref({ id, revision }: Revision) {
   return { id, revision };
 }
 
-function targets(state: WorkspaceState, all: boolean) {
+function targets(state: PurgeState, all: boolean) {
   const files = all
     ? (state.data?.files.filter((f) => f.trashed) ?? [])
     : state.items.filter((f) => state.selected.has(f.id));
@@ -15,11 +29,11 @@ function targets(state: WorkspaceState, all: boolean) {
   return { files, folders };
 }
 
-function PurgeButton({
+function purgeButton({
   state,
   all = false,
 }: {
-  state: WorkspaceState;
+  state: PurgeState;
   all?: boolean;
 }) {
   const { run, busy, syncing, mark, toggle } = state;
@@ -77,9 +91,12 @@ function PurgeButton({
   );
 }
 
-export function Toolbar({ state }: { state: WorkspaceState }) {
-  return state.trash ? <PurgeButton state={state} all /> : null;
-}
-export function Selection({ state }: { state: WorkspaceState }) {
-  return state.trash ? <PurgeButton state={state} /> : null;
-}
+export const Toolbar = headerAction(purgeFields, function Toolbar({ state }) {
+  return state.trash ? purgeButton({ state, all: true }) : null;
+});
+export const Selection = headerAction(
+  purgeFields,
+  function Selection({ state }) {
+    return state.trash ? purgeButton({ state }) : null;
+  },
+);

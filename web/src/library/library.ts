@@ -21,7 +21,7 @@ export function size(bytes: number) {
 }
 export const panelTitles = {
   keys: "키 관리",
-  upload: "업로드",
+
   newFolder: "새 폴더",
   folder: "폴더 관리",
   file: "파일 정보",

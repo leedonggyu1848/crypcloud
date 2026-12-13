@@ -1,3 +1,4 @@
+import type { listProps } from "./viewProps";
 import { ActionSlot } from "./ActionSlot";
 import { restoreDirectory } from "./folderNames";
 import { useWindowedRows } from "./useWindowedRows";
@@ -15,7 +16,14 @@ import {
 import { category, fileBadges } from "./sections";
 import { size, type View } from "./library";
 import * as api from "../api/generated/client";
-function TrashFolder({ state, id }: { state: WorkspaceState; id: string }) {
+type ListState = ReturnType<typeof listProps>;
+function TrashFolder({
+  state,
+  id,
+}: {
+  state: Pick<WorkspaceState, "selected" | "mark" | "busy">;
+  id: string;
+}) {
   const key = "folder:" + id;
   return (
     <input
@@ -38,7 +46,7 @@ function Location({
   state,
 }: {
   parent: string | null;
-  state: WorkspaceState;
+  state: Pick<WorkspaceState, "vaultSearch" | "path" | "nav">;
 }) {
   if (!state.vaultSearch) return null;
   const label = state.path(parent);
@@ -53,7 +61,7 @@ function Location({
   );
 }
 
-function Directories(state: WorkspaceState) {
+function Directories(state: ListState) {
   const { dirs, trash, nav, busy, run, edit, show } = state;
   const { ref, style, visible } = useWindowedRows(dirs);
   return (
@@ -136,14 +144,17 @@ function emptyMessage({
   index,
   search,
   trash,
-}: WorkspaceState) {
+}: Pick<
+  WorkspaceState,
+  "data" | "sorting" | "vaultSearch" | "index" | "search" | "trash"
+>) {
   if (!data || sorting || (vaultSearch && index.status === "syncing"))
     return "불러오는 중…";
   if (search) return "검색 결과가 없습니다.";
   return trash ? "휴지통이 비어 있습니다." : "표시할 파일이 없습니다.";
 }
 
-export function FileList(state: WorkspaceState) {
+export function FileList(state: ListState) {
   const { items, dirs, grid } = state;
   const { ref, style, visible } = useWindowedRows(items);
   const status = state.vaultSearch ? state.index.status : "idle";
@@ -170,7 +181,7 @@ export function FileList(state: WorkspaceState) {
   );
 }
 
-function FileRow({ f, state }: { f: View; state: WorkspaceState }) {
+function FileRow({ f, state }: { f: View; state: ListState }) {
   const { trash, grid, busy, multi, selected, mark, pick, show, run } = state;
   function select() {
     if (multi) {
@@ -224,7 +235,7 @@ function FileRow({ f, state }: { f: View; state: WorkspaceState }) {
           <RotateCcw />
         </button>
       ) : (
-        <ActionSlot name="Row" file={f} state={state} />
+        <ActionSlot name="Row" file={f} />
       )}
     </motion.article>
   );

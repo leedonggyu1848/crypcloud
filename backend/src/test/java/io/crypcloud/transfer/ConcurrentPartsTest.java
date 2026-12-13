@@ -17,6 +17,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 @AutoConfigureMockMvc
 class ConcurrentPartsTest {
     @Autowired Transfers transfers;
+    @Autowired UploadPublication publication;
     @Autowired PartWriter writer;
     @Autowired Library library;
     @Autowired ContentReader reader;
@@ -41,7 +42,7 @@ class ConcurrentPartsTest {
             second.get(5, TimeUnit.SECONDS);
         }
         assertThat(transfers.progress(id).completed()).isOne();
-        transfers.commit(id, "ok");
+        publication.commit(id, "ok");
         assertThat(library.browse().used()).isEqualTo(2);
         assertThat(reader.read(id, 0)).isEqualTo(data);
     }

@@ -6,6 +6,18 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 interface Folders extends JpaRepository<Folder, UUID> {
+    default Folder active(String owner, UUID id) {
+        return findByIdAndOwnerId(id, owner)
+                .filter(f -> f.trashRoot == null)
+                .orElseThrow(Library::missing);
+    }
+
+    default List<Folder> siblings(String owner, UUID parent, UUID exclude) {
+        return findByOwnerIdAndParentId(owner, parent).stream()
+                .filter(f -> f.trashRoot == null && !f.id.equals(exclude))
+                .toList();
+    }
+
     Optional<Folder> findByIdAndOwnerId(UUID id, String ownerId);
 
     List<Folder> findByOwnerIdAndParentIdIn(String owner, List<UUID> parents);

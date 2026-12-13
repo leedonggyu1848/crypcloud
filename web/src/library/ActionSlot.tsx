@@ -1,13 +1,14 @@
 import type { ComponentType } from "react";
-import type { WorkspaceState } from "./useWorkspace";
+
 import type { View } from "./library";
 
-export type FileAction = { state: WorkspaceState; file: View };
-type FileSlot = "Row" | "Help" | "Original" | "Summary" | "Tools" | "Details";
+type FileAction = { file: View };
+type FileSlot =
+  "More" | "Row" | "Help" | "Original" | "Summary" | "Tools" | "Details";
 type HeaderSlot = "Toolbar" | "Selection";
 type Actions = Partial<
   Record<FileSlot, ComponentType<FileAction>> &
-    Record<HeaderSlot, ComponentType<{ state: WorkspaceState }>>
+    Record<HeaderSlot, ComponentType>
 >;
 
 const features = Object.entries(
@@ -15,18 +16,14 @@ const features = Object.entries(
 ).toSorted(([a], [b]) => a.localeCompare(b));
 
 export function ActionSlot(
-  props:
-    | ({ name: FileSlot } & FileAction)
-    | { name: HeaderSlot; state: WorkspaceState },
+  props: ({ name: FileSlot } & FileAction) | { name: HeaderSlot },
 ) {
   return features.map(([id, actions]) => {
     if ("file" in props) {
       const Action = actions[props.name];
-      return (
-        Action && <Action key={id} file={props.file} state={props.state} />
-      );
+      return Action && <Action key={id} file={props.file} />;
     }
     const Action = actions[props.name];
-    return Action && <Action key={id} state={props.state} />;
+    return Action && <Action key={id} />;
   });
 }

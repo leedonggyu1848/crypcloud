@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.Vaults;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,10 @@ import org.springframework.web.server.ResponseStatusException;
 @AutoConfigureMockMvc
 class RenditionTest {
     @Autowired Library library;
+    @Autowired Vaults vaults;
     @Autowired Transfers transfers;
+    @Autowired PlaybackCopies copies;
+    @Autowired UploadPublication publication;
     @Autowired PartWriter writer;
     @Autowired VersionHistory historyService;
     @Autowired Cleanup cleanup;
@@ -36,7 +40,7 @@ class RenditionTest {
     @Autowired MockMvc mvc;
 
     private UUID source(Library.Item prior) {
-        if (prior == null) library.registerKey("check");
+        if (prior == null) vaults.registerKey("check");
         var ticket =
                 transfers.begin(
                         new Begin(
@@ -47,12 +51,12 @@ class RenditionTest {
                                 null,
                                 "video/mp4",
                                 0L));
-        transfers.commit(ticket.id(), "source", HistoryTest.sealed(ticket.id()));
+        publication.commit(ticket.id(), "source", HistoryTest.sealed(ticket.id()));
         return ticket.id();
     }
 
     private UUID upload(UUID source, Integer height, int length) {
-        var id = transfers.beginPlayback(source, 2, height).id();
+        var id = copies.beginPlayback(source, 2, height).id();
         byte[] bytes = new byte[length];
         for (int i = 0; i < 2; i++) writer.upload(id, i, bytes, Part.digest(bytes));
         return id;
@@ -66,24 +70,24 @@ class RenditionTest {
         var legacy = upload(id, null, 20);
         var low = upload(id, 360, 30);
         var duplicate = upload(id, 360, 30);
-        transfers.commit(high, "high");
-        transfers.commit(legacy, "old");
-        transfers.commit(low, "low");
-        assertThatThrownBy(() -> transfers.commit(duplicate, "duplicate"))
+        publication.commit(high, "high");
+        publication.commit(legacy, "old");
+        publication.commit(low, "low");
+        assertThatThrownBy(() -> publication.commit(duplicate, "duplicate"))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(library.browse().files())
                 .singleElement()
                 .extracting(Library.Item::playback)
                 .isEqualTo(legacy);
-        assertThat(transfers.renditions(id))
+        assertThat(copies.renditions(id))
                 .containsExactly(
-                        new Transfers.Rendition(legacy, 0, 40),
-                        new Transfers.Rendition(low, 360, 60),
-                        new Transfers.Rendition(high, 1080, 80));
+                        new PlaybackCopies.Rendition(legacy, 0, 40),
+                        new PlaybackCopies.Rendition(low, 360, 60),
+                        new PlaybackCopies.Rendition(high, 1080, 80));
         assertThat(reader.active(low).mode).isEqualTo(Mode.ENCRYPTED);
         assertThat(library.browse().used()).isEqualTo(240);
         cleanup.sweepOwner("quality");
-        transfers.removePlayback(low);
+        copies.removePlayback(low);
         assertThatThrownBy(() -> reader.read(low, 1)).isInstanceOf(ResponseStatusException.class);
         assertThat(library.browse().used()).isEqualTo(180);
         db.update("update vault set quota=180 where owner_id='quality'");
@@ -91,7 +95,7 @@ class RenditionTest {
         db.update("update original set expires=current_timestamp where id=?", low);
         cleanup.sweepOwner("quality");
         assertThat(library.browse().used()).isEqualTo(120);
-        transfers.commit(upload(id, 360, 30), "new");
+        publication.commit(upload(id, 360, 30), "new");
         assertThat(reader.read(high, 1)).hasSize(40);
         assertThat(reader.describe(legacy).manifest()).isEqualTo("old");
     }
@@ -103,7 +107,7 @@ class RenditionTest {
         var path = "/api/versions/" + id + "/playback";
         var copy = upload(id, 720, 21);
         upload(id, 360, 18);
-        transfers.commit(copy, "ready");
+        publication.commit(copy, "ready");
         mvc.perform(get(path))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -126,19 +130,18 @@ class RenditionTest {
         var copy = upload(id, 720, 21);
         var open = upload(id, 360, 18);
         assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
-        transfers.commit(copy, "ready");
+        publication.commit(copy, "ready");
         var item = library.browse().files().getFirst();
         assertThat(item.playback()).isNull();
         assertThat(item.hasRenditions()).isTrue();
         source(item);
-        assertThatThrownBy(() -> transfers.renditions(id))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> copies.renditions(id)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(ResponseStatusException.class);
         historyService.restoreVersion(
                 item.id(), library.browse().files().getFirst().revision(), id);
-        assertThat(transfers.renditions(id)).isEmpty();
+        assertThat(copies.renditions(id)).isEmpty();
         assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
-        assertThatThrownBy(() -> transfers.commit(open, "stale"))
+        assertThatThrownBy(() -> publication.commit(open, "stale"))
                 .isInstanceOf(ResponseStatusException.class);
     }
 

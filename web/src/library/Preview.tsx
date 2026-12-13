@@ -20,7 +20,7 @@ function TextPreview({
   );
 }
 
-export function Preview(state: WorkspaceState) {
+export function Preview(state: Pick<WorkspaceState, "item" | "preview">) {
   const { item, preview } = state;
   const [failed, setFailed] = useState(false);
   const onFailure = useCallback(() => setFailed(true), []);
@@ -30,7 +30,7 @@ export function Preview(state: WorkspaceState) {
         <p role="alert">
           영상을 재생할 수 없습니다. 원본을 저장해 다른 플레이어로 열어 보세요.
         </p>
-        <ActionSlot name="Original" file={item} state={state} />
+        <ActionSlot name="Original" file={item} />
       </>
     );
   return (
@@ -42,7 +42,7 @@ export function Preview(state: WorkspaceState) {
           file={item}
           copies={preview.copies!}
           dash={preview.dash}
-          download={<ActionSlot name="Original" file={item} state={state} />}
+          download={<ActionSlot name="Original" file={item} />}
         />
       </Suspense>
     ) : preview.text != null ? (

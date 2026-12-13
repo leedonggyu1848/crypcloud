@@ -3,9 +3,13 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.library.FileEdits;
+import io.crypcloud.library.FileTrash;
+import io.crypcloud.library.FolderEdits;
 import io.crypcloud.library.FolderTrash;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.Vaults;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,7 +25,13 @@ import org.springframework.web.server.ResponseStatusException;
 @AutoConfigureMockMvc
 class LifecycleTest {
     @Autowired Library library;
+    @Autowired FileTrash fileTrash;
+    @Autowired FileEdits fileEdits;
+    @Autowired FolderEdits folderEdits;
+    @Autowired Vaults vaults;
     @Autowired Transfers transfers;
+    @Autowired PlaybackCopies copies;
+    @Autowired UploadPublication publication;
     @Autowired PartWriter writer;
     @Autowired ContentReader reader;
     @Autowired CleanupSchedule scheduler;
@@ -42,7 +52,7 @@ class LifecycleTest {
                         "select exists(select 1 from entry where id = ?)", Boolean.class, id));
     }
 
-    private Transfers.Ticket start(UUID folder, long size) {
+    private Ticket start(UUID folder, long size) {
         return transfers.begin(new Begin(folder, null, 0, Mode.PLAIN, "photo", "image/jpeg", size));
     }
 
@@ -62,16 +72,16 @@ class LifecycleTest {
     @WithMockUser("retry")
     void repeatedCommitPreservesTheOriginalAndPlaybackCopy() {
         var id = start(null, 0).id();
-        transfers.commit(id, "source");
-        var copy = transfers.beginPlayback(id, 2).id();
+        publication.commit(id, "source");
+        var copy = copies.beginPlayback(id, 2).id();
         byte[] bytes = {42};
         for (int index = 0; index < 2; index++) {
             writer.upload(copy, index, bytes, Part.digest(bytes));
         }
-        transfers.commit(copy, "playback");
-        transfers.commit(id, "source");
-        transfers.commit(copy, "playback");
-        assertThatThrownBy(() -> transfers.commit(copy, "different"))
+        publication.commit(copy, "playback");
+        publication.commit(id, "source");
+        publication.commit(copy, "playback");
+        assertThatThrownBy(() -> publication.commit(copy, "different"))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(published("retry")).isOne();
         assertThat(reader.describe(copy).manifest()).isEqualTo("playback");
@@ -83,7 +93,7 @@ class LifecycleTest {
     @WithMockUser("stale-replacement")
     void editingDuringReplacementKeepsTheCurrentVersion() {
         var first = start(null, 0);
-        transfers.commit(first.id(), "initial");
+        publication.commit(first.id(), "initial");
         var original = library.browse().files().getFirst();
         var replacement =
                 transfers.begin(
@@ -99,14 +109,14 @@ class LifecycleTest {
         writer.upload(replacement.id(), 0, bytes, Part.digest(bytes));
         assertThat(library.browse().used()).isOne();
 
-        library.change(
+        fileEdits.change(
                 original.id(),
                 original.revision(),
                 null,
                 "renamed",
                 original.metadataId(),
                 original.metadataRevision());
-        assertThatThrownBy(() -> transfers.commit(replacement.id(), "stale"))
+        assertThatThrownBy(() -> publication.commit(replacement.id(), "stale"))
                 .isInstanceOf(ResponseStatusException.class);
         var current = library.browse().files().getFirst();
         assertThat(current.name()).isEqualTo("renamed");
@@ -145,31 +155,31 @@ class LifecycleTest {
     @Test
     @WithMockUser("lifecycle")
     void moveFavoriteAndRestoreRejectStaleRevisions() {
-        var directory = library.saveFolder(null, null, " docs ", 0);
-        var renamed = library.saveFolder(directory.id(), null, "Archive", directory.revision());
+        var directory = folderEdits.saveFolder(null, null, " docs ", 0);
+        var renamed = folderEdits.saveFolder(directory.id(), null, "Archive", directory.revision());
         assertThat(renamed.name()).isEqualTo("Archive");
         var ticket = start(null, 0);
         var id = ticket.entryId();
-        transfers.commit(ticket.id(), "manifest");
+        publication.commit(ticket.id(), "manifest");
         assertThat(transfers.progress(ticket.id()).published()).isTrue();
         long revision = library.browse().files().getFirst().revision();
-        library.change(
+        fileEdits.change(
                 id,
                 revision,
                 directory.id(),
                 "new.jpg",
                 library.browse().files().getFirst().metadataId(),
                 1);
-        assertThatThrownBy(() -> library.favorite(id, revision, true))
+        assertThatThrownBy(() -> fileEdits.favorite(id, revision, true))
                 .isInstanceOf(ResponseStatusException.class);
-        library.favorite(id, revision + 1, true);
+        fileEdits.favorite(id, revision + 1, true);
         var changed = library.browse().files().getFirst();
         assertThat(changed.name()).isEqualTo("new.jpg");
         assertThat(changed.favorite()).isTrue();
-        library.trash(id, changed.revision(), false);
+        fileTrash.trash(id, changed.revision(), false);
         assertThatThrownBy(() -> reader.describe(ticket.id()))
                 .isInstanceOf(ResponseStatusException.class);
-        library.trash(id, changed.revision() + 1, true);
+        fileTrash.trash(id, changed.revision() + 1, true);
         assertThat(published("lifecycle")).isOne();
         assertThat(reader.describe(ticket.id()).manifest()).isEqualTo("manifest");
     }
@@ -177,13 +187,13 @@ class LifecycleTest {
     @Test
     @WithMockUser("cleanup")
     void expiredTreeDeletesMetadataAndObjects() {
-        var dir = library.saveFolder(null, null, "old", 0);
+        var dir = folderEdits.saveFolder(null, null, "old", 0);
         var file = start(dir.id(), 1);
         assertThatThrownBy(() -> trash.trash(dir.id(), 0))
                 .isInstanceOf(ResponseStatusException.class);
         byte[] data = {42};
         writer.upload(file.id(), 0, data, Part.digest(data));
-        transfers.commit(file.id(), "ok");
+        publication.commit(file.id(), "ok");
         trash.trash(dir.id(), 0);
         assertThat(library.browse().files()).isEmpty();
         var expired = Instant.now().minus(Duration.ofDays(31));
@@ -204,8 +214,8 @@ class LifecycleTest {
         var begin = new Begin(null, null, 0, Mode.ENCRYPTED, null, "image/jpeg", 1L);
         assertThatThrownBy(() -> transfers.begin(begin))
                 .isInstanceOf(ResponseStatusException.class);
-        library.registerKey("check");
-        assertThatThrownBy(() -> library.registerKey("replacement"))
+        vaults.registerKey("check");
+        assertThatThrownBy(() -> vaults.registerKey("replacement"))
                 .isInstanceOf(ResponseStatusException.class);
         var id = transfers.begin(begin).id();
         byte[] data = new byte[17];
@@ -214,10 +224,10 @@ class LifecycleTest {
         assertThatThrownBy(() -> writer.upload(id, 1, data, Part.digest(data)))
                 .isInstanceOf(ResponseStatusException.class);
         writer.upload(id, 0, data, Part.digest(data));
-        transfers.commit(id, "manifest", HistoryTest.sealed(id));
+        publication.commit(id, "manifest", HistoryTest.sealed(id));
         assertThat(reader.read(id, 0)).isEqualTo(data);
         assertThat(library.browse().used()).isEqualTo(17);
-        assertThatThrownBy(() -> transfers.commit(id, "different"))
+        assertThatThrownBy(() -> publication.commit(id, "different"))
                 .isInstanceOf(ResponseStatusException.class);
     }
 }

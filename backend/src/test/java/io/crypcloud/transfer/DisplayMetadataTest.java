@@ -3,8 +3,10 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.library.FileEdits;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.Vaults;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -21,7 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 @AutoConfigureMockMvc
 class DisplayMetadataTest {
     @Autowired Library library;
+    @Autowired FileEdits fileEdits;
+    @Autowired Vaults vaults;
     @Autowired Transfers transfers;
+    @Autowired PlaybackCopies copies;
+    @Autowired UploadPublication publication;
     @Autowired PartWriter writer;
     @Autowired VersionHistory historyService;
     @Autowired Parts parts;
@@ -48,13 +54,13 @@ class DisplayMetadataTest {
                                 1L));
         byte[] bytes = mode == Mode.PLAIN ? new byte[] {42} : new byte[17];
         writer.upload(t.id(), 0, bytes, Part.digest(bytes));
-        transfers.commit(
+        publication.commit(
                 t.id(), "manifest", mode == Mode.PLAIN ? null : HistoryTest.sealed(t.id()));
         return current();
     }
 
     private void rename(Library.Item item, String name) {
-        library.change(
+        fileEdits.change(
                 item.id(), item.revision(), null, name, item.metadataId(), item.metadataRevision());
     }
 
@@ -62,16 +68,16 @@ class DisplayMetadataTest {
     @WithMockUser("display-playback")
     void renameKeepsAllObjectsAndSameModeVersionsKeepDisplay() {
         var file = publish(null);
-        var copy = transfers.beginPlayback(file.version(), 2);
+        var copy = copies.beginPlayback(file.version(), 2);
         byte[] segment = {12};
         for (int i = 0; i < 2; i++) writer.upload(copy.id(), i, segment, Part.digest(segment));
-        transfers.commit(copy.id(), "playlist");
+        publication.commit(copy.id(), "playlist");
         var original = parts.findByOriginalIdAndOrdinal(file.version(), 0).orElseThrow().id;
         var playback = parts.findByOriginalIdAndOrdinal(copy.id(), 1).orElseThrow().id;
         var before = current();
         assertThatThrownBy(
                         () ->
-                                library.change(
+                                fileEdits.change(
                                         file.id(),
                                         before.revision(),
                                         null,
@@ -81,7 +87,7 @@ class DisplayMetadataTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(
                         () ->
-                                library.change(
+                                fileEdits.change(
                                         file.id(),
                                         before.revision(),
                                         null,
@@ -115,14 +121,14 @@ class DisplayMetadataTest {
     @Test
     @WithMockUser("display-encrypted")
     void encryptedRenameChangesOnlyTheDisplayAndEntryRevisions() {
-        library.registerKey("check");
+        vaults.registerKey("check");
         var file = publish(null, Mode.ENCRYPTED);
-        var copy = transfers.beginPlayback(file.version(), 2);
+        var copy = copies.beginPlayback(file.version(), 2);
         for (int i = 0; i < 2; i++) {
             byte[] segment = {(byte) i, 12};
             writer.upload(copy.id(), i, segment, Part.digest(segment));
         }
-        transfers.commit(copy.id(), "playlist");
+        publication.commit(copy.id(), "playlist");
         var before = current();
         var page = org.springframework.data.domain.PageRequest.of(0, 10);
         var originals = parts.batch(file.version(), page);
@@ -156,7 +162,7 @@ class DisplayMetadataTest {
     @Test
     @WithMockUser("display-replacement")
     void replacementAcrossProtectionModesPublishesTheDestinationUploadName() {
-        library.registerKey("check");
+        vaults.registerKey("check");
         rename(publish(null), "custom");
         var plain = current();
         var encrypted = publish(plain, Mode.ENCRYPTED);
