@@ -25,6 +25,9 @@ function playlist(durations: number[]) {
     "#EXT-X-ENDLIST",
   ].join("\n");
 }
+function terminal(error: unknown): error is PlaybackError {
+  return error instanceof PlaybackError && error.kind !== "network";
+}
 function loader(
   list: string,
   segment: Playback["segment"],
@@ -62,11 +65,7 @@ function loader(
           return callbacks.onSuccess({ url, data }, this.stats, ctx, null);
         })
         .catch((error: unknown) => {
-          if (
-            !this.stats.aborted &&
-            error instanceof PlaybackError &&
-            error.fatal
-          ) {
+          if (!this.stats.aborted && terminal(error)) {
             fatal(error);
             return;
           }
@@ -134,13 +133,20 @@ function limitForward(
 export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
   const { timeline, segment } = playback;
   const list = playlist(timeline.map(({ duration }) => duration));
+  let previewFailure: ((error: PlaybackError) => void) | undefined;
   async function preview(seconds: number, abort: AbortSignal) {
     const index =
       timeline.find((t) => t.start + t.duration > seconds)?.index ??
       timeline.length;
-    const init = await segment(0, abort);
-    const part = await segment(index, abort);
-    return new Blob([init, part], { type: "video/mp4" });
+    const report = previewFailure;
+    try {
+      const init = await segment(0, abort);
+      const part = await segment(index, abort);
+      return new Blob([init, part], { type: "video/mp4" });
+    } catch (error) {
+      if (!abort.aborted && terminal(error)) report?.(error);
+      throw error;
+    }
   }
   const attach = (
     video: HTMLVideoElement,
@@ -151,13 +157,15 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
     const fatal = (error?: PlaybackError) => {
       if (!stopped) onFailure?.(error);
     };
+    previewFailure = fatal;
     const checks = new AbortController();
     let timer: number;
     async function check() {
       try {
-        if (!(await playback.visible(checks.signal))) return fatal();
+        if (!(await playback.visible(checks.signal)))
+          return fatal(new PlaybackError("missing-copy"));
       } catch (error) {
-        if (error instanceof PlaybackError && error.fatal) return fatal(error);
+        if (terminal(error)) return fatal(error);
       }
       if (!stopped) timer = window.setTimeout(() => void check(), 4000);
     }

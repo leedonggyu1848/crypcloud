@@ -1,10 +1,4 @@
-import {
-  test,
-  expect,
-  type Locator,
-  type Page,
-  type Route,
-} from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
   setup,
@@ -189,12 +183,12 @@ test("lost active copy resumes a verified alternate and security failures stop p
   await position(player, page, false);
   const init = holdRead(page, "**/versions/" + copies[1]!.id + "/parts/0");
   await page.route(listing, (route) => route.fulfill({ json: [copies[1]] }));
-  const delayed = await init;
+  const release = await init;
   await expect(page.getByText("재생 사본 확인 중…")).toBeVisible();
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState))
     .toBe(0);
-  await delayed.continue();
+  release();
   await resumed(player, false, 720);
   await page.keyboard.press("Escape");
   await page.unroute(listing);
@@ -226,8 +220,20 @@ test("lost active copy resumes a verified alternate and security failures stop p
 });
 
 function holdRead(page: Page, url: string) {
-  return new Promise<Route>((resolve, reject) => {
-    page.route(url, (route) => resolve(route), { times: 1 }).catch(reject);
+  // Seeking cancels the initial read. Hold its replacement behind the same
+  // gate so a real request still reaches the server after deletion.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return new Promise<() => void>((resolve, reject) => {
+    page
+      .route(url, async (route) => {
+        resolve(release);
+        await gate;
+        await route.continue();
+      })
+      .catch(reject);
   });
 }
 
@@ -300,18 +306,22 @@ for (const which of ["alternate", "paused", "playing"]) {
         .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
         .toBe(360);
       await position(player, page, which === "paused");
+      const mediaSource = () =>
+        player.evaluate((video: HTMLVideoElement) => video.currentSrc);
+      const before = await mediaSource();
       if (alternate) await quality.selectOption(removed);
-      const request = await pending;
+      const release = await pending;
       await remove(removed);
       const missing = page.waitForResponse(read);
       const renewed = page.waitForResponse(
         origin + "/api/versions/" + source + "/playback",
       );
-      await request.continue();
+      release();
       expect((await missing).status()).toBe(404);
       expect(await (await renewed).json()).toEqual([remaining]);
       await expect(quality).toHaveCount(0);
       await resumed(player, which === "paused", remaining.height);
+      if (alternate) expect(await mediaSource()).toBe(before);
     },
   );
 }

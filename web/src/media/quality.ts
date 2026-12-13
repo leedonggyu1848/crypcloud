@@ -16,6 +16,7 @@ type Active = {
   onFailure: (error?: PlaybackError) => void;
 };
 export interface View {
+  copies: readonly Copy[];
   active?: Active;
   pending?: Copy;
   temporary?: Copy;
@@ -43,7 +44,7 @@ function measurements(
   warming: boolean,
 ) {
   const policy = policyFor(copies, playback.duration);
-  const level = copies.indexOf(playback.copy);
+  const level = copies.findIndex((c) => c.id === playback.copy.id);
   let state = { ...policy.initial, level };
   // A freshly attached loader can fill the entire buffer in a burst.
   // Observe at least one keyframe interval before discarding it for an upgrade.
@@ -136,6 +137,7 @@ function retryPolicy() {
     },
     failure(copy: Copy, error: unknown, restart?: () => void) {
       if (!(error instanceof PlaybackError) || error.fatal) return "stop";
+      if (error.kind === "missing-copy") return "remove";
       // Only bound the search within a single startup/recovery pass. A
       // failed switch with a working stream may be retried after cooldown.
       if (restart) attempted.add(copy.id);
@@ -150,28 +152,208 @@ function retryPolicy() {
   };
 }
 
-function openRendition(
-  file: Item,
-  copy: Copy,
-  activate: (playback: Playback, controller: AbortController) => void,
-  unavailable: (copy: Copy, error: unknown) => void,
-) {
-  const controller = new AbortController();
-  const { signal } = controller;
-  async function open() {
+function sorted(rows: Copy[], previous: Copy[] = []) {
+  for (const copy of rows) {
+    const known = previous.find((c) => c.id === copy.id);
+    if (known && (known.size !== copy.size || known.height !== copy.height))
+      throw new PlaybackError("integrity");
+  }
+  return rows.toSorted((a, b) => a.size - b.size || a.height - b.height);
+}
+
+class Session {
+  readonly file: Item;
+  readonly createStream: StreamFactory;
+  readonly render: (view: View) => void;
+  readonly failed = new Set<string>();
+  readonly retry = retryPolicy();
+  copies: Copy[];
+  temporary?: Copy;
+  preference = "auto";
+  private wasAuto = true;
+  active?: Active;
+  pending?: Copy;
+  request?: AbortController;
+
+  constructor(
+    file: Item,
+    rows: Copy[],
+    createStream: StreamFactory,
+    render: (view: View) => void,
+  ) {
+    this.file = file;
+    this.copies = sorted(rows);
+    this.createStream = createStream;
+    this.render = render;
+  }
+  publish() {
+    const { active, pending, preference, temporary, choose, copies } = this;
+    this.render({
+      active,
+      pending,
+      preference,
+      temporary,
+      choose,
+      copies,
+      failed: new Set(this.failed),
+    });
+  }
+  stop = () => {
+    this.retry.cancel();
+    this.request?.abort();
+    this.active?.stop();
+    this.active = undefined;
+    this.pending = undefined;
+  };
+  fatal() {
+    this.stop();
+    this.publish();
+  }
+  choose = (id: string) => {
+    if (!this.active) return;
+    const candidate = this.copies.find((c) => c.id === id);
+    if (id !== "auto" && (!candidate || this.failed.has(id))) return;
+    if (!this.pending || this.preference === "auto")
+      this.wasAuto = this.preference === "auto";
+    this.preference = id;
+    this.request?.abort();
+    this.pending = undefined;
+    this.active.resetTracking();
+    if (candidate && candidate.id !== this.active.copy.id)
+      this.prepare(candidate);
+    else this.publish();
+  };
+
+  // Visibility checks also run for cache hits. Identical listings must not
+  // restart the stream, reset promotion history or cancel a pending switch.
+  refresh(rows: Copy[]) {
+    const next = sorted(rows, this.copies);
+    if (
+      next.length === this.copies.length &&
+      next.every((c, i) => c.id === this.copies[i]?.id)
+    )
+      return;
+    this.copies = next;
+    if (!this.listed(this.temporary)) this.temporary = undefined;
+    // A 404 recheck reports the listing before classifying the failed read.
+    // Wait for that error before replacing a missing active stream.
+    if (!this.active || !this.listed(this.active.copy)) return;
+    if (this.pending && !this.listed(this.pending)) {
+      this.request?.abort();
+      this.pending = undefined;
+      if (this.preference !== "auto")
+        this.preference = this.wasAuto ? "auto" : this.active.copy.id;
+    }
+    this.active.resetTracking();
+    this.publish();
+  }
+  listed(copy?: Copy) {
+    return this.copies.some((c) => c.id === copy?.id);
+  }
+  activate(playback: Playback, controller: AbortController) {
+    const next = bindStream(
+      playback,
+      this.createStream,
+      controller,
+      (warming) =>
+        measurements(
+          this.copies.filter((c) => !this.failed.has(c.id)),
+          playback,
+          (copy) => {
+            if (this.retry.ready(copy)) this.prepare(copy);
+            else this.active?.resetTracking();
+          },
+          warming,
+        ),
+      () => this.preference === "auto" && !this.pending,
+      () => {
+        if (this.pending && this.preference === "auto") {
+          this.request?.abort();
+          this.pending = undefined;
+          this.publish();
+        }
+      },
+      (error) => this.recover(error),
+    );
+    this.active?.stop();
+    this.active = next;
+    this.retry.attached(playback.copy);
+    if (this.temporary?.id === playback.copy.id) this.temporary = undefined;
+    this.request = undefined;
+    this.pending = undefined;
+    this.publish();
+  }
+  remove(copy: Copy) {
+    this.copies = this.copies.filter((c) => c.id !== copy.id);
+  }
+  recover(error?: PlaybackError) {
+    if (!this.active || error?.fatal) return this.fatal();
+    this.active.stop();
+    const { copy } = this.active;
+    if (error?.kind === "missing-copy") this.remove(copy);
+    else if (error) this.retry.failure(copy, error);
+    else this.failed.add(copy.id);
+    this.active = undefined;
+    if (error?.kind === "missing-copy" && this.listed(this.pending))
+      return this.publish();
+    this.request?.abort();
+    this.alternate();
+  }
+  alternate() {
+    const next = this.retry.alternate(this.copies, this.failed);
+    if (!next) return this.fatal();
+    if (this.preference !== "auto") this.preference = next.id;
+    this.prepare(next);
+  }
+  unavailable(copy: Copy, error: unknown) {
+    this.request = undefined;
+    this.pending = undefined;
+    const action = this.retry.failure(
+      copy,
+      error,
+      this.active ? undefined : () => this.prepare(copy),
+    );
+    if (action === "stop") return this.fatal();
+    if (action === "retry") return;
+    if (action === "remove") this.remove(copy);
+    else this.temporary = copy;
+    if (!this.active) return this.alternate();
+    if (!this.listed(this.active.copy))
+      return this.recover(new PlaybackError("missing-copy"));
+    if (this.preference !== "auto")
+      this.preference =
+        action === "remove" && this.wasAuto ? "auto" : this.active.copy.id;
+    this.active.resetTracking();
+    this.publish();
+  }
+  prepare(copy: Copy) {
+    const controller = new AbortController();
+    this.request = controller;
+    this.pending = copy;
+    this.publish();
+    void this.open(copy, controller);
+  }
+  async open(copy: Copy, controller: AbortController) {
+    const { signal } = controller;
     try {
-      const playback = await loadRendition(file, copy, signal);
+      const playback = await loadRendition(
+        this.file,
+        copy,
+        signal,
+        undefined,
+        (rows) => {
+          if (!signal.aborted) this.refresh(rows);
+        },
+      );
       await playback.segment(0, signal);
       signal.throwIfAborted();
-      activate(playback, controller);
+      this.activate(playback, controller);
     } catch (error) {
       if (signal.aborted) return;
       controller.abort();
-      unavailable(copy, error);
+      this.unavailable(copy, error);
     }
   }
-  void open();
-  return controller;
 }
 
 export function qualitySession(
@@ -180,112 +362,7 @@ export function qualitySession(
   createStream: StreamFactory,
   render: (view: View) => void,
 ) {
-  const copies = rows.toSorted(
-    (a, b) => a.size - b.size || a.height - b.height,
-  );
-  const failed = new Set<string>();
-  const retry = retryPolicy();
-  let temporary: Copy | undefined;
-  let preference = "auto";
-  let active: Active | undefined;
-  let pending: Copy | undefined;
-  let request: AbortController | undefined;
-
-  function publish() {
-    const view = { active, pending, preference, temporary, choose };
-    render({ ...view, failed: new Set(failed) });
-  }
-  function stop() {
-    retry.cancel();
-    request?.abort();
-    active?.stop();
-    active = undefined;
-    pending = undefined;
-  }
-  function fatal() {
-    stop();
-    publish();
-  }
-  function choose(id: string) {
-    if (!active) return;
-    const candidate = copies.find((c) => c.id === id);
-    if (id !== "auto" && (!candidate || failed.has(id))) return;
-    preference = id;
-    request?.abort();
-    pending = undefined;
-    active.resetTracking();
-    if (candidate && candidate !== active.copy) prepare(candidate);
-    else publish();
-  }
-  function activate(playback: Playback, controller: AbortController) {
-    const next = bindStream(
-      playback,
-      createStream,
-      controller,
-      (warming) =>
-        measurements(
-          copies.filter((c) => !failed.has(c.id)),
-          playback,
-          (copy) => {
-            if (retry.ready(copy)) prepare(copy);
-            else active?.resetTracking();
-          },
-          warming,
-        ),
-      () => preference === "auto" && !pending,
-      () => {
-        if (pending && preference === "auto") {
-          request?.abort();
-          pending = undefined;
-          publish();
-        }
-      },
-      recover,
-    );
-    active?.stop();
-    active = next;
-    retry.attached(playback.copy);
-    if (temporary === playback.copy) temporary = undefined;
-    request = undefined;
-    pending = undefined;
-    publish();
-  }
-  function recover(error?: PlaybackError) {
-    if (!active || error?.fatal) return fatal();
-    request?.abort();
-    active.stop();
-    if (error) retry.failure(active.copy, error);
-    else failed.add(active.copy.id);
-    active = undefined;
-    alternate();
-  }
-  function alternate() {
-    const next = retry.alternate(copies, failed);
-    if (!next) return fatal();
-    if (preference !== "auto") preference = next.id;
-    prepare(next);
-  }
-  function unavailable(copy: Copy, error: unknown) {
-    request = undefined;
-    pending = undefined;
-    const action = retry.failure(
-      copy,
-      error,
-      active ? undefined : () => prepare(copy),
-    );
-    if (action === "stop") return fatal();
-    if (action === "retry") return;
-    temporary = copy;
-    if (!active) return alternate();
-    if (preference !== "auto") preference = active.copy.id;
-    active.resetTracking();
-    publish();
-  }
-  function prepare(copy: Copy) {
-    request = openRendition(file, copy, activate, unavailable);
-    pending = copy;
-    publish();
-  }
-  alternate();
-  return stop;
+  const session = new Session(file, rows, createStream, render);
+  session.alternate();
+  return session.stop;
 }

@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { Events } from "hls.js";
 import { hlsStream } from "./hls";
-import { MAX_PART_BYTES, type Playback } from "./playback";
+import { MAX_PART_BYTES, PlaybackError, type Playback } from "./playback";
 
 interface Loader {
   load(
@@ -93,7 +93,9 @@ function setup() {
     cachedBytes: 0,
   };
   const events = { onBuffered: vi.fn(), onSeek: vi.fn() };
-  const detach = hlsStream(playback, events)(video);
+  const stream = hlsStream(playback, events);
+  const failure = vi.fn();
+  const detach = stream(video, undefined, failure);
   const hls = transport.current;
   function read(index: number) {
     hls.read(index);
@@ -107,8 +109,47 @@ function setup() {
         elapsedMs: 10,
       });
   }
-  return { hls, video, events, read, detach };
+  return { hls, video, events, read, detach, stream, failure, segment };
 }
+
+test("a retired media part immediately reaches the session without HLS network retries", async () => {
+  const { hls, failure, segment, detach, events } = setup();
+  try {
+    const error = new PlaybackError("missing-copy");
+    segment.mockRejectedValueOnce(error);
+    hls.read(1);
+    await vi.waitFor(() =>
+      expect(failure).toHaveBeenCalledExactlyOnceWith(error),
+    );
+    expect(events.onBuffered).not.toHaveBeenCalled();
+  } finally {
+    detach();
+  }
+});
+
+test("preview failures distinguish network errors from missing or untrusted media", async () => {
+  const { stream, failure, segment, detach } = setup();
+  try {
+    for (const kind of [
+      "network",
+      "missing-copy",
+      "auth",
+      "integrity",
+      "stale",
+    ] as const) {
+      failure.mockClear();
+      const error = new PlaybackError(kind);
+      segment.mockRejectedValueOnce(error);
+      await expect(
+        stream.preview(1, new AbortController().signal),
+      ).rejects.toBe(error);
+      if (kind === "network") expect(failure).not.toHaveBeenCalled();
+      else expect(failure).toHaveBeenCalledExactlyOnceWith(error);
+    }
+  } finally {
+    detach();
+  }
+});
 
 test("HLS pairs media sequence numbers with verified parts once and discards late samples after seek", () => {
   const { hls, video, events, read, detach } = setup();

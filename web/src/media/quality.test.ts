@@ -264,3 +264,100 @@ test("startup retries a transient failure once and cancels the timer on disposal
     vi.useRealTimers();
   }
 });
+
+test("repeated listing callbacks preserve the active stream and consecutive automatic samples", async () => {
+  const session = await setup();
+  const active = session.view.active;
+  const refresh = load.mock.calls[0]![4]!;
+  vi.spyOn(performance, "now").mockReturnValue(1e9);
+  for (const index of [4, 5, 6]) {
+    refresh([{ ...high }, { ...low }]);
+    expect(session.view.active).toBe(active);
+    session.events.onBuffered(
+      { id: low.id, index, generation: 0, bytes: 1e6, elapsedMs: 1000 },
+      16,
+    );
+  }
+  await vi.waitFor(() => expect(session.view.active?.copy.id).toBe(high.id));
+  refresh([low]);
+  expect(session.view.copies).toEqual([low, high]);
+  expect(session.view.preference).toBe("auto");
+  expect(load).toHaveBeenCalledTimes(2);
+  session.stop();
+});
+
+test("a missing promotion target leaves the healthy stream running and a new ID eligible", async () => {
+  const session = await setup();
+  const active = session.view.active;
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1e9);
+  load.mockImplementationOnce(async (...args) => {
+    args[4]?.([{ ...low }]);
+    throw new PlaybackError("missing-copy");
+  });
+  burst(session.events);
+  await vi.waitFor(() => expect(session.view.copies).toEqual([low]));
+  expect(session.view.active).toBe(active);
+  expect(session.view.pending).toBeUndefined();
+  expect(session.view.temporary).toBeUndefined();
+  expect(session.view.preference).toBe("auto");
+  expect(load.mock.calls[0]![2].aborted).toBe(false);
+  const replacement = { ...high, id: crypto.randomUUID() };
+  load.mock.calls[0]![4]!([replacement, { ...low }]);
+  expect(session.view.active).toBe(active);
+  clock.mockReturnValue(2e9);
+  burst(session.events);
+  await vi.waitFor(() =>
+    expect(session.view.active?.copy.id).toBe(replacement.id),
+  );
+  expect(load.mock.calls.map((call) => call[1].id)).toEqual([
+    low.id,
+    high.id,
+    replacement.id,
+  ]);
+  session.stop();
+});
+
+test("a missing active copy recovers only to an ID in the refreshed listing", async () => {
+  const session = await setup();
+  const replacement = { ...high, id: crypto.randomUUID() };
+  load.mock.calls[0]![4]!([replacement]);
+  session.view.active!.onFailure(new PlaybackError("missing-copy"));
+  expect(session.view.pending).toBe(replacement);
+  await vi.waitFor(() => expect(session.view.active?.copy).toBe(replacement));
+  expect(session.view.copies).toEqual([replacement]);
+  expect(session.view.preference).toBe("auto");
+  expect(load).toHaveBeenCalledTimes(2);
+  session.stop();
+});
+
+test("a retired first descriptor skips network retry and uses the new listing", async () => {
+  const replacement = { ...high, id: crypto.randomUUID() };
+  load.mockImplementationOnce(async (...args) => {
+    args[4]?.([replacement]);
+    throw new PlaybackError("missing-copy");
+  });
+  let view: View;
+  const stop = qualitySession(
+    file,
+    [low, high],
+    () => Object.assign(() => () => {}, { preview: async () => new Blob() }),
+    (v) => {
+      view = v;
+    },
+  );
+  await vi.waitFor(() => expect(view.active?.copy).toBe(replacement));
+  expect(load.mock.calls.map((call) => call[1].id)).toEqual([
+    low.id,
+    replacement.id,
+  ]);
+  stop();
+});
+
+test("retiring a requested manual option preserves the prior auto preference", async () => {
+  const session = await setup();
+  session.view.choose(high.id);
+  load.mock.calls[0]![4]!([low]);
+  expect(load.mock.calls[1]![2].aborted).toBe(true);
+  expect(session.view.preference).toBe("auto");
+  session.stop();
+});
