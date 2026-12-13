@@ -57,6 +57,18 @@ class PagingTest {
     @Autowired Transfers transfers;
     @Autowired UploadPublication publication;
 
+    @Test
+    @WithMockUser("ancestry")
+    void rejectAncestorCycle() {
+        var root = folderEdits.saveFolder(null, null, "root", 0);
+        var branch = folderEdits.saveFolder(null, root.id(), "branch", 0);
+        var leaf = folderEdits.saveFolder(null, branch.id(), "leaf", 0);
+        assertThatThrownBy(() -> folderEdits.saveFolder(root.id(), leaf.id(), "moved", 0))
+                .isInstanceOf(Failure.class);
+        assertThat(folderEdits.saveFolder(leaf.id(), root.id(), "moved", 0).parentId())
+                .isEqualTo(root.id());
+    }
+
     private UUID add(UUID folder) {
         var upload = transfers.begin(new Begin(folder, null, 0, Mode.PLAIN, "a", "text/plain", 0L));
         publication.commit(upload.id(), "ok");

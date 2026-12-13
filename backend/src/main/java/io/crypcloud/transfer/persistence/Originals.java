@@ -27,8 +27,6 @@ public interface Originals extends JpaRepository<Original, UUID> {
 
     List<Original> findByOwnerIdAndIdIn(String owner, List<UUID> ids);
 
-    List<Original> findByEntryId(UUID id);
-
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query(
             "update Original o set o.state=?3,o.expires=?4 where o.ownerId=?1 and o.entryId in ?2")
