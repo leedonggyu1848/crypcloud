@@ -20,8 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 class LibraryController {
     record Check(@NotBlank @Size(max = 1024) String value) {}
 
-    record DirectoryChange(UUID parentId, @NotBlank @Size(max = 255) String name, long revision) {}
-
     record FileChange(
             UUID folderId,
             @NotBlank @Size(max = 2048) String name,
@@ -59,13 +57,13 @@ class LibraryController {
 
     @PostMapping("/folders")
     Library.Directory createFolder(@Valid @RequestBody DirectoryChange change) {
-        return library.saveFolder(null, change.parentId(), change.name(), 0);
+        return library.saveFolder(null, change);
     }
 
     @PutMapping("/folders/{id}")
     Library.Directory updateFolder(
             @PathVariable UUID id, @Valid @RequestBody DirectoryChange change) {
-        return library.saveFolder(id, change.parentId(), change.name(), change.revision());
+        return library.saveFolder(id, change);
     }
 
     @DeleteMapping("/folders/{id}")
@@ -74,8 +72,11 @@ class LibraryController {
     }
 
     @PostMapping("/folders/{id}/restore")
-    void restoreFolder(@PathVariable UUID id, @RequestParam long revision) {
-        trash.restore(id, revision);
+    void restoreFolder(
+            @PathVariable UUID id,
+            @RequestParam long revision,
+            @Valid @RequestBody(required = false) DirectoryChange change) {
+        trash.restore(id, revision, change);
     }
 
     @PutMapping("/files/{id}")

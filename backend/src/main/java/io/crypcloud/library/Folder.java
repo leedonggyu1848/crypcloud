@@ -11,6 +11,7 @@ class Folder {
     String ownerId;
     UUID parentId;
     String name;
+    String sealedName;
     UUID trashRoot;
     java.time.Instant trashed;
     @Version long revision;

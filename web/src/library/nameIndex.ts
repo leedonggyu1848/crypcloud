@@ -1,4 +1,5 @@
 import { nameKey } from "./names";
+import { folderOrder, unknownName } from "./folderNames";
 import type { Library, Folder, Item } from "../api/schemas";
 
 const collator = new Intl.Collator("ko", { numeric: true });
@@ -21,11 +22,10 @@ export function nameIndex(
     const sign = descending ? -1 : 1;
     const matches = (name: string) => name.toLowerCase().includes(query);
     const dirs = [...folders.values()].filter(
-      (f) => f.trashed === trash && matches(f.name),
+      (f) =>
+        f.trashed === trash && (!query || (!unknownName(f) && matches(f.name))),
     );
-    dirs.sort(
-      (a, b) => sign * collator.compare(a.name, b.name) || tie(a.id, b.id),
-    );
+    dirs.sort(folderOrder(descending));
     const items = [];
     for (const file of files.values()) {
       if (!!file.trashed !== trash) continue;

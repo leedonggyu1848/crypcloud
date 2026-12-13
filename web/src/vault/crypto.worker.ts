@@ -145,6 +145,40 @@ const worker = {
       throw Error("키를 확인할 수 없습니다.");
     }
   },
+  async sealFolder(value: string) {
+    const id = crypto.randomUUID();
+    const scope = "6/folder/" + id;
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const result = await crypt(
+      "encrypt",
+      scope,
+      await derive(scope, salt),
+      iv,
+      utf8.encode(value).buffer,
+    );
+    return [
+      "f1",
+      id,
+      encode(salt),
+      encode(iv),
+      encode(new Uint8Array(result)),
+    ].join(".");
+  },
+  async openFolder(value: string) {
+    const [format, id, salt, iv, body, extra] = value.split(".");
+    if (format !== "f1" || !id || !salt || !iv || !body || extra !== undefined)
+      throw Error("잘못된 폴더명");
+    const scope = "6/folder/" + id;
+    const result = await crypt(
+      "decrypt",
+      scope,
+      await derive(scope, decode(salt)),
+      decode(iv),
+      decode(body).buffer,
+    );
+    return new TextDecoder("utf-8", { fatal: true }).decode(result);
+  },
   async seal(scope: string, value: string) {
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const ciphertext = await crypt(

@@ -41,9 +41,26 @@ if (process.env.E2E_LEGACY) {
     await page.getByRole("button", { name: "미리보기", exact: true }).click();
     await expect(page.locator("pre")).toContainText("original content");
     await page.keyboard.press("Escape");
-    await verifyRename(
+    const renamed = await verifyRename(
       page,
       current.files.find((f) => f.mode === "ENCRYPTED" && !f.playback)!,
     );
+    await expect(page.locator(".dirs")).toContainText("legacy-folder");
+    await page.getByRole("button", { name: "새 폴더" }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page
+      .getByRole("button", { name: "남은 일반 폴더명 전환 (1)" })
+      .click();
+    await expect(page.getByRole("alert")).toContainText("전환 완료");
+    const converted = snapshotSchema.parse(
+      await (await page.request.get(origin + "/api/library")).json(),
+    );
+    expect(converted.folders[0]?.id).toBe(current.folders[0]?.id);
+    expect(converted.folders[0]?.sealedName).toMatch(/^f1\./);
+    expect(JSON.stringify(converted.folders)).not.toContain("legacy-folder");
+    expect(converted.files.find((f) => f.id === renamed.id)).toEqual(renamed);
+    await expect(page.locator(".dirs")).toContainText("legacy-folder");
+    await page.click('[title="키 잠금"]');
+    await expect(page.locator(".dirs")).toContainText("암호화된 폴더");
   });
 }

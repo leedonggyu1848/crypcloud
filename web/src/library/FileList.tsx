@@ -1,3 +1,4 @@
+import { restoreDirectory } from "./folderNames";
 import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
@@ -63,6 +64,7 @@ function Directories(state: WorkspaceState) {
             <div className="entry-name">
               <button disabled={trash} onClick={() => nav(f.id)}>
                 <FolderIcon />
+                {f.sealedName && <Lock aria-label="폴더명 암호화" />}
                 <b>{f.name}</b>
               </button>
               <Location parent={f.parentId} state={state} />
@@ -71,9 +73,9 @@ function Directories(state: WorkspaceState) {
             {trash ? (
               <button
                 title="폴더 복원"
-                disabled={busy}
+                disabled={busy || f.nameState === "pending"}
                 onClick={() =>
-                  run(() => api.restoreFolder(f.id, { revision: f.revision }))
+                  run((signal) => restoreDirectory(f, state.folders, signal))
                 }
               >
                 <RotateCcw />
@@ -83,7 +85,7 @@ function Directories(state: WorkspaceState) {
                 title="폴더 관리"
                 disabled={busy}
                 onClick={() => {
-                  edit(f);
+                  edit(f.id);
                   show("폴더 관리");
                 }}
               >

@@ -1,3 +1,4 @@
+import { displayFolders, openFolders } from "./folderNames";
 import { useEffect, useMemo, useState } from "react";
 import type { Library } from "../api/schemas";
 import { lock } from "../vault/keys";
@@ -6,8 +7,16 @@ import { StoreChanged } from "./pages";
 import { openNames } from "./names";
 import type { useLibrary } from "./useLibrary";
 
-const empty = { names: new Map<string, string>(), failed: new Set<string>() };
-type Resolved = typeof empty & { data: Library; account: string };
+const empty = {
+  folderNames: new Map<string, string>(),
+  names: new Map<string, string>(),
+  failed: new Set<string>(),
+};
+type Resolved = typeof empty & {
+  display: Library;
+  data: Library;
+  account: string;
+};
 type Source = ReturnType<typeof useLibrary>;
 
 // Keep decrypted names out of React Query. Browse and index have independent
@@ -34,9 +43,21 @@ function useResolved(
       active = false;
     };
     window.addEventListener("session-reset", stop);
-    void openNames(data.files, () => active, current?.names).then((result) => {
+    void Promise.all([
+      openNames(data.files, () => active, current?.names),
+      openFolders(data.folders, () => active, current?.folderNames),
+    ]).then(([result, folderNames]) => {
       if (!active || !result) return undefined;
-      return publish({ ...result, data, account });
+      return publish({
+        ...result,
+        folderNames,
+        display: {
+          ...data,
+          folders: displayFolders(data.folders, folderNames),
+        },
+        data,
+        account,
+      });
     });
     return () => {
       stop();
@@ -52,7 +73,15 @@ function useSnapshot(
 ) {
   const { data, error, fetching } = indexQuery;
   const resolved = useResolved(account, requested ? data : undefined, opened);
-  const snapshot = opened ? resolved?.data : data;
+  // Once a new index arrives, stale folder names must not survive an
+  // envelope change while the file names are still being authenticated.
+  const snapshot = useMemo(() => {
+    if (!opened) return data;
+    if (!resolved || !data) return undefined;
+    if (resolved.data.folders === data.folders) return resolved.display;
+    const folders = displayFolders(data.folders, resolved.folderNames, true);
+    return { ...resolved.display, folders };
+  }, [data, opened, resolved]);
   const complete = useMemo(() => {
     if (!requested || !snapshot) return undefined;
     const { names, failed } = resolved ?? empty;
@@ -64,12 +93,12 @@ function useSnapshot(
       return {
         status: "complete",
         ...complete,
-        refreshing: fetching || snapshot !== data,
+        refreshing: fetching || (opened ? resolved?.data : snapshot) !== data,
         refreshError: error,
       } as const;
     if (error) return { status: "error" } as const;
     return { status: "syncing" } as const;
-  }, [requested, complete, fetching, snapshot, data, error]);
+  }, [requested, complete, fetching, snapshot, data, error, opened, resolved]);
 }
 
 export function useNameIndex(source: Source) {
@@ -97,8 +126,26 @@ export function useNameIndex(source: Source) {
     window.addEventListener("session-reset", clear);
     return () => window.removeEventListener("session-reset", clear);
   }, [changed]);
-  const current = useResolved(account, data, opened) ?? empty;
+  const resolved = useResolved(account, data, opened);
+  const current = resolved ?? empty;
   const names = useMemo(() => Object.fromEntries(current.names), [current]);
   const index = useSnapshot(source, opened);
-  return { index, opened, setOpened, names, failed: current.failed };
+  const display = useMemo(() => {
+    if (!opened || !data) return data;
+    if (resolved?.data === data) return resolved.display;
+    if (resolved?.data.folders === data.folders)
+      return { ...data, folders: resolved.display.folders };
+    return {
+      ...data,
+      folders: displayFolders(data.folders, current.folderNames, true),
+    };
+  }, [opened, data, resolved, current.folderNames]);
+  return {
+    display,
+    index,
+    opened,
+    setOpened,
+    names,
+    failed: current.failed,
+  };
 }

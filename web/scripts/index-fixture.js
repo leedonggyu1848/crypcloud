@@ -1,3 +1,4 @@
+import { checkSecrets } from "./index-secrets.js";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -70,6 +71,7 @@ function browse(url) {
 }
 async function seed(key) {
   await keys().unlock(new File([key], "test"), vaultId, undefined, "");
+  folders[2].sealedName = await keys().sealFolder("secret-folder");
   for (const file of files) {
     if (file.mode === "ENCRYPTED")
       file.name = await keys().seal("name", "secret-" + file.name);
@@ -105,7 +107,7 @@ export async function check() {
   const bytes = heap() - base;
   assert(state.items.length === 1, "Background index replaced folder rows");
   assert(state.index.files.size === files.length, "Incomplete snapshot");
-  assert(state.index.search("secret-").items.length === 2000, "Decryption");
+  checkSecrets(state, true);
   assert(
     !JSON.stringify(
       client.getQueryData(["name-index", "first", vaultId]),
@@ -196,7 +198,7 @@ async function checkCleanup(read, client, key, mock) {
   gate.release();
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
-  assert(!read().index.search("secret-").items.length, "Lock");
+  checkSecrets(read(), false);
   await keys().unlock(new File([key], "test"), vaultId, undefined, "");
   read().setOpened(true);
   await until(() => read().opened && read().index.status === "complete");
@@ -223,25 +225,18 @@ async function checkCleanup(read, client, key, mock) {
   await until(() => read().index.status === "idle" && read().data);
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
-  assert(
-    read().index.account === "second" &&
-      !read().opened &&
-      !read().index.search("secret-").items.length,
-    "Account",
-  );
+  assert(read().index.account === "second", "Account");
+  checkSecrets(read(), false);
   await keys().unlock(new File([key], "test"), vaultId, undefined, "");
   read().setOpened(true);
   await until(() => read().opened && read().index.status === "complete");
-  assert(
-    read().index.search("secret-").items.length === 2000,
-    "Before session reset",
-  );
+  checkSecrets(read(), true);
   window.dispatchEvent(new Event("session-reset"));
   await until(() => !read().opened && read().index.status === "idle");
   await until(() => !client.getQueryData(["name-index", "second", vaultId]));
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
-  assert(!read().index.search("secret-").items.length, "Session reset");
+  checkSecrets(read(), false);
 }
 function measureSearch(index) {
   const times = Array.from({ length: 11 }, () => {

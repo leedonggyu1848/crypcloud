@@ -574,6 +574,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryChange"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -1407,11 +1416,20 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "sealedName": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 0
+          },
+          "siblings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
-        },
-        "required": [
-          "name"
-        ]
+        }
       },
       "Directory": {
         "type": "object",
@@ -1430,6 +1448,9 @@
           "revision": {
             "type": "integer",
             "format": "int64"
+          },
+          "sealedName": {
+            "type": "string"
           },
           "trashed": {
             "type": "boolean"
