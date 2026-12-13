@@ -26,3 +26,6 @@ build/
 *.iml
 /data/
 *.tsbuildinfo
+
+# Local notes
+/explain/
