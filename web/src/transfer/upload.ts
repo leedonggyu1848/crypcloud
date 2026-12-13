@@ -48,12 +48,13 @@ async function cancelFailed(
   checkpoint: string | undefined,
   signal: AbortSignal,
   e: unknown,
+  stage: "upload" | "commit",
 ) {
   if (
     !checkpoint ||
     signal.aborted ||
     e instanceof DOMException ||
-    (e instanceof ApiError && e.status === 409)
+    (stage === "commit" && e instanceof ApiError && e.status === 409)
   ) {
     if (checkpoint) localStorage.removeItem(checkpoint);
     await api.cancel(version).catch(() => {});
@@ -132,6 +133,7 @@ async function sendFile(
     version,
     checkpoint,
   );
+  let stage: "upload" | "commit" = "upload";
   try {
     await persist();
     await sendParts({
@@ -156,9 +158,10 @@ async function sendFile(
     const body = secure
       ? await sealUpload(entryId, version, file.name, text)
       : { manifest: text };
+    stage = "commit";
     await api.commit(version, body, { signal });
   } catch (e) {
-    await cancelFailed(version, checkpoint, signal, e);
+    await cancelFailed(version, checkpoint, signal, e, stage);
     throw e;
   }
   if (checkpoint) localStorage.removeItem(checkpoint);
