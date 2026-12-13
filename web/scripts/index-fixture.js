@@ -103,6 +103,7 @@ export async function check() {
   await until(() => state.index.status === "complete");
   const buildMs = performance.now() - start;
   const bytes = heap() - base;
+  assert(state.items.length === 1, "Background index replaced folder rows");
   assert(state.index.files.size === files.length, "Incomplete snapshot");
   assert(state.index.search("secret-").items.length === 2000, "Decryption");
   assert(
@@ -292,21 +293,34 @@ function installMock() {
 /** @param {ReadWorkspace} read
  * @param {ReturnType<typeof installMock>} mock */
 async function checkInitialFailure(read, mock) {
-  const gate = mock.pause();
-  read().requestIndex(true);
-  await until(() => gate.signal && read().index.status === "syncing");
-  assert(
-    read().items.length === 1 && read().folders.length === 100,
-    "Initial sync hid browse",
-  );
-  gate.release("fail");
-  await until(() => read().index.status === "error");
-  assert(
-    read().opened && !read().error && read().items.length === 1,
-    "Initial failure broke browse",
-  );
-  read().requestIndex(false);
-  await until(() => read().index.status === "idle");
+  const local = read().data;
+  const browsing = () =>
+    !read().vaultSearch &&
+    read().items.length === 1 &&
+    read().items[0].id === files[1].id &&
+    read().dirs.length === folders.length;
+  for (const search of [false, true]) {
+    const gate = mock.pause();
+    read().requestIndex(true, search ? "search" : undefined);
+    const visible = () =>
+      search
+        ? read().vaultSearch && !read().items.length && !read().dirs.length
+        : browsing();
+    await until(() => gate.signal && read().index.status === "syncing");
+    assert(
+      visible() && read().folders.length === 100,
+      "Wrong rows during initial sync",
+    );
+    gate.release("fail");
+    await until(() => read().index.status === "error");
+    assert(
+      visible() && read().opened && !read().error && read().data === local,
+      "Initial failure changed browse data or displayed the wrong scope",
+    );
+    read().requestIndex(false);
+    await until(() => read().index.status === "idle");
+    assert(browsing(), "Leaving failed search did not restore local browse");
+  }
 }
 /** @param {ReadWorkspace} read
  * @param {ReturnType<typeof installMock>} mock */

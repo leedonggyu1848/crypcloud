@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { emptyFilters, filePredicate } from "./search";
 import { useLibrary } from "./useLibrary";
 
 import type { UploadRow } from "./uploads";
@@ -125,6 +126,49 @@ function usePreview(
 
   return { open, preview, display };
 }
+function useSearch(
+  folder: string,
+  filter: number,
+  search: string,
+  multi: boolean,
+) {
+  const [filters, setFilters] = useState(emptyFilters);
+  const filtered = Object.values(filters).some(Boolean);
+  const library = useLibrary(
+    folder,
+    filter === 4,
+    filtered || !!search.trim() || multi || filter !== 0,
+  );
+  const { data, vaultSearch } = library;
+  const { index, opened, setOpened, names, failed } = useNameIndex(library);
+  const results = useMemo(() => {
+    if (!vaultSearch) return undefined;
+    return index.status === "complete"
+      ? { ...index.search(search), tree: index.folders }
+      : { items: [], dirs: [] };
+  }, [vaultSearch, index, search]);
+  const entries = useMemo(
+    () => visibleEntries(data, folder, search, filter, names, failed, results),
+    [data, folder, search, filter, names, failed, results],
+  );
+  const items = useMemo(
+    () =>
+      filtered ? entries.items.filter(filePredicate(filters)) : entries.items,
+    [entries.items, filtered, filters],
+  );
+  return {
+    ...entries,
+    library,
+    index,
+    opened,
+    setOpened,
+    items,
+    dirs: filtered ? [] : entries.dirs,
+    filters,
+    filtered,
+    setFilters,
+  };
+}
 export function useWorkspace(logout: () => Promise<void>) {
   const layout = useLayout();
   const [folder, go] = useState(""),
@@ -138,14 +182,11 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const trash = filter === 4;
-  const loadAll = !!search.trim() || multi || filter !== 0;
-  const library = useLibrary(folder, trash, loadAll);
+  const { library, ...results } = useSearch(folder, filter, search, multi);
+  const { opened, setFilters, trash } = results;
   const { busy, progress, notify, message, control, execute } = useOperation(
     library.refetch,
   );
-  const { data } = library;
-  const { index, opened, setOpened, names, failed } = useNameIndex(library);
   const input = usePanelEffects(panel);
   const partial = panel === "업로드" || panel === "파일 정보" || multi || trash;
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
@@ -166,6 +207,10 @@ export function useWorkspace(logout: () => Promise<void>) {
   function nav(id: string, section = 0) {
     toggle(false);
     mark(new Set());
+    // The index can include folders created after the browse tree was loaded.
+    if (library.vaultSearch) void library.refreshDirectories();
+    library.requestIndex(false);
+    setFilters(emptyFilters);
     go(id);
     choose(section);
     query("");
@@ -185,12 +230,8 @@ export function useWorkspace(logout: () => Promise<void>) {
     }
     void read((signal) => restore({ ...f, name: f.display }, signal, progress));
   }
-  const entries = useMemo(
-    () => visibleEntries(data, folder, search, filter, names, failed),
-    [data, folder, search, filter, names, failed],
-  );
   return {
-    ...entries,
+    ...results,
     ...library,
     ...layout,
     folder,
@@ -207,9 +248,6 @@ export function useWorkspace(logout: () => Promise<void>) {
     notify,
     busy,
     progress,
-    opened,
-    setOpened,
-    index,
     uploads,
     setUploads,
     preview,

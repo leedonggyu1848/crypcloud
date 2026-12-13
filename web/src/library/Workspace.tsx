@@ -15,6 +15,7 @@ function Sidebar({
   opened,
   setOpened,
   query,
+  mark,
   close,
   show,
   control,
@@ -29,6 +30,7 @@ function Sidebar({
   | "opened"
   | "setOpened"
   | "query"
+  | "mark"
   | "close"
   | "show"
   | "control"
@@ -85,6 +87,7 @@ function Sidebar({
             onClick={() => {
               if (opened) {
                 setOpened(false);
+                mark(new Set());
                 query("");
                 close();
               } else show("키 관리");
