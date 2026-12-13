@@ -8,8 +8,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.Record2;
-import org.jooq.Row2;
 import org.jooq.SQLDialect;
 import org.jooq.Table;
 import org.jooq.UpdateConditionStep;
@@ -25,13 +25,23 @@ public class EntryBatch {
         this.db = db;
     }
 
-    @SuppressWarnings("unchecked")
+    private static <T> Field<T> expand(Field<T> column, T[] values) {
+        return DSL.function(DSL.name("unnest"), column.getDataType(), DSL.val(values))
+                .as(column.getName());
+    }
+
     private Table<Record2<UUID, Long>> revisions(List<Revision> files) {
-        Row2<UUID, Long>[] rows =
-                files.stream()
-                        .map(file -> DSL.row(file.id(), file.revision()))
-                        .toArray(Row2[]::new);
-        return DSL.values(rows).as("expected", ENTRY.ID.getName(), ENTRY.REVISION.getName());
+        // PostgreSQL expands these equally sized arrays in lockstep. Keep one SQL shape
+        // and two bind parameters for the revision pairs, irrespective of batch size.
+        var ids = new UUID[files.size()];
+        var revisions = new Long[files.size()];
+        int i = 0;
+        for (var file : files) {
+            ids[i] = file.id();
+            revisions[i++] = file.revision();
+        }
+        return DSL.select(expand(ENTRY.ID, ids), expand(ENTRY.REVISION, revisions))
+                .asTable("expected");
     }
 
     private <R extends org.jooq.Record> UpdateConditionStep<R> matching(
