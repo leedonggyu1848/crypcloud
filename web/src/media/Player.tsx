@@ -1,5 +1,6 @@
+import Video, { type Stream } from "./Video";
 import { playbackSchema } from "../api/schemas";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import HlsPlayer, {
   Events,
   LoadStats,
@@ -86,47 +87,44 @@ async function prepare(item: Item, signal: AbortSignal) {
         });
     }
   }
-  return new HlsPlayer({
-    loader: AuthenticatedLoader,
-    backBufferLength: 10,
-    maxBufferLength: 20,
-    maxBufferSize: 64 * 1024 * 1024,
-  });
+  return (video: HTMLVideoElement, start?: number, onFailure?: () => void) => {
+    const preview = start !== undefined;
+    const hls = new HlsPlayer({
+      loader: AuthenticatedLoader,
+      startPosition: start ?? -1,
+      backBufferLength: preview ? 0 : 10,
+      maxBufferLength: preview ? 1 : 20,
+      maxBufferSize: preview ? 1 : 64 * 1024 * 1024,
+    });
+    hls.on(Events.ERROR, (_, data) => {
+      if (data.fatal) onFailure?.();
+    });
+    hls.attachMedia(video);
+    hls.loadSource(location.origin + "/local/stream.m3u8");
+    return () => hls.destroy();
+  };
 }
 
 export default function Player({ file }: { file: Item }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  const [stream, setStream] = useState<Stream>();
   const [failed, fail] = useState(false);
+  const handleFailure = useCallback(() => fail(true), []);
   useEffect(() => {
     const controller = new AbortController();
-    let player: HlsPlayer | undefined;
     prepare(file, controller.signal)
-      .then((hls) => {
-        if (!ref.current || controller.signal.aborted) {
-          hls.destroy();
-          return;
-        }
-        player = hls;
-        hls.on(Events.ERROR, (_, data) => {
-          if (data.fatal) fail(true);
-        });
-        hls.attachMedia(ref.current);
-        return hls.loadSource(location.origin + "/local/stream.m3u8");
+      .then((source) => {
+        return controller.signal.aborted ? undefined : setStream(() => source);
       })
-      .catch(() => fail(true));
-    return () => {
-      controller.abort();
-      player?.destroy();
-    };
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true);
+      });
+    return () => controller.abort();
   }, [file]);
-  return (
-    <>
-      {failed && (
-        <p role="alert">
-          이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.
-        </p>
-      )}
-      <video ref={ref} controls playsInline autoPlay />
-    </>
-  );
+  if (failed)
+    return (
+      <p role="alert">
+        이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.
+      </p>
+    );
+  return stream && <Video source={stream} onFailure={handleFailure} />;
 }

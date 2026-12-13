@@ -125,12 +125,47 @@ async function verifyStreaming(page: Page, video: string) {
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.1);
-  await player.evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 9;
-  });
+  const bar = page.getByRole("slider", { name: "재생 위치" });
+  const width = await bar.evaluate((el) => el.clientWidth);
+  const position = { x: width * 0.76, y: 12 };
+  await bar.hover({ position });
+  const frame = page.locator(".seek-preview canvas");
+  await expect(frame).toBeVisible();
+  await expect(page.locator(".seek-preview")).toContainText("00:09");
+  const capture = () =>
+    frame.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  const first = await capture();
+  await bar.hover({ position: { x: width * 0.43, y: 12 } });
+  await expect.poll(capture).not.toBe(first);
+  await expect
+    .poll(() =>
+      player.evaluate((v: HTMLVideoElement) => v.paused || v.currentTime >= 5),
+    )
+    .toBe(false);
+  await bar.click({ position });
+  await player.hover();
+  await expect(frame).toHaveCount(0);
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(9.1);
+
+  await page.keyboard.press("Escape");
+  const openInfo = () =>
+    page.getByText("video.mp4", { exact: true }).first().click();
+  await openInfo();
+  await page.getByRole("button", { name: "재생용 사본만 삭제" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await openInfo();
+  await page.getByRole("button", { name: "원본 열기" }).click();
+  await expect(bar).toBeEnabled();
+  await bar.hover({ position });
+  await expect(frame).toBeVisible();
+  await expect(page.locator(".seek-preview")).toContainText("00:09");
+  expect(
+    await player.evaluate(
+      (v: HTMLVideoElement) => v.paused && v.currentTime === 0,
+    ),
+  ).toBe(true);
 }
 
 async function verifySelection(

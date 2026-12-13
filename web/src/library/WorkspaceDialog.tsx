@@ -7,6 +7,7 @@ import KeyPanel from "../vault/KeyPanel";
 import { keys } from "../vault/keys";
 import { size } from "./library";
 import { UploadPanel } from "./UploadPanel";
+import Video from "../media/Video";
 const Player = lazy(() => import("../media/Player"));
 function fieldsFor({
   dir,
@@ -268,12 +269,12 @@ export function WorkspaceDialog({
             preview &&
             (preview.mime === "stream" && item ? (
               <Suspense fallback="재생 준비 중…">
-                <Player file={item} />
+                <Player key={item.playback} file={item} />
               </Suspense>
             ) : preview.text != null ? (
               <pre>{preview.text}</pre>
             ) : preview.mime.startsWith("video/") ? (
-              <video controls src={preview.url} />
+              <Video key={preview.url} source={preview.url!} />
             ) : (
               <img alt={item?.display} src={preview.url} />
             ))}
