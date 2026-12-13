@@ -293,7 +293,8 @@ class Session {
     this.active.stop();
     const { copy } = this.active;
     if (error?.kind === "missing-copy") this.remove(copy);
-    else if (error) this.retry.failure(copy, error);
+    else if (error?.kind === "network") this.retry.failure(copy, error);
+    // Native decode errors and untyped HLS failures disqualify this copy for the session.
     else this.failed.add(copy.id);
     this.active = undefined;
     if (error?.kind === "missing-copy" && this.listed(this.pending))

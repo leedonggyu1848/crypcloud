@@ -232,3 +232,75 @@ test("DASH discovery reports listing errors without reading the original", async
   }
   expect(reads).toBe(0);
 });
+
+test("native DASH decode failure keeps the paused playhead on another quality, then stops if exhausted", async ({
+  page,
+}, info) => {
+  test.setTimeout(150000);
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+    throw Error("Use isolated localhost");
+  const { click } = await setup(page);
+  const path = info.outputPath("decode.mp4");
+  encodeFixture(path);
+  const { copies } = await uploadRenditions(page, path);
+  await page.evaluate(() => {
+    const create = URL.createObjectURL.bind(URL);
+    let media: MediaSource;
+    URL.createObjectURL = (object) => {
+      if (object instanceof MediaSource) media = object;
+      return create(object);
+    };
+    document.addEventListener("fail-decoder", () => {
+      // A short video may already be fully buffered. Reopen MSE before signalling a native error.
+      if (media.readyState === "ended") {
+        const buffer = media.sourceBuffers[0]!;
+        buffer.timestampOffset = 0;
+      }
+      media.endOfStream("decode");
+    });
+  });
+  await click("decode.mp4");
+  await click("MPEG-DASH");
+  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  const player = page.locator(".video-player > video");
+  const quality = page.getByRole("combobox", { name: "화질" });
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
+    .toBe(360);
+  await player.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 5.25;
+  });
+  async function pausedAt(height: number) {
+    await expect
+      .poll(
+        () =>
+          player.evaluate(
+            (v: HTMLVideoElement, h) =>
+              v.paused &&
+              !v.seeking &&
+              v.readyState >= 2 &&
+              v.videoHeight === h &&
+              v.buffered.length &&
+              v.buffered.end(v.buffered.length - 1) > 9.8
+                ? v.currentTime
+                : -1,
+            height,
+          ),
+        { timeout: 10000 },
+      )
+      .toBeCloseTo(5.25, 1);
+  }
+  const fail = () =>
+    page.evaluate(() => document.dispatchEvent(new Event("fail-decoder")));
+  await pausedAt(360);
+  await fail();
+  await pausedAt(720);
+  await expect(
+    quality.locator('option[value="' + copies[0]!.id + '"]'),
+  ).toBeDisabled();
+  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await fail();
+  await expect(page.getByText("이 영상의 재생을 중지했습니다.")).toBeVisible();
+  await expect(player).toHaveCount(0);
+});

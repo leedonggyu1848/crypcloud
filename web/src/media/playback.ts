@@ -32,7 +32,8 @@ export class PlaybackError extends Error {
   constructor(kind: Kind, cause?: unknown) {
     super("재생 사본을 불러올 수 없습니다.", { cause });
     this.kind = kind;
-    this.fatal = kind !== "network" && kind !== "missing-copy";
+    this.fatal =
+      kind !== "network" && kind !== "missing-copy" && kind !== "media";
   }
 }
 
