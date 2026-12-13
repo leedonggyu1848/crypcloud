@@ -9,6 +9,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 interface Originals extends JpaRepository<Original, UUID> {
     Optional<Original> findByIdAndOwnerId(UUID id, String ownerId);
 
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Original> findLockedByIdAndOwnerId(UUID id, String owner);
+
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<Original> findByOwnerIdAndExpiresLessThanEqual(String owner, Instant cutoff);
 
     List<Original> findBySourceIdAndState(UUID source, Original.State state);

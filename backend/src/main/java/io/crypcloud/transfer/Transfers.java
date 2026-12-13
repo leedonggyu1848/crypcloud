@@ -4,16 +4,15 @@ import static io.crypcloud.library.Library.require;
 import static io.crypcloud.transfer.Original.State.ACTIVE;
 
 import io.crypcloud.library.Library;
-import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Transactional
@@ -24,7 +23,8 @@ class Transfers {
     private final Library library;
     private final Originals originals;
     private final Parts parts;
-    private final ObjectStore store;
+    private final Staging staging;
+    private final TransactionTemplate tx;
     private final ContentReader reader;
 
     Transfers(
@@ -32,14 +32,16 @@ class Transfers {
             Library library,
             Originals originals,
             Parts parts,
-            ObjectStore store,
+            Staging staging,
+            TransactionTemplate tx,
             ContentReader reader) {
         this.reader = reader;
         this.vaults = vaults;
         this.library = library;
         this.originals = originals;
         this.parts = parts;
-        this.store = store;
+        this.staging = staging;
+        this.tx = tx;
     }
 
     record Ticket(UUID id, UUID entryId, int count) {}
@@ -80,48 +82,63 @@ class Transfers {
         o.retire();
     }
 
-    private boolean save(Original o, int index, byte[] data, String sha) {
-        require(Part.digest(data).equals(sha));
+    private Original locked(UUID id) {
+        return originals.findLockedByIdAndOwnerId(id, vaults.owner()).orElseThrow(Library::missing);
+    }
+
+    private boolean attach(Original o, int index, int length, String sha, UUID object) {
         var old = parts.findByOriginalIdAndOrdinal(o.id, index);
         if (old.isPresent()) {
             require(old.get().digest.equals(sha));
             return false;
         }
+        if (index == -1) {
+            library.capacity(length);
+            o.thumbnailBytes = length;
+        } else if (o.sourceId != null) {
+            library.capacity(length);
+            o.sizeBytes += length;
+        }
+        staging.claim(object);
         var p = new Part();
-        p.id = UUID.randomUUID();
+        p.id = object;
         p.originalId = o.id;
         p.ordinal = index;
         p.digest = sha;
         entities.persist(p);
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status == STATUS_ROLLED_BACK) store.delete(p.id);
-                    }
-                });
-        store.put(p.id, data);return true;
+        return true;
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void upload(UUID id, int index, byte[] data, String sha) {
-        vaults.lock();
-        var o = reader.owned(id);
-        require(o.openAt(Instant.now()));
-        require(index >= 0 && index < o.count());
-        if (o.sourceId != null) {
-            reader.active(o.sourceId);
+        var source = reader.owned(id);
+        require(source.openAt(Instant.now()));
+        require(index >= 0 && index < source.count());
+        if (source.sourceId != null) {
             require(data.length > 0 && data.length <= 32 * 1024 * 1024);
         } else {
-            long size = Math.min(Original.CHUNK, o.sizeBytes - (long) index * Original.CHUNK);
-            require(data.length == size + (o.mode == Mode.ENCRYPTED ? 16 : 0));
+            long size = Math.min(Original.CHUNK, source.sizeBytes - (long) index * Original.CHUNK);
+            require(data.length == size + (source.mode == Mode.ENCRYPTED ? 16 : 0));
         }
-        if(save(o,index,data,sha)&&o.sourceId!=null){library.capacity(data.length);o.sizeBytes+=data.length;}
-        o.renew(Instant.now());
+        require(Part.digest(data).equals(sha));
+        staging.write(
+                data,
+                object ->
+                        Boolean.TRUE.equals(
+                                tx.execute(
+                                        status -> {
+                                            if (source.sourceId != null) vaults.lock();
+                                            var o = locked(id);
+                                            require(o.openAt(Instant.now()));
+                                            if (o.sourceId != null) reader.active(o.sourceId);
+                                            o.renew(Instant.now());
+                                            return attach(o, index, data.length, sha, object);
+                                        })));
     }
 
     public void commit(UUID id, String manifest) {
         vaults.lock();
-        var o = reader.owned(id);
+        var o = locked(id);
         if (o.active()) {
             require(o.manifest.equals(manifest));
             return;
@@ -148,7 +165,6 @@ class Transfers {
     record Progress(int completed, boolean published) {}
 
     public Progress progress(UUID id) {
-        vaults.lock();
         var version = reader.owned(id);
         require(version.sourceId == null);
         if (version.active()) {
@@ -157,26 +173,38 @@ class Transfers {
         }
         require(version.openAt(Instant.now()));
         int next = Math.toIntExact(parts.prefix(id));
-        require(next>=0);
+        require(next >= 0);
         return new Progress(next, false);
     }
 
     public void cancel(UUID id) {
         vaults.lock();
-        var version = reader.owned(id);
+        var version = locked(id);
         var now = Instant.now();
         require(version.openAt(now));
         version.cancel(now);
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void thumbnail(UUID id, byte[] data, String sha) {
-        vaults.lock();
         var o = reader.active(id);
         require(o.allowsThumbnail() && data.length > 12 && data.length <= 524288);
         var header = java.nio.ByteBuffer.wrap(data);
         require(header.getInt(0) == 0x52494646 && header.getInt(8) == 0x57454250); // RIFF ... WEBP
-        if (o.thumbnailBytes == 0) library.capacity(data.length);
-        save(o, -1, data, sha);
-        o.thumbnailBytes = data.length;
+        require(Part.digest(data).equals(sha));
+        staging.write(
+                data,
+                object ->
+                        Boolean.TRUE.equals(
+                                tx.execute(
+                                        status -> {
+                                            vaults.lock();
+                                            return attach(
+                                                    reader.active(id),
+                                                    -1,
+                                                    data.length,
+                                                    sha,
+                                                    object);
+                                        })));
     }
 }

@@ -38,7 +38,16 @@ public class Vaults {
         return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 
-    public void release(String owner,long bytes){vaults.release(owner,bytes);}
+    public void release(String owner, long bytes) {
+        vaults.release(owner, bytes);
+    }
+
+    public Locked snapshot() {
+        String id = owner();
+        return vaults.findById(id)
+                .map(v -> new Locked(v.ownerId, v.vaultId, v.keyCheck))
+                .orElseGet(this::lock);
+    }
 
     public Locked lock() {
         return lock(owner());

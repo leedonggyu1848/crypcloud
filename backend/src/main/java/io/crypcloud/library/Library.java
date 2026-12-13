@@ -74,7 +74,7 @@ public class Library {
     }
 
     public Snapshot browse() {
-        var v = vaults.lock();
+        var v = vaults.snapshot();
         return new Snapshot(
                 v.vaultId(),
                 v.keyCheck(),
