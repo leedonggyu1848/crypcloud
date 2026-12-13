@@ -15,7 +15,10 @@ const pass = randomBytes(24).toString("hex");
 const boundary = 128 * 1024 * 1024;
 /** @type {Map<string,string>} */
 const hashes = new Map();
-const report = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+let profile = "seed";
+let attempt = 0;
+const report = (value) =>
+  process.stdout.write(JSON.stringify({ profile, attempt, ...value }) + "\n");
 async function hash(path) {
   const sha = createHash("sha256");
   for await (const chunk of createReadStream(path)) sha.update(chunk);
@@ -256,7 +259,7 @@ function monitor() {
   const timer = setInterval(sample, 250);
   return () => {
     clearInterval(timer);
-    report({ browserKiB: browser, jvmKiB: server });
+    report({ browserTreeKiB: browser, jvmTreeKiB: server });
   };
 }
 /** @param {import("@playwright/test").BrowserType} engine */
@@ -275,7 +278,7 @@ async function run(engine, device, seed) {
     });
     page.on("pageerror", (e) => report({ error: e.message }));
     await unlock(page, seed);
-    if (seed) await upload(page);
+    if (seed) return await upload(page);
     await page.evaluate(() => {
       window.nativePicker = typeof window.showSaveFilePicker === "function";
       delete window.showSaveFilePicker;
@@ -288,18 +291,36 @@ async function run(engine, device, seed) {
     await browser.close();
   }
 }
+/** @type {Map<string,[import("@playwright/test").BrowserType,string?]>} */
+const profiles = new Map([
+  ["chrome", [chromium]],
+  ["firefox", [firefox]],
+  ["webkit", [webkit]],
+  ["pixel", [chromium, "Pixel 7"]],
+  ["iphone", [webkit, "iPhone 15"]],
+]);
+const selected = process.env.MEDIA_PROFILES?.split(",") ?? [...profiles.keys()];
+const attempts = Number(process.env.MEDIA_ATTEMPTS ?? 1);
+if (
+  !Number.isSafeInteger(attempts) ||
+  attempts < 1 ||
+  selected.some((key) => !profiles.has(key)) ||
+  new Set(selected).size !== selected.length
+)
+  throw Error(
+    "Use unique chrome,firefox,webkit,pixel,iphone profiles and a positive integer attempt count",
+  );
 await fixtures();
 await run(chromium, undefined, true);
-for (const [engine, device] of [
-  [firefox],
-  [webkit],
-  [chromium, "Pixel 7"],
-  [webkit, "iPhone 15"],
-]) {
-  try {
-    await run(engine, device, false);
-  } catch (error) {
-    process.stderr.write(String(error) + "\n");
-    process.exitCode = 1;
+for (profile of selected) {
+  const [engine, device] = profiles.get(profile);
+  for (attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      await run(engine, device, false);
+    } catch (error) {
+      report({ failed: "profile" });
+      process.stderr.write(String(error) + "\n");
+      process.exitCode = 1;
+    }
   }
 }

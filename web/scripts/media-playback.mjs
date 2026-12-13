@@ -66,7 +66,7 @@ export async function measurePlayback(page, touch, audio) {
     await slider.hover({ position: { x: Math.round(width * 0.6), y: 10 } });
     preview = await page
       .locator(".seek-preview canvas")
-      .waitFor({ timeout: 3000 })
+      .waitFor({ timeout: 5000 })
       .then(
         () => true,
         () => false,

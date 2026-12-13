@@ -169,7 +169,7 @@ export default function Video({
         src={typeof source === "string" ? source : undefined}
         playsInline
         autoPlay={typeof source === "function"}
-        onError={onFailure}
+        onError={typeof source === "string" ? onFailure : undefined}
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

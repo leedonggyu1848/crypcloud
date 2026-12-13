@@ -139,7 +139,6 @@ function Protection({
 >) {
   return (
     <>
-      {" "}
       {uploads.map(({ file: f, secure, status, resumable }, i) => (
         <label key={i} className="upload-row">
           <span>
@@ -178,25 +177,27 @@ function Protection({
         </label>
       ))}
       {uploads.some(({ file: f }) => f.type === "video/mp4") && (
-        <div className="flex">
-          <label className="stream">
-            MP4 재생용 사본
-            <input
-              type="checkbox"
-              role="switch"
-              aria-checked={stream}
-              checked={stream}
-              disabled={busy}
-              onChange={(e) => enableStream(e.target.checked)}
-            />
-          </label>
-          <details>
-            <summary aria-label="사본 저장 안내">
-              <Info />
-            </summary>
-            저장 공간을 추가로 사용합니다.
-          </details>
-        </div>
+        <>
+          <div className="flex">
+            <label className="stream">
+              MP4 재생용 사본
+              <input
+                type="checkbox"
+                role="switch"
+                aria-describedby="copy-warning"
+                aria-checked={stream}
+                checked={stream}
+                disabled={busy}
+                onChange={(e) => enableStream(e.target.checked)}
+              />
+            </label>
+          </div>
+          <small id="copy-warning">
+            사본은 저장 공간을 추가로 사용합니다. 소리가 있는 MP4(H.264/AAC)는
+            사본 재생에 실패한 사례가 있습니다. 재생이 안 되면 파일 정보에서
+            원본을 다운로드하세요.
+          </small>
+        </>
       )}
       {uploads.some((row) => !row.secure) && (
         <p className="warning">

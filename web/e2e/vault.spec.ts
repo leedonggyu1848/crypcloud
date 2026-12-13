@@ -1,4 +1,5 @@
 import { captureLegacy } from "./legacy.ts";
+import { verifyHlsFallback, verifyNativeFallback } from "./mediaFallback.ts";
 import { verifyHistory } from "./history.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
@@ -115,6 +116,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await expect(page.getByText(/앞부분만 표시합니다/)).toBeVisible();
   if (process.env.E2E_VIDEO) {
     await verifyStreaming(page, process.env.E2E_VIDEO);
+    if (!process.env.E2E_CAPTURE) await verifyNativeFallback(page);
     await verifyVideoCover(page, process.env.E2E_VIDEO);
     await captureLegacy(page, url, pass, key.buffer);
     if (!process.env.E2E_CAPTURE)
@@ -190,6 +192,7 @@ async function verifyStreaming(page: Page, video: string) {
   if (process.env.E2E_CAPTURE) return;
 
   await page.keyboard.press("Escape");
+  await verifyHlsFallback(page, video);
   const openInfo = () =>
     page.getByText("video.mp4", { exact: true }).first().click();
   await openInfo();

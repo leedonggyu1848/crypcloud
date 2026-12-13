@@ -286,6 +286,34 @@ for (const action of ["return", "lock", "unlock"] as const) {
   });
 }
 
+test("oversized original offers desktop guidance without a save picker", async ({
+  page,
+}) => {
+  const { server, original } = await fixture(page.context());
+  server.file = {
+    ...original,
+    mode: "PLAIN",
+    name: "large.mp4",
+    mime: "video/mp4",
+    size: 128 * 1024 * 1024 + 1,
+    playback: crypto.randomUUID(),
+  };
+  await page.addInitScript(() =>
+    Reflect.deleteProperty(window, "showSaveFilePicker"),
+  );
+  await page.goto(process.env.E2E_ORIGIN!);
+  await button(page, "large.mp4").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();
+  await button(page, "다운로드").click();
+  await expect(dialog.getByRole("alert")).toContainText("스트리밍 저장");
+  // The fixture returns 404 for the playback manifest.
+  await button(page, "재생").click();
+  await expect(dialog.getByRole("alert")).toContainText("재생용 사본");
+  await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();
+  await expect(button(page, "원본 다운로드")).toHaveCount(0);
+});
+
 test("prior search results are display-only after an unsuccessful refresh", async ({
   page,
 }) => {
