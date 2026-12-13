@@ -30,8 +30,10 @@ public interface Entries extends JpaRepository<Entry, UUID> {
     // Keep the bind count constant regardless of the number of descendant folders.
     @org.springframework.data.jpa.repository.Query(
             "select e from Entry e where e.ownerId=?1 and e.folderId in "
-                    + "(select f.id from Folder f where f.ownerId=?1 and f.trashRoot=?2)")
-    List<Entry> findInTrashTree(String owner, UUID root);
+                    + "(select f.id from Folder f where f.ownerId=?1 and f.trashRoot in ?2)")
+    List<Entry> findInTrashTree(String owner, List<UUID> roots);
+
+    List<Entry> findByOwnerIdAndIdIn(String owner, List<UUID> ids);
 
     List<Entry> findByFolderId(UUID folderId);
 
