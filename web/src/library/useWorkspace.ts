@@ -62,6 +62,7 @@ function useOperation(refetch: () => Promise<unknown>) {
     close: () => void,
     job: (signal: AbortSignal) => Promise<unknown>,
     keep = false,
+    refresh = true,
   ) {
     if (busy) return;
     control.current = new AbortController();
@@ -81,7 +82,7 @@ function useOperation(refetch: () => Promise<unknown>) {
     } finally {
       wait(false);
       progress(0);
-      await refetch();
+      if (refresh) await refetch();
     }
   }
   return { busy, progress, notify, message, control, execute };
@@ -159,7 +160,9 @@ export function useWorkspace(logout: () => Promise<void>) {
   const input = usePanelEffects(opened, data, panel, rename, notify);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep);
-  const { open, preview, display } = usePreview(needsKey, show, run, progress);
+  const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
+    execute(close, job, keep, false);
+  const { open, preview, display } = usePreview(needsKey, show, read, progress);
   function close() {
     enableStream(false);
     show(undefined);
@@ -193,7 +196,7 @@ export function useWorkspace(logout: () => Promise<void>) {
       show("키 관리");
       return;
     }
-    void run((signal) => restore({ ...f, name: f.display }, signal, progress));
+    void read((signal) => restore({ ...f, name: f.display }, signal, progress));
   }
   const entries = useMemo(
     () => visibleEntries(data, folder, search, filter, names),
