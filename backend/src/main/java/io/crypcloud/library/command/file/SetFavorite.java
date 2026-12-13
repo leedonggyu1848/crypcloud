@@ -1,8 +1,9 @@
 package io.crypcloud.library.command.file;
 
 import io.crypcloud.access.UserAccess;
+import io.crypcloud.domain.Failure;
 import io.crypcloud.library.persistence.Entries;
-import io.crypcloud.vault.command.Vaults;
+import io.crypcloud.vault.CurrentOwner;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,17 +12,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @UserAccess
 public class SetFavorite {
-    private final Vaults vaults;
+
     private final Entries entries;
 
-    SetFavorite(Vaults vaults, Entries entries) {
-        this.vaults = vaults;
+    SetFavorite(Entries entries) {
         this.entries = entries;
     }
 
     public void execute(UUID id, long revision, boolean enabled) {
-        var owner = vaults.lock().ownerId();
-        var item = entries.editable(owner, id, revision);
+        // This operation never touches quota, the folder tree or any other entry.
+        var item =
+                entries.findLockedByIdAndOwnerId(id, CurrentOwner.id())
+                        .orElseThrow(Failure::missing);
+        item.checkEditable(revision);
         item.favorite(enabled);
     }
 }
