@@ -1,25 +1,53 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
+import * as hls from "hls.js";
+import { dashMessage } from "./dashMessage";
+import { withDash } from "./dashStream";
+
 import type { Item } from "../api/schemas";
-import type { Copy } from "./playback";
+import { PlaybackError, type Copy } from "./playback";
 import { hlsStream } from "./hls";
 import { qualitySession, type View } from "./quality";
 import Video, { type StreamFactory } from "./Video";
 
 const label = (copy: Copy) => (copy.height ? copy.height + "p" : "기본");
 
+function failure(dash: boolean, error?: PlaybackError) {
+  return dash && error
+    ? dashMessage(error)
+    : "이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.";
+}
+
+const supportedHls: StreamFactory = (playback, events) => {
+  if (!hls.default.isSupported()) throw new PlaybackError("unsupported");
+  return hlsStream(playback, events);
+};
+
+function transportLabel(transport?: "DASH" | "HLS") {
+  return transport === "HLS"
+    ? "DASH 미지원 · HLS 재생"
+    : (transport ?? "DASH 준비 중…");
+}
+
 export default function Player({
   file,
   copies: initial,
+  dash = false,
   createStream = hlsStream,
 }: {
   file: Item;
   copies: Copy[];
+  dash?: boolean;
   createStream?: StreamFactory;
 }) {
   const [view, setView] = useState<View>();
+  const [transport, setTransport] = useState<"DASH" | "HLS">();
+  const factory = useMemo(
+    () => (dash ? withDash(supportedHls, setTransport) : createStream),
+    [dash, createStream],
+  );
   useEffect(
-    () => qualitySession(file, initial, createStream, setView),
-    [file, initial, createStream],
+    () => qualitySession(file, initial, factory, setView),
+    [file, initial, factory],
   );
   // Preserve Video's playhead and play intent while an alternate is checked.
   if (!view || (!view.active && view.pending))
@@ -28,12 +56,7 @@ export default function Player({
     );
   const { active, preference, pending, failed, temporary, choose, copies } =
     view;
-  if (!active)
-    return (
-      <p role="alert">
-        이 영상의 스트리밍을 시작할 수 없습니다. 원본을 다운로드하세요.
-      </p>
-    );
+  if (!active) return <p role="alert">{failure(dash, view.error)}</p>;
   const unavailable = copies.filter((c) => failed.has(c.id));
   const quality = copies.length > 1 && (
     <div className="flex">
@@ -70,7 +93,12 @@ export default function Player({
     <Video
       source={active.stream}
       onFailure={active.onFailure}
-      quality={quality}
+      quality={
+        <>
+          {dash && <output>{transportLabel(transport)}</output>}
+          {quality}
+        </>
+      }
     />
   );
 }

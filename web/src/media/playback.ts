@@ -18,14 +18,22 @@ export type TransferSample = {
 export const MAX_PART_BYTES = 32 * 1024 * 1024;
 export const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 type Kind =
-  "auth" | "integrity" | "stale" | "limit" | "network" | "missing-copy";
+  | "auth"
+  | "integrity"
+  | "stale"
+  | "limit"
+  | "network"
+  | "missing-copy"
+  | "media"
+  | "unsupported";
 export class PlaybackError extends Error {
   readonly kind: Kind;
   readonly fatal: boolean;
   constructor(kind: Kind, cause?: unknown) {
     super("재생 사본을 불러올 수 없습니다.", { cause });
     this.kind = kind;
-    this.fatal = kind !== "network" && kind !== "missing-copy";
+    this.fatal =
+      kind !== "network" && kind !== "missing-copy" && kind !== "media";
   }
 }
 

@@ -1,5 +1,5 @@
 import { verifyRename } from "./display.ts";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
@@ -47,6 +47,7 @@ if (process.env.E2E_LEGACY) {
       )
       .toBeGreaterThan(0.1);
     await page.keyboard.press("Escape");
+    await verifyLegacyDash(page);
     await page.getByRole("button", { name: "secret.txt", exact: true }).click();
     await page.getByRole("button", { name: "미리보기", exact: true }).click();
     await expect(page.locator("pre")).toContainText("original content");
@@ -114,4 +115,26 @@ if (process.env.E2E_LEGACY) {
     await page.click('[title="키 잠금"]');
     await expect(page.locator(".dirs")).toContainText("암호화된 폴더");
   });
+}
+
+async function verifyLegacyDash(page: Page) {
+  await page.getByText("video.mp4", { exact: true }).first().click();
+  await page.getByRole("button", { name: "MPEG-DASH", exact: true }).click();
+  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  const video = page.locator(".video-player > video");
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0.1);
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 8.5;
+  });
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) =>
+        !v.seeking && v.readyState >= 2 ? v.currentTime : -1,
+      ),
+    )
+    .toBeCloseTo(8.5, 1);
+  await page.keyboard.press("Escape");
 }

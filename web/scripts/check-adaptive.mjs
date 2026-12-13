@@ -122,7 +122,7 @@ async function run(browser, variants, mode) {
     const path = url.pathname;
     if (
       path === "/scripts/adaptive.html" ||
-      /^\/assets\/[\w-]+\.js$/.test(path)
+      /^\/assets\/[\w.-]+\.js$/.test(path)
     )
       return route.fulfill({ path: join(folder, "dist", path) });
     if (path === "/api/versions/" + file.version + "/playback") {
@@ -142,7 +142,22 @@ async function run(browser, variants, mode) {
   });
   page.on("pageerror", (error) => process.stderr.write(error.stack + "\n"));
   await page.goto(origin + "/scripts/adaptive.html");
-  await page.evaluate((args) => window.mount(...args), [file, copies]);
+  await page.evaluate(
+    (args) => window.mount(...args),
+    [file, copies, process.env.DASH === "1"],
+  );
+  if (process.env.DASH === "1") {
+    await page
+      .getByText("DASH", { exact: true })
+      .or(page.getByRole("alert"))
+      .first()
+      .waitFor();
+    assert.equal(
+      await page.getByText("DASH", { exact: true }).count(),
+      1,
+      await page.locator("body").innerText(),
+    );
+  }
   if (mode === "fixed") await page.locator("select").selectOption(copies[1].id);
   if (mode === "seek") {
     await checkManual(page, copies);
