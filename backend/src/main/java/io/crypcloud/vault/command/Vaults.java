@@ -1,0 +1,78 @@
+package io.crypcloud.vault.command;
+
+import io.crypcloud.access.UserAccess;
+import io.crypcloud.domain.Failure;
+import io.crypcloud.vault.CurrentOwner;
+import io.crypcloud.vault.StorageBytes;
+import io.crypcloud.vault.domain.Vault;
+import io.crypcloud.vault.persistence.VaultRepository;
+import io.crypcloud.vault.persistence.VaultUsage;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(propagation = Propagation.MANDATORY)
+public class Vaults {
+    private final VaultRepository vaults;
+
+    private final VaultUsage usage;
+    private final long fallback;
+
+    Vaults(VaultRepository vaults, VaultUsage usage, @Value("${cloud.limit}") long fallback) {
+        this.usage = usage;
+        this.fallback = fallback;
+        this.vaults = vaults;
+    }
+
+    public record Locked(String ownerId, UUID vaultId, String keyCheck) {}
+
+    @Transactional(readOnly = true)
+    public List<String> owners() {
+        return vaults.findAllBy().stream().map(VaultRepository.Owner::ownerId).toList();
+    }
+
+    @UserAccess
+    @Transactional
+    public void registerKey(String check) {
+        var vault = acquire(owner());
+        vault.registerKey(check);
+    }
+
+    public String owner() {
+        return CurrentOwner.id();
+    }
+
+    public void initialize(String owner) {
+        usage.initialize(owner);
+    }
+
+    public void reserve(StorageBytes bytes) {
+        Failure.require(usage.reserve(owner(), bytes, fallback));
+    }
+
+    public void release(String owner, StorageBytes bytes) {
+        usage.release(owner, bytes);
+    }
+
+    public Locked lock() {
+        return lock(owner());
+    }
+
+    public Locked lock(String owner) {
+        var vault = acquire(owner);
+        return new Locked(vault.ownerId(), vault.vaultId(), vault.keyCheck());
+    }
+
+    private Vault acquire(String owner) {
+        return vaults.findByOwnerId(owner)
+                .orElseGet(
+                        () -> {
+                            initialize(owner);
+                            return vaults.findByOwnerId(owner).orElseThrow();
+                        });
+    }
+}

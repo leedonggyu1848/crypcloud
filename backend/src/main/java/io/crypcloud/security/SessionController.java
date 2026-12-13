@@ -1,7 +1,7 @@
 package io.crypcloud.security;
 
-import io.crypcloud.account.Accounts;
 import io.crypcloud.account.Identity;
+import io.crypcloud.account.command.AccountCommands;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,12 +17,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 class SessionController {
-    private final Accounts accounts;
+    private final AccountCommands accounts;
     private final Attempts attempts;
     private final boolean enabled;
 
     SessionController(
-            Accounts accounts, Attempts attempts, @Value("${cloud.signup:false}") boolean enabled) {
+            AccountCommands accounts,
+            Attempts attempts,
+            @Value("${cloud.signup:false}") boolean enabled) {
         this.accounts = accounts;
         this.attempts = attempts;
         this.enabled = enabled;

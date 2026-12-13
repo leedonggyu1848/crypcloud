@@ -1,6 +1,10 @@
 package io.crypcloud.security;
 
 import io.crypcloud.access.Role;
+import io.crypcloud.account.Identity;
+import io.crypcloud.account.command.AccountCommands;
+import io.crypcloud.account.command.Activity;
+import io.crypcloud.account.query.Accounts;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +15,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 @Configuration
@@ -28,7 +33,7 @@ class SecurityConfiguration {
 
     @Bean
     DaoAuthenticationProvider authenticationProvider(
-            io.crypcloud.account.Accounts accounts,
+            Accounts accounts,
             org.springframework.security.crypto.password.PasswordEncoder encoder) {
         var provider = new DaoAuthenticationProvider(accounts);
         provider.setPasswordEncoder(encoder);
@@ -39,9 +44,10 @@ class SecurityConfiguration {
     @Bean
     SecurityFilterChain api(
             HttpSecurity http,
-            io.crypcloud.account.Accounts accounts,
+            AccountCommands commands,
+            Accounts accounts,
             Attempts attempts,
-            io.crypcloud.account.Activity activity)
+            Activity activity)
             throws Exception {
         filters(http, accounts, attempts, activity);
         return http.authorizeHttpRequests(
@@ -70,14 +76,7 @@ class SecurityConfiguration {
                 .formLogin(
                         form ->
                                 form.loginProcessingUrl("/api/login")
-                                        .successHandler(
-                                                (req, res, a) -> {
-                                                    accounts.login(
-                                                            (io.crypcloud.account.Identity)
-                                                                    a.getPrincipal());
-                                                    res.setStatus(
-                                                            HttpServletResponse.SC_NO_CONTENT);
-                                                })
+                                        .successHandler(loginHandler(commands))
                                         .failureHandler(
                                                 (req, res, e) ->
                                                         res.setStatus(
@@ -107,11 +106,16 @@ class SecurityConfiguration {
                 .build();
     }
 
+    private AuthenticationSuccessHandler loginHandler(AccountCommands commands) {
+        return (req, res, authentication) -> {
+            var day = commands.login((Identity) authentication.getPrincipal());
+            StorageActivity.mark(req, day);
+            res.setStatus(HttpServletResponse.SC_NO_CONTENT);
+        };
+    }
+
     private void filters(
-            HttpSecurity http,
-            io.crypcloud.account.Accounts accounts,
-            Attempts attempts,
-            io.crypcloud.account.Activity activity) {
+            HttpSecurity http, Accounts accounts, Attempts attempts, Activity activity) {
         http.addFilterBefore(
                         new SessionGuard(accounts),
                         org.springframework.security.web.csrf.CsrfFilter.class)

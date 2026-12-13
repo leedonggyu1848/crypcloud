@@ -14,8 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.crypcloud.account.Accounts;
-import io.crypcloud.account.Activity;
+import io.crypcloud.account.command.Activity;
+import io.crypcloud.account.query.Accounts;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -39,6 +39,7 @@ class StorageIsolationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired Accounts accounts;
+    @Autowired io.crypcloud.account.command.AccountCommands commands;
     @Autowired DSLContext db;
     @MockitoSpyBean Activity activity;
     private static final String PASS = "test-password-only";
@@ -49,7 +50,7 @@ class StorageIsolationTest {
     private static final String LIBRARY = "/api/library";
 
     private MockHttpSession login(String name) throws Exception {
-        if (!"admin".equals(name)) accounts.signup(name, PASS);
+        if (!"admin".equals(name)) commands.signup(name, PASS);
         return (MockHttpSession)
                 mvc.perform(
                                 post("/api/login")
@@ -183,6 +184,20 @@ class StorageIsolationTest {
         mvc.perform(get(LIBRARY).session(owner)).andExpect(content().json(library));
         mvc.perform(get(UPLOADS + "/" + draft).session(owner))
                 .andExpect(jsonPath("$.published").value(false));
+    }
+
+    @Test
+    void repeatedReadsOnlyRecordActivityOncePerUtcDay() throws Exception {
+        var session = login("daily-reader");
+        var owner = accounts.loadUserByUsername("daily-reader").getUsername();
+        mvc.perform(get(LIBRARY).session(session)).andExpect(status().isOk());
+        mvc.perform(get("/api/directories").session(session)).andExpect(status().isOk());
+        org.mockito.Mockito.verify(activity).record(owner, 0, 0);
+        session.setAttribute(
+                StorageActivity.RECORDED_DAY, LocalDate.now(ZoneOffset.UTC).minusDays(1));
+        mvc.perform(get(LIBRARY).session(session)).andExpect(status().isOk());
+        mvc.perform(get(LIBRARY).session(session)).andExpect(status().isOk());
+        org.mockito.Mockito.verify(activity, org.mockito.Mockito.times(2)).record(owner, 0, 0);
     }
 
     @Test

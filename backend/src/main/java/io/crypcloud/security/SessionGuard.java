@@ -1,7 +1,7 @@
 package io.crypcloud.security;
 
-import io.crypcloud.account.Accounts;
 import io.crypcloud.account.Identity;
+import io.crypcloud.account.query.Accounts;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

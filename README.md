@@ -53,7 +53,7 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 
 ## 구조
 
-백엔드와 웹에서 같은 도메인 이름을 사용한다. 예를 들어 업로드 재개 동작을 수정할 때는 웹의 [resume.ts](web/src/transfer/resume.ts)와 서버의 [Transfers.java](backend/src/main/java/io/crypcloud/transfer/Transfers.java)를 함께 확인한다.
+백엔드와 웹에서 같은 도메인 이름을 사용한다. 예를 들어 업로드 재개 동작을 수정할 때는 웹의 [resume.ts](web/src/transfer/resume.ts)와 서버의 [TransferQueries.java](backend/src/main/java/io/crypcloud/transfer/query/TransferQueries.java)를 함께 확인한다.
 
 ### 백엔드
 
@@ -69,7 +69,7 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 | [storage](backend/src/main/java/io/crypcloud/storage) | ObjectStore 포트, 로컬 디스크와 AWS SDK S3 구현 |
 | [db/migration](backend/src/main/resources/db/migration) | Flyway 마이그레이션과 jOOQ 코드 생성의 기준 스키마 |
 
-`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 [UploadPublication](backend/src/main/java/io/crypcloud/transfer/UploadPublication.java)이 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
+`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 [UploadPublication](backend/src/main/java/io/crypcloud/transfer/command/UploadPublication.java)이 소유자별 잠금을 획득하고 `LibraryWrites.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
 
 각 기능 안에서 컨트롤러는 요청과 응답을 처리하고 서비스는 권한·트랜잭션과 작업 순서를 관리한다. 상태 변경 규칙은 엔티티와 값 객체에 둔다. 도메인에서 발생한 `Failure`는 [FailureAdvice](backend/src/main/java/io/crypcloud/security/FailureAdvice.java)가 HTTP 오류로 변환한다. [LayersTest](backend/src/test/java/io/crypcloud/LayersTest.java)가 컨트롤러의 영속성 직접 접근, 서비스의 HTTP 의존, 리포지토리의 서비스 역참조와 쿼리 작성 방식을 검사한다.
 
@@ -77,11 +77,30 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 
 `backend`에서 `./gradlew clean check bootJar`를 실행하면 [GenerateSchema](backend/src/codegen/java/GenerateSchema.java)가 PostgreSQL 호환 모드의 임시 H2에 Flyway 마이그레이션을 적용하고 `build/generated/jooq`에 타입을 생성한다. 생성 결과는 커밋하지 않는다. 이 과정은 운영 DB에 연결하지 않는다. PostgreSQL의 잠금과 동시 쓰기 동작은 `scripts/integration.sh`에서 별도로 검증한다.
 
-파일과 폴더를 편집할 때는 `FileController → FileEdits`, `FolderController → FolderEdits` 순으로 요청을 처리한다. 파일의 휴지통 이동과 복원은 `FileTrash`, 폴더는 `FolderTrash`가 담당한다. `Library`는 목록 조회와 전송 모듈이 사용하는 예약·게시·현재 버전 검증을 맡는다.
+#### 조회와 변경의 분리 (CQRS)
 
-`Transfers`는 업로드 시작·진행 조회·취소를, `PlaybackCopies`는 재생 사본 조회·생성 시작·삭제를 담당한다. 전송 API는 업로드, 콘텐츠, 재생 사본, 버전 이력, 영구 삭제 컨트롤러로 나뉜다. 기존 API 경로와 OpenAPI 태그는 유지한다.
+`account`, `library`, `transfer`, `vault`는 PostgreSQL 하나를 공유한다. 조회는 같은 DB에서 커밋된 결과를 바로 읽는다. 조회용 테이블을 별도로 동기화하지 않는다.
 
-[PartWriter](backend/src/main/java/io/crypcloud/transfer/PartWriter.java)는 조각과 썸네일을 저장하고, [VersionHistory](backend/src/main/java/io/crypcloud/transfer/VersionHistory.java)는 이전 버전 조회·복원과 교체된 원본의 만료 처리를 맡는다. 두 서비스는 소유자 범위의 조회와 잠금에 `ContentReader`를 사용한다.
+| 패키지 | 책임 | 예시 |
+|---|---|---|
+| `command` | 변경 요청 검증, 잠금, 트랜잭션과 작업 순서 | [파일 이동](backend/src/main/java/io/crypcloud/library/command/file/MoveFiles.java), [원본 게시](backend/src/main/java/io/crypcloud/transfer/command/UploadPublication.java) |
+| `query` | 읽기 전용 트랜잭션, jOOQ 조회와 DTO 매핑 | [파일 페이지](backend/src/main/java/io/crypcloud/library/query/file/LibraryQueries.java), [폴더 목록](backend/src/main/java/io/crypcloud/library/query/folder/FolderViews.java), [버전·진행률](backend/src/main/java/io/crypcloud/transfer/query/TransferQueries.java) |
+| `domain` | 엔티티 상태 전이와 공유 값 객체 | [파일](backend/src/main/java/io/crypcloud/library/domain/Entry.java), [원본](backend/src/main/java/io/crypcloud/transfer/domain/Original.java) |
+| `persistence` | 변경을 위한 JPA 리포지토리, 조건부·일괄 쓰기 | [버전별 일괄 변경](backend/src/main/java/io/crypcloud/library/persistence/EntryBatch.java), [용량 예약](backend/src/main/java/io/crypcloud/vault/persistence/VaultUsage.java) |
+
+[경계 검사](backend/src/test/java/io/crypcloud/CqrsTest.java)는 조회와 명령 간 상호 참조, 조회 코드의 엔티티 접근과 쓰기·잠금 호출, 트랜잭션과 HTTP 메서드 방향을 검사한다. 변경을 결정할 때 필요한 현재 상태는 명령 쪽에서 직접 확인한다. 예를 들어 파일 일괄 이동은 대상 폴더에 이미 있는 같은 버전을 제외하고 한 번에 갱신한 뒤 실패한 ID만 입력 순서로 반환한다. 휴지통 일괄 변경은 한 건이라도 불일치하면 전체를 롤백한다.
+
+저장소는 계정 생성 시 준비한다. 저장소가 없는 사용자의 목록 조회는 404를 반환한다. 로그인과 다운로드 사용량은 조회 트랜잭션과 분리해 기록한다. 같은 세션에서 UTC 날짜가 바뀌면 첫 성공 요청에 일별 활동을 다시 기록하며 다운로드한 바이트는 매번 합산한다.
+
+#### 성능 측정
+
+Java 21, Python 3, Docker가 있는 환경에서 저장소 루트의 [벤치마크](scripts/benchmark-cqrs.py)를 실행한다. 비교할 JAR을 인자 순서대로 실행하며 각 JAR에 새 PostgreSQL 17 컨테이너를 사용한다.
+
+```sh
+python3 scripts/benchmark-cqrs.py /path/to/before.jar backend/build/libs/crypcloud.jar
+```
+
+폴더 3,000개와 파일 10,000개를 준비한다. 폴더 목록과 파일 첫 페이지 200개를 읽는 요청, 파일 500개를 루트와 하위 폴더 사이에서 이동하는 요청을 각각 10회 예열하고 30회 측정한다. 출력은 단일 세션의 HTTP 응답 시간 중앙값·p95와 `pg_stat_statements`의 요청당 SELECT·파일 UPDATE 횟수다. 두 버전을 비교할 때는 같은 호스트에서 다른 빌드와 테스트가 끝난 뒤 실행한다.
 
 ### 웹
 

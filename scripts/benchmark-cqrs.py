@@ -1,0 +1,220 @@
+"""Compare local boot jars with identical fixtures, each on a disposable PostgreSQL 17."""
+
+import argparse
+import http.client
+import json
+import os
+import secrets
+import socket
+import statistics
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlencode
+
+WARMUP = 10
+SAMPLES = 30
+
+FIXTURE = """
+CREATE EXTENSION pg_stat_statements;
+INSERT INTO folder(id,owner_id,name,revision)
+SELECT md5('dir'||i)::uuid,'admin','D'||i,0 FROM generate_series(1,3000)i;
+INSERT INTO entry(id,owner_id,name,current_id,revision,modified)
+SELECT md5('file'||i)::uuid,'admin','F'||i,md5('ver'||i)::uuid,0,now()
+FROM generate_series(1,10000)i;
+INSERT INTO original(id,owner_id,entry_id,expected,mode,size_bytes,mime,name,state,thumbnail_bytes)
+SELECT current_id,'admin',id,0,'PLAIN',1,'text/plain',name,'ACTIVE',0 FROM entry;
+UPDATE vault SET used_bytes=10000 WHERE owner_id='admin';
+ANALYZE;
+"""
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+def local_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class Client:
+    def __init__(self, port):
+        self.http = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        self.headers = {}
+
+    def send(self, path, body=None, content="application/json", expected=200):
+        self.http.request(
+            "POST" if body else "GET",
+            "/api/" + path,
+            body,
+            dict(self.headers, **{"Content-Type": content}),
+        )
+        res = self.http.getresponse()
+        data = res.read()
+        if res.status != expected:
+            raise RuntimeError(f"{path} returned HTTP {res.status}")
+        cookie = res.getheader("Set-Cookie")
+        if cookie:
+            self.headers["Cookie"] = cookie.split(";")[0]
+        return data
+
+    def login(self, password, server):
+        for _ in range(120):
+            if server.poll() is not None:
+                raise RuntimeError("Server exited before login")
+            try:
+                session = json.loads(self.send("session"))
+                break
+            except ConnectionRefusedError:
+                self.http.close()
+                time.sleep(0.5)
+        else:
+            raise TimeoutError("Server startup timed out")
+        self.headers["X-CSRF-TOKEN"] = session["csrf"]
+        self.send(
+            "login",
+            urlencode({"username": "admin", "password": password}),
+            "application/x-www-form-urlencoded",
+            204,
+        )
+        self.headers["X-CSRF-TOKEN"] = json.loads(self.send("session"))["csrf"]
+
+
+def measure(sql, client):
+    sql(FIXTURE)
+    ids = sql("SELECT id FROM entry ORDER BY id LIMIT 500").splitlines()
+    folder = sql("SELECT id FROM folder ORDER BY id LIMIT 1")
+    for kind in ["browse", "move"]:
+        samples = []
+        for i in range(WARMUP + SAMPLES):
+            if i == WARMUP:
+                sql("SELECT pg_stat_statements_reset()")
+            path = "library"
+            body = None
+            if kind == "move":
+                path = "files/move" + ("" if i % 2 else "?folderId=" + folder)
+                body = json.dumps([{"id": x, "revision": i} for x in ids])
+            start = time.perf_counter()
+            data = client.send(path, body)
+            elapsed = (time.perf_counter() - start) * 1000
+            result = json.loads(data)
+            if kind == "browse":
+                if len(result["folders"]) != 3000 or len(result["files"]) != 200:
+                    raise ValueError("Incomplete page")
+            elif result != []:
+                raise ValueError("Move returned failed entries")
+            if i >= WARMUP:
+                samples.append(elapsed)
+        selects, updates = sql(
+            """
+          SELECT coalesce(sum(calls) FILTER (WHERE query ~* '^select '),0),
+            coalesce(sum(calls) FILTER (WHERE query ~* '^update "entry" '),0)
+          FROM pg_stat_statements WHERE query NOT LIKE '%pg_stat_statements%'
+        """
+        ).split("|")
+        print(
+            f"{kind} median={statistics.median(samples):.2f}ms p95={statistics.quantiles(samples,n=100,method='inclusive')[94]:.2f}ms "
+            f"selects/request={int(selects)/SAMPLES:.2f} entry_updates/request={int(updates)/SAMPLES:.2f}",
+            flush=True,
+        )
+    changed = sql(
+        f"SELECT count(*) FROM entry WHERE revision={SAMPLES+WARMUP} AND folder_id IS NULL"
+    )
+    if int(changed) != len(ids):
+        raise ValueError("Unexpected final revisions")
+
+
+def run(jar, work):
+    print(jar, flush=True)
+    password = secrets.token_hex(24)
+    db = docker(
+        "run",
+        "--rm",
+        "-d",
+        "-p",
+        "127.0.0.1::5432",
+        "-e",
+        "POSTGRES_PASSWORD=" + password,
+        "-e",
+        "POSTGRES_USER=crypcloud",
+        "postgres:17",
+        "-c",
+        "shared_preload_libraries=pg_stat_statements",
+    )
+
+    def sql(statement):
+        return docker(
+            "exec",
+            db,
+            "psql",
+            "-U",
+            "crypcloud",
+            "-At",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-c",
+            statement,
+        )
+
+    try:
+        db_port = docker("port", db, "5432/tcp").split(":")[-1]
+        port = local_port()
+        env = dict(
+            os.environ,
+            DATABASE_URL=f"jdbc:postgresql://127.0.0.1:{db_port}/crypcloud",
+            DB_USER="crypcloud",
+            DB_PASSWORD=password,
+            SERVER_PORT=str(port),
+            SERVER_ADDRESS="127.0.0.1",
+            COOKIE_SECURE="false",
+            ADMIN_PASSWORD=password,
+            DATA_DIR=work,
+            STORAGE="local",
+        )
+        for _ in range(60):
+            if (
+                subprocess.run(
+                    [
+                        "docker",
+                        "exec",
+                        db,
+                        "pg_isready",
+                        "-h",
+                        "127.0.0.1",
+                        "-U",
+                        "crypcloud",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            ):
+                break
+            time.sleep(0.5)
+        else:
+            raise TimeoutError("Database startup timed out")
+        with subprocess.Popen(
+            ["java", "-jar", str(jar.resolve())],
+            env=env,
+            cwd=work,
+            stdout=subprocess.DEVNULL,
+        ) as server:
+            client = Client(port)
+            try:
+                client.login(password, server)
+                measure(sql, client)
+            finally:
+                client.http.close()
+                server.terminate()
+    finally:
+        docker("stop", db)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jars", type=Path, nargs="+")
+    for jar in parser.parse_args().jars:
+        with tempfile.TemporaryDirectory() as work:
+            run(jar, work)
