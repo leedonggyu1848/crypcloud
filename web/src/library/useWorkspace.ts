@@ -141,7 +141,7 @@ function usePreview(
       if (!blob) return;
       const mime = blob.type;
       if (mime.startsWith("text/") || mime === "application/json")
-        display({ text: await blob.slice(0, 100000).text(), mime });
+        display({ text: await blob.text(), mime });
       else if (
         /^image\/(png|webp|jpeg|avif|gif)$/.test(mime) ||
         mime.startsWith("video/")
