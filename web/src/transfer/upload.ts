@@ -30,6 +30,7 @@ export async function upload(
           secure,
           signal,
           progress,
+          vaultId,
           replace,
           key,
         );
@@ -53,6 +54,7 @@ async function cancelFailed(
   }
 }
 function plan(
+  signal: AbortSignal,
   previous: Awaited<ReturnType<typeof recover>>,
   version: string,
   checkpoint?: string,
@@ -68,16 +70,13 @@ function plan(
   let fingerprint =
     previous?.fingerprint ?? checkpoint?.slice(0, checkpoint.lastIndexOf(":"));
   const persist = async (index?: number, digest?: string) => {
-    if (
-      checkpoint?.startsWith("crypcloud:pending:v2:") &&
-      index !== undefined &&
-      index >= attempted
-    ) {
+    if (checkpoint && index !== undefined && index >= attempted) {
       fingerprint = await sha(
         new TextEncoder().encode(JSON.stringify([fingerprint, digest])).buffer,
       );
       attempted = index + 1;
     }
+    signal.throwIfAborted();
     if (checkpoint)
       localStorage.setItem(
         checkpoint,
@@ -98,12 +97,15 @@ async function sendFile(
   secure: boolean,
   signal: AbortSignal,
   progress: (n: number) => void,
+  vaultId: string,
   replace?: Item,
   checkpoint?: string,
 ) {
   const mode = secure ? "ENCRYPTED" : "PLAIN";
   const mime = file.type || "application/octet-stream";
-  const previous = checkpoint ? await recover(checkpoint, signal) : undefined;
+  const previous = checkpoint
+    ? await recover(checkpoint, signal, vaultId)
+    : undefined;
   if (previous?.published) {
     localStorage.removeItem(checkpoint!);
     return previous.version;
@@ -117,7 +119,12 @@ async function sendFile(
       replace,
     ));
   const count = Math.ceil(file.size / CHUNK);
-  const { salt, first, ranges, persist } = plan(previous, version, checkpoint);
+  const { salt, first, ranges, persist } = plan(
+    signal,
+    previous,
+    version,
+    checkpoint,
+  );
   try {
     await persist();
     await sendParts({

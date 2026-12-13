@@ -143,7 +143,10 @@ export default function Workspace({
   const status = <Status {...state} />;
   return (
     <MotionConfig reducedMotion="user">
-      <div className={"workspace " + (compact ? "compact" : "")}>
+      <div
+        aria-busy={busy}
+        className={"workspace " + (compact ? "compact" : "")}
+      >
         <Sidebar admin={admin} {...state} />{" "}
         <main
           className="library"

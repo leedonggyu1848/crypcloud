@@ -10,6 +10,7 @@ spring:
     hibernate.ddl-auto: validate
   threads.virtual.enabled: true
 server:
+  forward-headers-strategy: none
   port: ${PORT:8080}
   servlet:
     session:

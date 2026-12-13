@@ -3,9 +3,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout as endSession } from "./api/generated/client";
 import { request, setCsrf } from "./api/http";
 import { lock } from "./vault/keys";
+import { clearCheckpoints } from "./transfer/checkpointKeys";
 import Access from "./Access";
 const Workspace = lazy(() => import("./library/Workspace"));
 const Admin = lazy(() => import("./admin/Admin"));
+
+const adminRoute = location.hash === "#admin";
+function navigate() {
+  if ((location.hash === "#admin") === adminRoute) return;
+  if (document.querySelector('.workspace[aria-busy="true"]')) {
+    history.replaceState(null, "", location.pathname + location.search);
+    return;
+  }
+  location.reload();
+}
 
 const sessions =
   typeof BroadcastChannel !== "undefined"
@@ -38,22 +49,29 @@ export default function App() {
     },
   });
   useEffect(() => {
+    clearCheckpoints();
     const clear = (event: Event) => {
-      if (event.type === "expired") sessionStorage.setItem("expired", "1");
+      window.dispatchEvent(new Event("session-reset"));
+      clearCheckpoints(identity.current);
+
       document.querySelectorAll("video,audio").forEach((el) => {
         if (el instanceof HTMLMediaElement) el.pause();
       });
       lock();
       client.clear();
-      location.reload();
+      try {
+        if (event.type === "expired") sessionStorage.setItem("expired", "1");
+      } finally {
+        location.reload();
+      }
     };
     window.addEventListener("expired", clear);
-    window.addEventListener("hashchange", clear);
+    window.addEventListener("hashchange", navigate);
     window.addEventListener("signed-out", clear);
     sessions?.addEventListener("message", clear);
     return () => {
       window.removeEventListener("expired", clear);
-      window.removeEventListener("hashchange", clear);
+      window.removeEventListener("hashchange", navigate);
       window.removeEventListener("signed-out", clear);
       sessions?.removeEventListener("message", clear);
     };
@@ -86,7 +104,7 @@ export default function App() {
     const admin = session.data.admin;
     return (
       <Suspense fallback="불러오는 중…">
-        {location.hash === "#admin" ? (
+        {adminRoute ? (
           admin ? (
             <Admin logout={logout} self={session.data.accountId} />
           ) : (

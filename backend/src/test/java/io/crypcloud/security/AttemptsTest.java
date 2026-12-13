@@ -15,7 +15,10 @@ class AttemptsTest {
         var limits = new Attempts(clock, 10, 2, 1);
         var ticket = limits.reserve(false, "a", " Name ");
         assertThat(ticket.retry()).isZero();
-        assertThat(limits.reserve(false, "b", "name").retry()).isEqualTo(10);
+        assertThat(limits.reserve(false, "a", "name").retry()).isEqualTo(10);
+        assertThat(limits.reserve(false, "b", "name").retry()).isZero();
+        assertThat(limits.reserve(true, "a", "name").retry()).isZero();
+        assertThat(limits.reserve(true, "a", " NAME ").retry()).isEqualTo(10);
         assertThat(limits.reserve(true, "b", "name").retry()).isZero();
         ticket.success().run();
         assertThat(limits.reserve(false, "a", "name").retry()).isZero();

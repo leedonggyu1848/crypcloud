@@ -31,6 +31,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         })
 @AutoConfigureMockMvc
 class AccountsTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    org.springframework.security.crypto.password.PasswordEncoder encoder;
+
     @Autowired MockMvc mvc;
     @Autowired DSLContext db;
     @Autowired ObjectMapper json;
@@ -182,7 +185,7 @@ class AccountsTest {
             mvc.perform(get("/api" + endpoint).session(admin)).andExpect(status().isNotFound());
         }
         mvc.perform(change(admin, path, 1, ",\"status\":\"SUSPENDED\"")).andExpect(status().isOk());
-        mvc.perform(login("member")).andExpect(status().isUnauthorized());
+        verifySuspendedLogin();
         mvc.perform(get("/api/library").session(member)).andExpect(status().isUnauthorized());
         mvc.perform(change(admin, path, 2, ",\"status\":\"ACTIVE\",\"resetQuota\":true"))
                 .andExpect(status().isOk());
@@ -267,5 +270,22 @@ class AccountsTest {
         mvc.perform(login("UNKNOWN"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"));
+        mvc.perform(
+                        login("unknown")
+                                .with(
+                                        request -> {
+                                            request.setRemoteAddr("192.0.2.2");
+                                            return request;
+                                        }))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private void verifySuspendedLogin() throws Exception {
+        org.mockito.Mockito.clearInvocations(encoder);
+        mvc.perform(login("member")).andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verify(encoder)
+                .matches(
+                        org.mockito.ArgumentMatchers.eq(PASS),
+                        org.mockito.ArgumentMatchers.anyString());
     }
 }

@@ -46,11 +46,12 @@ final class Attempts {
             buckets.values().removeIf(b -> b.end <= now);
             cleanup = now + window;
         }
-        String prefix = signup ? "signup" : "login";
-        var source = bucket(prefix + "/ip/" + address, now);
+        String prefix = (signup ? "signup" : "login") + "/ip/" + address;
+        var source = bucket(prefix, now);
         if (source.count >= perSource) return blocked(source, now);
         String name = Accounts.normalize(login);
-        var identity = bucket(prefix + "/id/" + (name.length() > 32 ? "invalid" : name), now);
+        // A single source must not exhaust another source's retries for the same login.
+        var identity = bucket(prefix + "/id/" + (name.length() > 32 ? "<invalid>" : name), now);
         if (identity.count >= perLogin) return blocked(identity, now);
         source.count++;
         identity.count++;

@@ -1,5 +1,8 @@
 let account = "";
 let csrf = "";
+export function activeAccount() {
+  return account;
+}
 export function setCsrf(value: string, id = "") {
   account = id;
   csrf = value;

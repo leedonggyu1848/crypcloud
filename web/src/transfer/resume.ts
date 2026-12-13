@@ -1,13 +1,12 @@
 import { checkpointSchema } from "../api/schemas";
 import { uploadProgress } from "../api/generated/client";
-import { ApiError } from "../api/http";
+import { activeAccount, ApiError } from "../api/http";
 
-const prefix = "crypcloud:pending:";
+import { vaultPrefix } from "./checkpointKeys";
 const ttl = 24 * 3600 * 1000;
-
-export function prune() {
+export function prune(vault: string) {
   for (const name of Object.keys(localStorage)) {
-    if (!name.startsWith(prefix)) continue;
+    if (!name.startsWith(vaultPrefix(vault))) continue;
     try {
       if (
         Date.now() -
@@ -22,7 +21,8 @@ export function prune() {
   }
 }
 
-export async function recover(key: string, signal: AbortSignal) {
+export async function recover(key: string, signal: AbortSignal, vault: string) {
+  if (!activeAccount() || !key.startsWith(vaultPrefix(vault))) return undefined;
   const value = localStorage.getItem(key);
   if (!value) return undefined;
   const record = checkpointSchema.parse(JSON.parse(value));
@@ -44,18 +44,20 @@ export async function recover(key: string, signal: AbortSignal) {
 
 export async function withCheckpoint(
   file: File,
-  target: unknown,
+  target: readonly [string, ...unknown[]],
   signal: AbortSignal,
   chunk: number,
   sha: (data: ArrayBuffer) => Promise<string>,
   start: (key?: string) => Promise<string>,
 ) {
-  if (file.size <= chunk || !navigator.locks) return start();
-  prune();
+  const [vault] = target;
+  if (file.size <= chunk || !navigator.locks || !activeAccount() || !vault)
+    return start();
+  prune(vault);
   const identity = [target, file.name, file.size, file.type];
   const hash = (data: unknown) =>
     sha(new TextEncoder().encode(JSON.stringify(data)).buffer);
-  const base = prefix + "v2:" + (await hash(identity));
+  const base = vaultPrefix(vault) + (await hash(identity));
   return navigator.locks.request(base, { ifAvailable: true }, async (lock) => {
     if (!lock) throw Error("같은 파일이 다른 탭에서 전송 중입니다.");
     const candidates = Object.keys(localStorage).filter((k) =>
@@ -76,20 +78,6 @@ export async function withCheckpoint(
         ]);
       }
       if (chain === record.fingerprint) return start(key);
-    }
-    // Old checkpoints used a whole-file digest as their storage key.
-    if (
-      Object.keys(localStorage).some(
-        (k) => k.startsWith(prefix) && !k.startsWith(prefix + "v2:"),
-      )
-    ) {
-      const hashes = [];
-      for (let i = 0; i < file.size; i += chunk) {
-        signal.throwIfAborted();
-        hashes.push(await sha(await file.slice(i, i + chunk).arrayBuffer()));
-      }
-      const legacy = prefix + (await hash([...identity, hashes]));
-      if (localStorage.getItem(legacy)) return start(legacy);
     }
     return start(base + ":" + crypto.randomUUID());
   });

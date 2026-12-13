@@ -47,6 +47,17 @@ async function encrypted(p: Page) {
     mimeType: "text/plain",
     buffer: Buffer.from("private data"),
   });
+  await p.route(
+    "**/parts/0",
+    async (route) => {
+      await p.evaluate(() => {
+        location.hash = "admin";
+      });
+      await p.waitForFunction(() => !location.hash);
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await click(p, "1개 업로드");
   await expect(
     p.getByText("member.txt", { exact: true }).first(),
@@ -74,8 +85,32 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   expect((await tab.request.get(origin + "/api/admin/accounts")).status()).toBe(
     403,
   );
+  const checkpoint = await page.evaluate(async () => {
+    const session = await fetch("/api/session");
+    const account: unknown = await session.json();
+    if (
+      !account ||
+      typeof account !== "object" ||
+      !("accountId" in account) ||
+      typeof account.accountId !== "string"
+    )
+      throw Error("Missing account");
+    const key = "crypcloud:pending:v3:" + account.accountId + ":vault:test";
+    localStorage.setItem(key, "test");
+    localStorage.setItem("crypcloud:pending:v3:other:vault:test", "keep");
+    return key;
+  });
   await page.click("[title=로그아웃]");
   await expect(tab.locator("[name=password]")).toBeVisible();
+  expect(
+    await tab.evaluate(
+      (key) => [
+        localStorage.getItem(key),
+        localStorage.getItem("crypcloud:pending:v3:other:vault:test"),
+      ],
+      checkpoint,
+    ),
+  ).toEqual([null, "keep"]);
   await tab.close();
   await signup(page, name + "b");
   expect((await page.request.get(part)).status()).toBe(404);
@@ -91,7 +126,16 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
     .toBeLessThanOrEqual(375);
   await page.getByRole("button", { name: "최근 30일" }).press("Enter");
   await page.getByLabel("아이디 검색").fill(name);
+  const from = await page.getByLabel("시작일").inputValue();
+  const to = await page.getByLabel("종료일").inputValue();
+  expect(Date.parse(to) - Date.parse(from)).toBe(29 * 86400000);
+  const detail = page.waitForResponse((r) =>
+    /\/api\/admin\/accounts\/[^/]+\/usage\?/.test(r.url()),
+  );
   await click(page, name);
+  const params = new URL((await detail).url()).searchParams;
+  expect([params.get("from"), params.get("to")]).toEqual([from, to]);
+  await expect(page.locator("table tbody tr")).toHaveCount(30);
   await expect(page.locator("dd").nth(6)).toHaveText("1건");
   page.on("dialog", (dialog) => dialog.accept());
   await page.route("**/api/admin/accounts/*", async (route) => {

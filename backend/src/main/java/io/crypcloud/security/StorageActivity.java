@@ -35,6 +35,14 @@ class StorageActivity extends OncePerRequestFilter {
                 "GET".equals(req.getMethod()) && path.contains("/parts/") && length != null
                         ? Long.parseLong(length)
                         : 0;
-        activity.record(user.getUsername(), 0, bytes);
+        try {
+            activity.record(user.getUsername(), 0, bytes);
+        } catch (org.springframework.dao.DataAccessException
+                | org.springframework.transaction.TransactionException
+                | org.jooq.exception.DataAccessException failure) {
+            // The storage operation has already succeeded. Do not cause a retry or log SQL values.
+            org.slf4j.LoggerFactory.getLogger(StorageActivity.class)
+                    .warn("Storage metrics unavailable ({})", failure.getClass().getSimpleName());
+        }
     }
 }
