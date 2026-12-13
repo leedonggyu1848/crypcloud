@@ -36,13 +36,18 @@ public class MoveFiles {
         var ids = files.stream().map(Revision::id).distinct().toList();
         require(ids.size() == files.size());
         if (folderId != null) folders.active(owner, folderId);
-        // Under the vault lock, skip only exact live revisions already at this destination.
+        if (files.isEmpty()) return List.of();
+        // The common path moves every row. Only reconcile missing RETURNING rows.
+        var skipped = Set.copyOf(batch.move(owner, folderId, files));
+        if (skipped.isEmpty()) return List.of();
         var unchanged =
                 Set.copyOf(
                         entries
                                 .findByOwnerIdAndFolderIdAndIdInAndCurrentIdIsNotNullAndTrashedIsNull(
-                                        owner, folderId, ids));
-        var pending = files.stream().filter(file -> !unchanged.contains(file)).toList();
-        return pending.isEmpty() ? List.of() : batch.move(owner, folderId, pending);
+                                        owner, folderId, List.copyOf(skipped)));
+        return files.stream()
+                .filter(file -> skipped.contains(file.id()) && !unchanged.contains(file))
+                .map(Revision::id)
+                .toList();
     }
 }
