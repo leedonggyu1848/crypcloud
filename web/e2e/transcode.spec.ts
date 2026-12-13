@@ -1,13 +1,21 @@
 import { test, expect, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
 const origin = process.env.E2E_ORIGIN!;
 const click = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true }).click();
+
+async function library(p: Page) {
+  return snapshotSchema.parse(
+    await (await p.request.get(origin + "/api/library")).json(),
+  );
+}
 
 function canEncodeAudio(p: Page) {
   return p.evaluate(
@@ -24,11 +32,21 @@ function canEncodeAudio(p: Page) {
   );
 }
 
+test("encrypted silent VP9 publishes a protected copy, seeks and preserves original", async ({
+  page: p,
+}, info) => {
+  await prepare(p);
+  const path = info.outputPath("silent.webm");
+  sample(path, "libvpx-vp9", 12);
+  await verifyEncrypted(p, path, "silent.webm", /vp9.*무음.*H\.264.*변환/);
+});
+
 test("encrypted VP9 and Opus playback seeks and preserves original", async ({
   page: p,
 }, info) => {
   test.setTimeout(90000);
   await prepare(p);
+  test.skip(!(await canEncodeAudio(p)), "AAC encoder unavailable");
   const path = info.outputPath("audio.webm");
   execFileSync("ffmpeg", [
     "-loglevel",
@@ -53,12 +71,23 @@ test("encrypted VP9 and Opus playback seeks and preserves original", async ({
     "libopus",
     path,
   ]);
-  const supportsAAC = await canEncodeAudio(p);
+  await verifyEncrypted(p, path, "audio.webm", /vp9.*opus.*H\.264.*변환/);
+});
+
+async function verifyEncrypted(
+  p: Page,
+  path: string,
+  name: string,
+  advice: RegExp,
+) {
+  const uploads = new Map<string, Buffer>();
+
   const original = await readFile(path);
   const leaks: string[] = [];
   p.on("request", (r) => {
     if (r.method() !== "PUT") return;
     const body = r.postDataBuffer();
+    if (body) uploads.set(new URL(r.url()).pathname, body);
     if (
       r.url().includes("thumbnail") ||
       body?.includes(original.subarray(0, 64)) ||
@@ -66,23 +95,49 @@ test("encrypted VP9 and Opus playback seeks and preserves original", async ({
     )
       leaks.push(r.url());
   });
-  await click(p, "업로드");
-  await p.locator("input[type=file]").setInputFiles(path);
-  await p.getByRole("switch").check();
-  if (!supportsAAC) {
-    await expect(p.getByText(/원본만 저장/)).toBeVisible();
-    return;
-  }
-  await expect(p.getByText(/vp9.*opus.*H.264.*변환/)).toBeVisible();
+  await select(p, path);
+  await expect(p.getByText(advice)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByRole("dialog")).toHaveCount(0, { timeout: 30000 });
-  const library = async () =>
-    snapshotSchema.parse(
-      await (await p.request.get(origin + "/api/library")).json(),
-    );
-  expect((await library()).files[0]?.playback).toBeTruthy();
+  const { files } = await library(p);
+  expect(files).toHaveLength(1);
+  const item = files[0]!;
+  expect(item).toMatchObject({ mode: "ENCRYPTED", thumbnail: false });
+  expect(item.name).not.toContain(name);
+  expect(item.playback).toBeTruthy();
+  expect(item.playback).not.toBe(item.version);
+  for (const [id, count] of [
+    [item.version, 1],
+    [item.playback, 4],
+  ] as const) {
+    const base = origin + "/api/versions/" + id;
+    const description = await p.request.get(base);
+    expect(description.ok()).toBe(true);
+    const { digests } = z
+      .object({
+        manifest: z.string().regex(/^[A-Za-z0-9+/]{43}=\.[A-Za-z0-9+/]+=*$/),
+        digests: z.array(z.string()).length(count),
+      })
+      .parse(await description.json());
+    for (const index of digests.keys()) {
+      const part = uploads.get("/api/uploads/" + id + "/parts/" + index);
+      expect(part?.length).toBeGreaterThan(16);
+      expect(createHash("sha256").update(part!).digest("hex")).toBe(
+        digests[index],
+      );
+      expect(
+        (await (await p.request.get(base + "/parts/" + index)).body()).equals(
+          part!,
+        ),
+      ).toBe(true);
+    }
+  }
+  expect(uploads.get("/api/uploads/" + item.version + "/parts/0")?.length).toBe(
+    original.length + 16,
+  );
+  expect(uploads.size).toBe(5);
   expect(leaks).toEqual([]);
-  await p.getByText("audio.webm", { exact: true }).first().click();
+  await p.getByText(name, { exact: true }).first().click();
   await click(p, "재생");
   const video = p.locator("video");
   await expect
@@ -102,14 +157,14 @@ test("encrypted VP9 and Opus playback seeks and preserves original", async ({
       .toBeCloseTo(t, 1);
   }
   await p.keyboard.press("Escape");
-  await p.getByText("audio.webm", { exact: true }).first().click();
+  await p.getByText(name, { exact: true }).first().click();
   await p.evaluate(() => Reflect.deleteProperty(window, "showSaveFilePicker"));
   const download = p.waitForEvent("download");
   await click(p, "다운로드");
   expect((await readFile(await (await download).path())).equals(original)).toBe(
     true,
   );
-});
+}
 
 function sample(path: string, codec: string, seconds: number, audio = false) {
   execFileSync("ffmpeg", [
@@ -155,11 +210,7 @@ test("unsupported MPEG-4 Visual and compatible AVC/AAC", async ({
   await expect(p.getByText(/재인코딩 없음/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByRole("dialog")).toHaveCount(0);
-  expect(
-    snapshotSchema.parse(
-      await (await p.request.get(origin + "/api/library")).json(),
-    ).files[0]?.playback,
-  ).toBeTruthy();
+  expect((await library(p)).files[0]?.playback).toBeTruthy();
   await p.getByText("compatible.mp4", { exact: true }).first().click();
   await click(p, "재생");
   await expect
@@ -190,9 +241,7 @@ test("cancel stops a pending playback upload without deleting the source", async
   await p.click('[title="취소"]');
   expect((await cancelled).ok()).toBe(true);
   await expect(p.getByRole("alert")).toContainText("사본 생성을 취소");
-  const { files } = snapshotSchema.parse(
-    await (await p.request.get(origin + "/api/library")).json(),
-  );
+  const { files } = await library(p);
   expect(files).toHaveLength(1);
   expect(files[0]?.playback).toBeNull();
 });
@@ -209,9 +258,7 @@ test("long silent WebM has aligned keyframes at beginning, midpoint and end", as
   await expect(p.getByText(/무음.*H.264/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByRole("dialog")).toHaveCount(0, { timeout: 90000 });
-  const { files } = snapshotSchema.parse(
-    await (await p.request.get(origin + "/api/library")).json(),
-  );
+  const { files } = await library(p);
   const copy = files[0]?.playback;
   expect(copy).toBeTruthy();
   const part = async (i: number) =>
@@ -250,9 +297,7 @@ test("AVC and AAC fragment timestamps stay within one frame", async ({
   await expect(p.getByText(/vp9.*aac.*H.264.*변환/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
-  const copy = snapshotSchema.parse(
-    await (await p.request.get(origin + "/api/library")).json(),
-  ).files[0]?.playback;
+  const copy = (await library(p)).files[0]?.playback;
   expect(copy).toBeTruthy();
   const part = async (i: number) =>
     (
@@ -301,9 +346,7 @@ test("failed copy upload cancels the ticket and preserves the encrypted source",
   await click(p, "1개 업로드");
   expect((await cancelled).ok()).toBe(true);
   await expect(p.getByRole("alert")).toContainText("재생 사본 실패");
-  const { files } = snapshotSchema.parse(
-    await (await p.request.get(origin + "/api/library")).json(),
-  );
+  const { files } = await library(p);
   expect(files).toHaveLength(1);
   expect(files[0]).toMatchObject({
     playback: null,

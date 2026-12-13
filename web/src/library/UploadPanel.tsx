@@ -263,7 +263,7 @@ function UploadButton({
                   if (!signal.aborted) failed = true;
                 });
             },
-            stream ? 1 : 3,
+            (file) => !!plans?.has(file) && !plans.get(file)?.problem,
           );
           nav(folder);
           if (copyFailed)

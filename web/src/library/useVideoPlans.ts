@@ -11,8 +11,25 @@ export function isVideo(file: File) {
 }
 
 export function useVideoPlans({ uploads, stream }: WorkspaceState) {
+  // Keep probes alive across protection/status changes for the same File.
+  const pending = stream
+    ? Array.from(
+        new Set(
+          uploads
+            .filter((row) => row.status !== "저장 완료" && isVideo(row.file))
+            .map((row) => row.file),
+        ),
+      )
+    : [];
+  const [files, setFiles] = useState(pending);
+  if (
+    files.length !== pending.length ||
+    files.some((file, i) => file !== pending[i])
+  )
+    setFiles(pending);
+  const [cache] = useState(() => new WeakMap<File, VideoPlan>());
   const [results, setResults] = useState<{
-    uploads: typeof uploads;
+    files: File[];
     plans: Map<File, VideoPlan>;
   }>();
   useEffect(() => {
@@ -20,14 +37,17 @@ export function useVideoPlans({ uploads, stream }: WorkspaceState) {
     const control = new AbortController();
     async function probe() {
       const plans = new Map<File, VideoPlan>();
-      for (const { file, status } of uploads) {
-        if (status === "저장 완료" || !isVideo(file)) continue;
-        plans.set(file, await inspectVideo(file, control.signal));
+      for (const file of files) {
+        const plan =
+          cache.get(file) ?? (await inspectVideo(file, control.signal));
+        control.signal.throwIfAborted();
+        cache.set(file, plan);
+        plans.set(file, plan);
       }
-      if (!control.signal.aborted) setResults({ uploads, plans });
+      if (!control.signal.aborted) setResults({ files, plans });
     }
     void probe().catch(() => {});
     return () => control.abort();
-  }, [uploads, stream]);
-  return stream && results?.uploads === uploads ? results.plans : undefined;
+  }, [files, stream, cache]);
+  return stream && results?.files === files ? results.plans : undefined;
 }
