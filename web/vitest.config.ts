@@ -8,6 +8,7 @@ export default defineConfig({
       provider: "v8",
       include: [
         "src/library/library.ts",
+        "src/shared/highWater.ts",
         "src/library/move.ts",
         "src/library/sort.ts",
         "src/library/nameIndex.ts",
