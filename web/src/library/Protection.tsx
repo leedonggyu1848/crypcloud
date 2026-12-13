@@ -2,9 +2,59 @@ import { Info, Lock, LockOpen } from "lucide-react";
 import type { WorkspaceState } from "./useWorkspace";
 import { size } from "./library";
 import { isVideo } from "./useVideoPlans";
+import type { VideoOptions } from "../media/packageVideo";
+import type { Quality } from "../media/renditions";
 import type { VideoPlan } from "../media/transcode";
 
-function VideoAdvice({ plan }: { plan?: VideoPlan }) {
+function QualityOptions({
+  options,
+  heights,
+  busy,
+  change,
+}: {
+  options?: VideoOptions;
+  heights: Quality[];
+  busy: boolean;
+  change: (next: Quality[]) => void;
+}) {
+  if (!options?.qualities.length) return null;
+  return (
+    <fieldset className="qualities">
+      <legend>화질별 변환 · 선택하지 않으면 기본 사본만 생성</legend>
+      {options.qualities.map(({ height, plan }) => (
+        <label key={height}>
+          <input
+            type="checkbox"
+            disabled={busy || !!plan.problem}
+            checked={heights.includes(height)}
+            onChange={(e) =>
+              change(
+                e.target.checked
+                  ? [...heights, height]
+                  : heights.filter((v) => v !== height),
+              )
+            }
+          />
+          {height}p · {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function VideoAdvice({
+  plan,
+  selected,
+}: {
+  plan?: VideoPlan;
+  selected: boolean;
+}) {
+  if (selected)
+    return (
+      <small>
+        선택한 화질로 변환 · H.264{plan?.audio ? "/AAC" : ""} · 30fps
+      </small>
+    );
   if (!plan) return <small>호환성 확인 중…</small>;
   return (
     <small>
@@ -36,50 +86,71 @@ export function Protection({
 }: Pick<
   WorkspaceState,
   "uploads" | "setUploads" | "busy" | "stream" | "enableStream"
-> & { plans?: Map<File, VideoPlan> }) {
+> & { plans?: Map<File, VideoOptions> }) {
+  const offer = (file: File, status: string) =>
+    stream && status !== "저장 완료" && isVideo(file);
   return (
     <>
-      {" "}
-      {uploads.map(({ file: f, secure, status, resumable }, i) => (
-        <label key={i} className="upload-row">
-          <span>
-            {f.webkitRelativePath || f.name}
-            <small>
-              {size(f.size)} · {status}
-            </small>
-            {stream && isVideo(f) && status !== "저장 완료" && (
-              <VideoAdvice plan={plans?.get(f)} />
+      {uploads.map(
+        ({ file: f, secure, status, resumable, heights = [] }, i) => (
+          <div key={i} className="upload-row">
+            <span>
+              {f.webkitRelativePath || f.name}
+              <small>
+                {size(f.size)} · {status}
+              </small>
+              {offer(f, status) && (
+                <VideoAdvice
+                  plan={plans?.get(f)?.base}
+                  selected={!!heights.length}
+                />
+              )}
+            </span>
+            {secure ? <Lock /> : <LockOpen />}
+            <select
+              aria-label={f.name + " 보호 방식"}
+              disabled={busy || status === "저장 완료"}
+              value={secure ? "secure" : "plain"}
+              onChange={(e) =>
+                setUploads(
+                  uploads.map((row, j) =>
+                    j === i
+                      ? {
+                          ...row,
+                          secure: e.target.value === "secure",
+                          resumable: false,
+                        }
+                      : row,
+                  ),
+                )
+              }
+            >
+              <option value="secure">암호화</option>
+              <option value="plain">비암호화</option>
+            </select>
+            {resumable && (
+              <small>
+                이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
+                선택하면 이어서 올릴 수 있습니다.
+              </small>
             )}
-          </span>
-          {secure ? <Lock /> : <LockOpen />}
-          <select
-            disabled={busy || status === "저장 완료"}
-            value={secure ? "secure" : "plain"}
-            onChange={(e) =>
-              setUploads(
-                uploads.map((row, j) =>
-                  j === i
-                    ? {
-                        ...row,
-                        secure: e.target.value === "secure",
-                        resumable: false,
-                      }
-                    : row,
-                ),
-              )
-            }
-          >
-            <option value="secure">암호화</option>
-            <option value="plain">비암호화</option>
-          </select>
-          {resumable && (
-            <small>
-              이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
-              선택하면 이어서 올릴 수 있습니다.
-            </small>
-          )}
-        </label>
-      ))}
+            {offer(f, status) && (
+              <QualityOptions
+                options={plans?.get(f)}
+                heights={heights}
+                busy={busy}
+                change={(next) =>
+                  setUploads(
+                    uploads.map((row, j) =>
+                      i === j ? { ...row, heights: next } : row,
+                    ),
+                  )
+                }
+              />
+            )}
+          </div>
+        ),
+      )}
       {uploads.some(({ file: f }) => isVideo(f)) && (
         <div className="flex">
           <label className="stream">

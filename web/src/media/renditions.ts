@@ -10,6 +10,8 @@ const profiles = [
   { height: 1080, videoBitrate: 5_000_000 },
 ] as const;
 
+export type Quality = (typeof profiles)[number]["height"];
+
 // All encodes must use the same source timestamps and keyframe grid.
 export const keyframeIntervalUs = 4_000_000;
 

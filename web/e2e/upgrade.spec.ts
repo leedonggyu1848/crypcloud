@@ -25,8 +25,8 @@ if (process.env.E2E_LEGACY) {
       ...legacy.library,
       files: legacy.library.files.map((file) => ({
         ...file,
-        metadataId: null,
-        metadataRevision: 0,
+        metadataId: file.metadataId ?? null,
+        metadataRevision: file.metadataRevision ?? 0,
       })),
     });
     expect(current.files.some((f) => f.playback)).toBe(true);
@@ -37,6 +37,16 @@ if (process.env.E2E_LEGACY) {
       mimeType: "application/octet-stream",
       buffer: Buffer.from(legacy.key, "base64"),
     });
+    await page.getByText("video.mp4", { exact: true }).first().click();
+    await page.getByRole("button", { name: "재생", exact: true }).click();
+    await expect
+      .poll(() =>
+        page
+          .locator(".video-player > video")
+          .evaluate((v: HTMLVideoElement) => v.currentTime),
+      )
+      .toBeGreaterThan(0.1);
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "secret.txt", exact: true }).click();
     await page.getByRole("button", { name: "미리보기", exact: true }).click();
     await expect(page.locator("pre")).toContainText("original content");

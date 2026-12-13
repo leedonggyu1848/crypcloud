@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import type { WorkspaceState } from "./useWorkspace";
-import { inspectVideo } from "../media/packageVideo";
-import type { VideoPlan } from "../media/transcode";
+import { inspectOptions, type VideoOptions } from "../media/packageVideo";
 
 export function isVideo(file: File) {
   return (
@@ -27,19 +26,19 @@ export function useVideoPlans({ uploads, stream }: WorkspaceState) {
     files.some((file, i) => file !== pending[i])
   )
     setFiles(pending);
-  const [cache] = useState(() => new WeakMap<File, VideoPlan>());
+  const [cache] = useState(() => new WeakMap<File, VideoOptions>());
   const [results, setResults] = useState<{
     files: File[];
-    plans: Map<File, VideoPlan>;
+    plans: Map<File, VideoOptions>;
   }>();
   useEffect(() => {
     if (!stream) return undefined;
     const control = new AbortController();
     async function probe() {
-      const plans = new Map<File, VideoPlan>();
+      const plans = new Map<File, VideoOptions>();
       for (const file of files) {
         const plan =
-          cache.get(file) ?? (await inspectVideo(file, control.signal));
+          cache.get(file) ?? (await inspectOptions(file, control.signal));
         control.signal.throwIfAborted();
         cache.set(file, plan);
         plans.set(file, plan);

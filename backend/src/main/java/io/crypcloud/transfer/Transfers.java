@@ -277,6 +277,8 @@ class Transfers {
         vaults.lock();
         var version = locked(id);
         var now = Instant.now();
+        // Replacement may already have expired this unfinished copy.
+        if (version.sourceId != null && version.manifest == null && !version.openAt(now)) return;
         require(version.openAt(now));
         version.cancel(now);
     }

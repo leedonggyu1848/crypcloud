@@ -6,8 +6,8 @@ import type { WorkspaceState } from "./useWorkspace";
 import { upload } from "../transfer/upload";
 import { thumbnail } from "../media/thumbnail";
 import { folderResolver, importProblem } from "./folders";
-import { packageVideo } from "../media/packageVideo";
-import type { VideoPlan } from "../media/transcode";
+import type { VideoOptions } from "../media/packageVideo";
+import { generateCopies } from "./generateCopies";
 import { useVideoPlans } from "./useVideoPlans";
 import { Protection } from "./Protection";
 
@@ -188,7 +188,7 @@ function UploadButton({
   state,
   count,
 }: {
-  plans?: Map<File, VideoPlan>;
+  plans?: Map<File, VideoOptions>;
   state: WorkspaceState;
   count: number;
 }) {
@@ -217,17 +217,18 @@ function UploadButton({
           )) &&
         run(async (signal) => {
           let failed = false;
-          let copyFailed = false;
+          const results: string[] = [];
           const resolve = folderResolver(folder, folders, state.protectFolders);
           await uploadBatch(
             uploads,
             signal,
             progress,
             setUploads,
-            async ({ file: f, secure }, report, saved, resumable) => {
+            async (row, report, saved, resumable) => {
+              const { file: f, secure } = row;
               signal.throwIfAborted();
               const plan = plans?.get(f);
-              const copy = plan && !plan.problem;
+              const copy = plan && (row.heights?.length || !plan.base.problem);
               const v = await upload(
                 f,
                 await resolve(f, signal),
@@ -241,35 +242,32 @@ function UploadButton({
               );
               saved();
               if (copy) {
-                try {
-                  await packageVideo(
-                    f,
-                    v,
-                    secure,
-                    signal,
-                    (n) => report(0.5 + n / 2),
-                    plan,
-                  );
-                } catch {
-                  if (signal.aborted)
-                    throw Error(
-                      "사본 생성을 취소했습니다. 저장한 원본은 다운로드할 수 있습니다.",
-                    );
-                  copyFailed = true;
-                }
+                const outcomes = await generateCopies(
+                  row,
+                  plan,
+                  v,
+                  signal,
+                  (n) => report(0.5 + n / 2),
+                );
+                if (outcomes.length)
+                  results.push(f.name + " · " + outcomes.join(" · "));
               }
               if (!secure)
                 await thumbnail(f, v, signal).catch(() => {
                   if (!signal.aborted) failed = true;
                 });
             },
-            (file) => !!plans?.has(file) && !plans.get(file)?.problem,
+            (file) => {
+              const options = plans?.get(file);
+              return (
+                !!options &&
+                (!options.base.problem ||
+                  options.qualities.some(({ plan }) => !plan.problem))
+              );
+            },
           );
           nav(folder);
-          if (copyFailed)
-            notify(
-              "원본 저장 완료 · 재생 사본 실패. 원본 교체 여부, 연결과 저장 공간을 확인하고 원본을 다운로드하세요.",
-            );
+          if (results.length) notify("원본 저장 완료 · " + results.join(" / "));
           else if (failed)
             notify("원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.");
         })

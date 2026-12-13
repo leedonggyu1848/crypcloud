@@ -4,6 +4,23 @@ import type { Item } from "../api/schemas";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
 import type { Panel, View } from "./library";
 
+export function isVideoItem(item: View) {
+  return (
+    !!item.playback ||
+    item.mime.startsWith("video/") ||
+    /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(item.display)
+  );
+}
+
+export function mayHaveCopies(item: View) {
+  // Encrypted files and some desktop uploads have no useful MIME type.
+  return (
+    item.mode === "ENCRYPTED" ||
+    item.mime === "application/octet-stream" ||
+    isVideoItem(item)
+  );
+}
+
 export function usePreview(
   needsKey: (item: View) => boolean,
   show: (panel: Panel) => void,
@@ -34,10 +51,7 @@ export function usePreview(
     }
     void run(
       async (signal) => {
-        const copies =
-          f.playback || f.mode === "ENCRYPTED" || f.mime.startsWith("video/")
-            ? await listRenditions(f, signal)
-            : [];
+        const copies = mayHaveCopies(f) ? await listRenditions(f, signal) : [];
         if (copies.length) {
           display({ mime: "stream", copies });
           show("원본 열기");
