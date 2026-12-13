@@ -1,5 +1,6 @@
 import { wrap, transfer, proxy, type Remote } from "comlink";
 
+import { renditionProfiles, renditionScopes, type Quality } from "./renditions";
 import type { Profile, VideoPlan } from "./transcode";
 import type { SegmentWorker } from "./segment.worker";
 import * as api from "../api/generated/client";
@@ -41,6 +42,7 @@ export async function inspectVideo(
   } catch {
     signal.throwIfAborted();
     return {
+      sourceHeight: 0,
       codecs: "형식 미확인",
       audio: false,
       duration: 0,
@@ -50,6 +52,31 @@ export async function inspectVideo(
   }
 }
 
+export type VideoOptions = {
+  base: VideoPlan;
+  qualities: { height: Quality; plan: VideoPlan }[];
+};
+
+export async function inspectOptions(
+  file: File,
+  signal: AbortSignal,
+): Promise<VideoOptions> {
+  const base = await inspectVideo(file, signal);
+  const qualities: VideoOptions["qualities"] = [];
+  for (const { height, videoBitrate } of renditionProfiles(
+    base.sourceHeight,
+    base.duration,
+    base.audio,
+  )) {
+    const plan = await inspectVideo(file, signal, {
+      maxHeight: height,
+      bitrate: videoBitrate,
+    });
+    qualities.push({ height, plan });
+  }
+  return { base, qualities };
+}
+
 export async function packageVideo(
   file: File,
   source: string,
@@ -57,17 +84,25 @@ export async function packageVideo(
   signal: AbortSignal,
   progress: (value: number) => void,
   plan: VideoPlan,
+  height?: Quality,
 ) {
   if (plan.problem) throw Error(plan.problem);
   const { profile } = plan;
+  if (height && (profile?.maxHeight !== height || height > plan.sourceHeight))
+    throw Error("화질 설정 오류");
   let ticket: string | undefined;
   try {
     await inWorker(signal, async (worker) => {
       const remux = profile ? undefined : await worker.start(file);
       const count = (remux?.durations.length ?? plan.segments!) + 1;
-      const { id } = await api.beginPlayback(source, { count }, { signal });
+      const { id } = await api.beginPlayback(
+        source,
+        { count, height },
+        { signal },
+      );
       if (!id) throw Error("재생 사본 ID 없음");
       ticket = id;
+      const context = { id, source, height: height ?? (0 as const) };
       signal.throwIfAborted();
       const salt = btoa(
         String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
@@ -77,7 +112,7 @@ export async function packageVideo(
         const payload = encrypted
           ? await keys().part(
               "encrypt",
-              id,
+              context,
               salt,
               index,
               transfer(data, [data]),
@@ -103,9 +138,10 @@ export async function packageVideo(
         }
       }
       signal.throwIfAborted();
-      const meta = JSON.stringify({ id, source, salt, durations });
+      if (durations.length + 1 !== count) throw Error("재생 구간 누락");
+      const meta = JSON.stringify({ id, source, salt, durations, height });
       const manifest = encrypted
-        ? await keys().seal("playback/" + id, meta)
+        ? await keys().seal(renditionScopes(context).manifest, meta)
         : meta;
       await api.commit(id, { manifest }, { signal });
     });

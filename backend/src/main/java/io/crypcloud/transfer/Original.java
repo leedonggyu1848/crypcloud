@@ -23,6 +23,7 @@ class Original {
     UUID entryId;
     UUID sourceId;
     Integer segmentCount;
+    Integer playbackHeight;
     long expected;
 
     @Enumerated(EnumType.STRING)

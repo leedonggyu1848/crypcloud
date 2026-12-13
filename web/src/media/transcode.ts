@@ -1,3 +1,4 @@
+import { keyframeIntervalUs } from "./renditions";
 import {
   BlobSource,
   AppendOnlyStreamTarget,
@@ -14,6 +15,7 @@ import {
 
 export type Profile = { maxHeight: number; bitrate: number };
 export type VideoPlan = {
+  sourceHeight: number;
   codecs: string;
   audio: boolean;
   segments?: number;
@@ -23,7 +25,7 @@ export type VideoPlan = {
   problem?: string;
 };
 type Save = (data: ArrayBuffer, index: number) => Promise<void>;
-const interval = 4;
+const interval = keyframeIntervalUs / 1_000_000;
 const audioRate = 128000;
 export const standard = { maxHeight: 720, bitrate: 2500000 };
 const unsupported =
@@ -157,6 +159,7 @@ async function conversion(
     trim: { start: 0, end: duration },
     video: {
       codec: "avc",
+      forceTranscode: true,
       width: 2 * Math.floor((width * scale) / 2),
       height: 2 * Math.floor((height * scale) / 2),
       fit: "contain",
@@ -200,6 +203,7 @@ export async function inspect(
     const codecs = describe(v, a, !!audio);
     const duration = await video.computeDuration();
     const plan = {
+      sourceHeight: await video.getDisplayHeight(),
       codecs,
       audio: !!audio,
       duration,

@@ -1,7 +1,33 @@
+import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { useEffect, useState } from "react";
 import type { Item } from "../api/schemas";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
 import type { Panel, View } from "./library";
+
+export function isVideoItem(item: View) {
+  return (
+    mayHaveCopies(item) ||
+    item.mime.startsWith("video/") ||
+    /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(item.display)
+  );
+}
+
+export function mayHaveCopies(item: View) {
+  return !!item.playback || !!item.hasRenditions;
+}
+
+async function discover(item: View, signal: AbortSignal) {
+  if (!mayHaveCopies(item)) return [];
+  try {
+    return await listRenditions(item, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof PlaybackError) || error.kind !== "network")
+      throw error;
+    // The original still goes through restore's manifest, size and part checks.
+    return [];
+  }
+}
 
 export function usePreview(
   needsKey: (item: View) => boolean,
@@ -14,6 +40,7 @@ export function usePreview(
   progress: (n: number) => void,
 ) {
   const [preview, display] = useState<{
+    copies?: Copy[];
     url?: string;
     text?: string;
     truncated?: boolean;
@@ -32,8 +59,9 @@ export function usePreview(
     }
     void run(
       async (signal) => {
-        if (f.playback) {
-          display({ mime: "stream" });
+        const copies = await discover(f, signal);
+        if (copies.length) {
+          display({ mime: "stream", copies });
           show("원본 열기");
           return;
         }

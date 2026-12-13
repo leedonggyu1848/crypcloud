@@ -47,9 +47,12 @@ class LibraryQueries {
         return db.fetch(
                         """
 select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
-       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id, e.favorite, e.metadata_id, e.metadata_revision
+       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id,
+       exists(select 1 from original r where r.source_id=o.id and r.owner_id=e.owner_id
+              and r.state='ACTIVE' and r.playback_height is not null),
+       e.favorite, e.metadata_id, e.metadata_revision
 from (__page__) e join original o on o.id=e.current_id and o.owner_id=e.owner_id
-left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
+left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id and p.playback_height is null
 where o.state='ACTIVE' order by e.modified desc,e.id
 """
                                 .replace("__page__", page),
@@ -70,8 +73,9 @@ where o.state='ACTIVE' order by e.modified desc,e.id
                                         r.get(10, OffsetDateTime.class),
                                         r.get(11, UUID.class),
                                         r.get(12, Boolean.class),
-                                        r.get(13, UUID.class),
-                                        r.get(14, Long.class)));
+                                        r.get(13, Boolean.class),
+                                        r.get(14, UUID.class),
+                                        r.get(15, Long.class)));
     }
 
     Mode mode(Entry item) {

@@ -1,0 +1,84 @@
+import { test, expect } from "@playwright/test";
+import { prepare } from "./prepare.ts";
+import { snapshotSchema } from "../src/api/schemas.ts";
+
+test.use({ channel: "chrome" });
+test("encrypted text preview needs no video discovery", async ({ page }) => {
+  await prepare(page);
+  let lookups = 0;
+  await page.route("**/versions/*/playback", (route) => {
+    lookups++;
+    return route.abort();
+  });
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("업로드");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("private text"),
+  });
+  await click("1개 업로드");
+  await click("note.txt");
+  await click("미리보기");
+  await expect(page.locator("pre")).toContainText("private text");
+  expect(lookups).toBe(0);
+});
+
+test("discovery outage uses only an independently verified original", async ({
+  page,
+}) => {
+  test.skip(!process.env.E2E_VIDEO, "Requires the local video fixture");
+  test.setTimeout(60000);
+  await prepare(page);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("업로드");
+  await page.locator("input[type=file]").setInputFiles(process.env.E2E_VIDEO!);
+  await page.getByRole("switch").check();
+  await click("1개 업로드");
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
+  const item = snapshotSchema.parse(
+    await (
+      await page.request.get(process.env.E2E_ORIGIN + "/api/library")
+    ).json(),
+  ).files[0]!;
+  expect(item.playback).toBeTruthy();
+  const path = "/api/versions/" + item.version;
+  let originalReads = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(path)) originalReads++;
+  });
+  const open = async () => {
+    await click("video.mp4");
+    await click("재생");
+  };
+  const player = page.locator(".video-player > video");
+  const listing = "**" + path + "/playback";
+  for (const status of [403, 404, 409, 200]) {
+    await page.route(
+      listing,
+      (route) => route.fulfill({ status, json: { invalid: true } }),
+      { times: 1 },
+    );
+    await open();
+    await expect(page.getByRole("alert")).toContainText("재생 사본");
+    await expect(player).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  expect(originalReads).toBe(0);
+  await page.route(listing, (route) => route.fulfill({ status: 503 }));
+  await open();
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
+    .toBe(180);
+  expect(originalReads).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.route("**" + path + "/parts/0", (route) =>
+    route.fulfill({ body: "damaged" }),
+  );
+  await open();
+  await expect(page.getByRole("alert")).toContainText("조각 검증 실패");
+  expect(originalReads).toBe(2);
+  await expect(player).toHaveCount(0);
+});

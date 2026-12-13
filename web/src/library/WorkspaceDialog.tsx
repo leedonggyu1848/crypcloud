@@ -1,3 +1,5 @@
+import { isVideoItem, mayHaveCopies } from "./usePreview";
+import { CopyActions } from "./CopyActions";
 import { Conversion, FolderOption } from "./FolderOptions";
 import { folderTargets } from "./folderTargets";
 import { folderChange, unknownName } from "./folderNames";
@@ -142,22 +144,14 @@ function text(values: FormData, name: string) {
   const field = values.get(name);
   return typeof field === "string" ? field : "";
 }
-function isVideo(item: NonNullable<WorkspaceState["item"]>) {
-  return (
-    !!item.playback ||
-    item.mime.startsWith("video/") ||
-    (item.mode === "ENCRYPTED" &&
-      /\.(mp4|webm|mov|m4v|ogv)$/i.test(item.display))
-  );
-}
 function FileActions(state: WorkspaceState) {
   const { item, busy, run, open, save, start, folders, needsKey } = state;
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
   if (!item) return null;
   const favorite = item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가";
-  const video = isVideo(item);
+  const video = isVideoItem(item);
 
-  const playback = item.playback;
   return (
     <>
       <div className="file-summary">
@@ -211,7 +205,10 @@ function FileActions(state: WorkspaceState) {
         </div>
       )}
       <Versions file={item} state={state} />
-      <details className="more">
+      <details
+        className="more"
+        onToggle={(event) => setMore(event.currentTarget.open)}
+      >
         <summary>
           <Ellipsis />
           더보기
@@ -220,17 +217,8 @@ function FileActions(state: WorkspaceState) {
           <Replace />
           원본 교체
         </button>
-        {playback && (
-          <button
-            disabled={busy}
-            onClick={() =>
-              window.confirm("원본을 유지하고 재생용 사본만 삭제할까요?") &&
-              run(() => api.removePlayback(playback))
-            }
-          >
-            <Trash2 />
-            재생용 사본만 삭제
-          </button>
+        {more && mayHaveCopies(item) && (
+          <CopyActions key={item.version} item={item} busy={busy} run={run} />
         )}
         <button
           className="danger"
@@ -263,7 +251,7 @@ function Preview({ panel, item, preview }: WorkspaceState) {
     preview &&
     (preview.mime === "stream" && item ? (
       <Suspense fallback="재생 준비 중…">
-        <Player key={item.playback} file={item} />
+        <Player key={item.version} file={item} copies={preview.copies!} />
       </Suspense>
     ) : preview.text != null ? (
       <>

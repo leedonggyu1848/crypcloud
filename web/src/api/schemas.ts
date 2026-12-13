@@ -25,6 +25,7 @@ const item = z
     modified: z.string(),
     trashed: z.string().nullable(),
     playback: id.nullable(),
+    hasRenditions: z.boolean().optional(),
     favorite: z.boolean(),
   })
   .refine(

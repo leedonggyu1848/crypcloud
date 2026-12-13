@@ -1,6 +1,8 @@
+import type { Quality } from "../media/renditions";
 export type UploadRow = {
   file: File;
   secure: boolean;
+  heights?: Quality[];
   status: "대기" | "저장 완료" | "실패" | "취소";
   resumable?: boolean;
 };
