@@ -6,6 +6,7 @@ import static io.crypdb.Tables.FOLDER;
 import io.crypcloud.library.Revision;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -59,21 +60,19 @@ public class EntryBatch {
                 .and(ENTRY.REVISION.eq(expected.field(ENTRY.REVISION)));
     }
 
-    public List<UUID> move(String owner, UUID folder, List<Revision> files) {
+    public Set<UUID> move(String owner, UUID folder, List<Revision> files) {
 
-        var moved =
-                matching(
-                                db.update(ENTRY)
-                                        .set(ENTRY.FOLDER_ID, folder)
-                                        .set(ENTRY.MODIFIED, DSL.currentOffsetDateTime())
-                                        .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L)),
-                                owner,
-                                files)
-                        .and(ENTRY.TRASHED.isNull())
-                        .and(ENTRY.FOLDER_ID.isDistinctFrom(DSL.val(folder, ENTRY.FOLDER_ID)))
-                        .returningResult(ENTRY.ID)
-                        .fetchSet(ENTRY.ID);
-        return files.stream().map(Revision::id).filter(id -> !moved.contains(id)).toList();
+        return matching(
+                        db.update(ENTRY)
+                                .set(ENTRY.FOLDER_ID, folder)
+                                .set(ENTRY.MODIFIED, DSL.currentOffsetDateTime())
+                                .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L)),
+                        owner,
+                        files)
+                .and(ENTRY.TRASHED.isNull())
+                .and(ENTRY.FOLDER_ID.isDistinctFrom(DSL.val(folder, ENTRY.FOLDER_ID)))
+                .returningResult(ENTRY.ID)
+                .fetchSet(ENTRY.ID);
     }
 
     public boolean trashBatch(String owner, List<Revision> files, boolean restore) {

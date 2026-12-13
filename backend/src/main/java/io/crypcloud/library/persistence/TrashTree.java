@@ -5,6 +5,7 @@ import static io.crypdb.Tables.FOLDER;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -37,32 +38,50 @@ public class TrashTree {
         return db.fetchExists(ENTRY, files(owner, root).and(ENTRY.CURRENT_ID.isNull()));
     }
 
-    public void trash(String owner, UUID root, Instant now) {
+    public List<UUID> trash(String owner, UUID root, Instant now) {
         var scope = files(owner, root);
-        db.update(ENTRY)
-                .setNull(ENTRY.FOLDER_ID)
-                .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L))
-                .where(scope.and(ENTRY.TRASHED.isNotNull()))
-                .execute();
-        db.update(ENTRY)
-                .set(ENTRY.TRASHED, now.atOffset(ZoneOffset.UTC))
-                .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L))
-                .where(scope)
-                .execute();
+        var detached =
+                db.update(ENTRY)
+                        .setNull(ENTRY.FOLDER_ID)
+                        .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L))
+                        .where(scope.and(ENTRY.TRASHED.isNotNull()))
+                        .returningResult(ENTRY.ID)
+                        .fetch(ENTRY.ID);
+        detached.addAll(
+                db.update(ENTRY)
+                        .set(ENTRY.TRASHED, now.atOffset(ZoneOffset.UTC))
+                        .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L))
+                        .where(scope)
+                        .returningResult(ENTRY.ID)
+                        .fetch(ENTRY.ID));
+        return detached;
     }
 
-    public void restore(String owner, UUID root) {
-        db.update(ENTRY)
-                .setNull(ENTRY.TRASHED)
-                .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L))
-                .where(files(owner, root))
-                .execute();
-        db.update(FOLDER)
-                .setNull(FOLDER.TRASHED)
-                .setNull(FOLDER.TRASH_ROOT)
-                .set(FOLDER.REVISION, FOLDER.REVISION.plus(1L))
-                .where(descendants(owner, root))
-                .and(FOLDER.ID.ne(root))
-                .execute();
+    public record Restored(List<UUID> files, List<UUID> folders) {
+        public Restored {
+            files = List.copyOf(files);
+            folders = List.copyOf(folders);
+        }
+    }
+
+    public Restored restore(String owner, UUID root) {
+        var files =
+                db.update(ENTRY)
+                        .setNull(ENTRY.TRASHED)
+                        .set(ENTRY.REVISION, ENTRY.REVISION.plus(1L))
+                        .where(files(owner, root))
+                        .returningResult(ENTRY.ID)
+                        .fetch(ENTRY.ID);
+        var folders =
+                db.update(FOLDER)
+                        .setNull(FOLDER.TRASHED)
+                        .setNull(FOLDER.TRASH_ROOT)
+                        .set(FOLDER.REVISION, FOLDER.REVISION.plus(1L))
+                        .where(descendants(owner, root))
+                        .and(FOLDER.ID.ne(root))
+                        .returningResult(FOLDER.ID)
+                        .fetch(FOLDER.ID);
+        folders.add(root);
+        return new Restored(files, folders);
     }
 }

@@ -95,7 +95,9 @@ public class Entry {
         modified = Instant.now();
     }
 
-    public void favorite(boolean enabled) {
+    public boolean favorite(boolean enabled) {
+        if (favorite == enabled) return false;
         favorite = enabled;
+        return true;
     }
 }

@@ -3,6 +3,8 @@ package io.crypcloud.transfer.command;
 import static io.crypcloud.domain.Failure.require;
 
 import io.crypcloud.access.UserAccess;
+import io.crypcloud.library.LibraryEvent;
+import io.crypcloud.library.LibraryEvents;
 import io.crypcloud.transfer.domain.ContentRules;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.domain.Part;
@@ -22,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @UserAccess
 class PartWriter {
 
+    private final LibraryEvents events;
     private final Vaults vaults;
     private final Staging staging;
     private final Parts parts;
@@ -29,12 +32,14 @@ class PartWriter {
     private final TransactionTemplate tx;
 
     PartWriter(
+            LibraryEvents events,
             Vaults vaults,
             Staging staging,
             Parts parts,
             OriginalAccess reader,
             TransactionTemplate tx) {
 
+        this.events = events;
         this.vaults = vaults;
         this.staging = staging;
         this.parts = parts;
@@ -51,6 +56,9 @@ class PartWriter {
         if (index == -1) {
             vaults.reserve(new StorageBytes(length));
             o.attachThumbnail(length);
+            events.collect(
+                    LibraryEvent.file(
+                            o.ownerId(), LibraryEvent.Kind.THUMBNAIL_ATTACHED, o.entryId()));
         } else if (o.sourceId() != null) {
             vaults.reserve(new StorageBytes(length));
             o.addSegment(length);

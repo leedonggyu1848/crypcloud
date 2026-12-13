@@ -4,6 +4,8 @@ import static io.crypcloud.domain.Failure.require;
 
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.DisplayName;
+import io.crypcloud.library.LibraryEvent;
+import io.crypcloud.library.LibraryEvents;
 import io.crypcloud.library.command.publication.LibraryWrites;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.persistence.Parts;
@@ -20,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @UserAccess
 class UploadPublication {
+    private final LibraryEvents events;
     private final Vaults vaults;
     private final LibraryWrites library;
     private final Parts parts;
@@ -28,12 +31,14 @@ class UploadPublication {
     private final TransactionTemplate tx;
 
     UploadPublication(
+            LibraryEvents events,
             Vaults vaults,
             LibraryWrites library,
             Parts parts,
             OriginalAccess reader,
             VersionHistory history,
             TransactionTemplate tx) {
+        this.events = events;
         this.vaults = vaults;
         this.library = library;
         this.parts = parts;
@@ -71,6 +76,10 @@ class UploadPublication {
             }
         } else if (!publishOriginal(o, encryptedName)) return false;
         o.activate(manifest);
+        if (o.sourceId() != null)
+            events.collect(
+                    LibraryEvent.file(
+                            o.ownerId(), LibraryEvent.Kind.PLAYBACK_PUBLISHED, o.entryId()));
         return true;
     }
 
