@@ -1,6 +1,50 @@
 import type { DashPlan, DashPlayback } from "./dashStream";
 import type { StreamEvents as DashEvents } from "./Video";
-import { MAX_PART_BYTES, type TransferSample as DashSample } from "./playback";
+import {
+  MAX_PART_BYTES,
+  PlaybackError,
+  type TransferSample as DashSample,
+} from "./playback";
+
+function delay(signal: AbortSignal, ms: number) {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+// Retry verified reads only. No replay of an MSE append or a failed check
+// of identity, integrity or authorization.
+export async function retryDashRead<T>(
+  signal: AbortSignal,
+  read: () => Promise<T>,
+) {
+  const backoff = [250, 750];
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      return await read();
+    } catch (error) {
+      signal.throwIfAborted();
+      const ms = backoff[attempt];
+      if (
+        !(error instanceof PlaybackError) ||
+        error.kind !== "network" ||
+        ms === undefined
+      )
+        throw error;
+      await delay(signal, ms);
+    }
+  }
+}
 
 export class DashError extends Error {
   readonly fatal = true;
@@ -59,16 +103,15 @@ function schedule(
   async function append(index: number, request: AbortController) {
     try {
       let sample: DashSample | undefined;
-      const bytes = await reader.segment(
-        index,
-        AbortSignal.any([signal, request.signal]),
-        {
+      const abort = AbortSignal.any([signal, request.signal]);
+      const bytes = await retryDashRead(abort, () =>
+        reader.segment(index, abort, {
           generation,
           onTransfer(value) {
             if (value.generation === generation && value.index === index)
               sample = value;
           },
-        },
+        }),
       );
       if (request.signal.aborted || signal.aborted) return;
       buffer.appendBuffer(bytes);
@@ -183,7 +226,8 @@ export function attachDash(
   }
   async function check() {
     try {
-      if (!(await reader.visible(signal))) return fail(new DashError("stale"));
+      if (!(await retryDashRead(signal, () => reader.visible(signal))))
+        return fail(new DashError("stale"));
     } catch (error) {
       return fail(error);
     }
@@ -191,7 +235,9 @@ export function attachDash(
   }
   async function open() {
     try {
-      const init = await reader.segment(plan.init, signal);
+      const init = await retryDashRead(signal, () =>
+        reader.segment(plan.init, signal),
+      );
       if (signal.aborted) return;
       const buffer = media.addSourceBuffer(plan.mime);
       buffer.addEventListener("error", decodeError, { signal });

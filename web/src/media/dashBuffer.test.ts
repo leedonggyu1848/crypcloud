@@ -1,6 +1,14 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { attachDash } from "./dashBuffer";
 import { dashStream, type DashPlayback } from "./dashStream";
+
+import { PlaybackError } from "./playback";
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 class BufferDouble extends EventTarget {
   updating = false;
@@ -74,7 +82,7 @@ function fixture() {
       events,
     );
     media.dispatchEvent(new Event("sourceopen"));
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     return stop;
   }
   return { start, reader, buffer, video, fail, lifetime, events };
@@ -94,7 +102,7 @@ test("report verified reads only after append and discard pending observations o
     return new ArrayBuffer(index + 1);
   });
   buffer.finish();
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(events.onBuffered).not.toHaveBeenCalled();
   Object.assign(buffer.buffered, { start: () => 0, end: () => 4 });
   buffer.finish();
@@ -102,7 +110,7 @@ test("report verified reads only after append and discard pending observations o
     expect.objectContaining({ generation: 0, index: 1 }),
     4,
   );
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   video.dispatchEvent(new Event("seeking"));
   buffer.finish();
   expect(events.onSeek).toHaveBeenCalledOnce();
@@ -120,15 +128,15 @@ test("unsupported browser returns control without reading a part", async () => {
   });
 });
 
-test.each(["auth", "integrity", "stale", "limit", "network"])(
+test.each(["auth", "integrity", "stale", "limit"] as const)(
   "preserve %s failure and detach once",
   async (kind) => {
     const { reader, start, fail, buffer, video } = fixture();
     const stop = await start();
-    const error = Object.assign(Error(), { kind, fatal: kind !== "network" });
+    const error = new PlaybackError(kind);
     reader.segment.mockRejectedValueOnce(error);
     buffer.finish();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(fail.mock.calls[0]?.[0]).toBe(error);
     stop();
     expect(reader.clear).toHaveBeenCalledTimes(1);
@@ -162,11 +170,11 @@ test("discard late seek and lifetime results even when the reader ignores cancel
   video.dispatchEvent(new Event("seeking"));
   expect(previous.aborted).toBe(true);
   resolveLate(new ArrayBuffer(999));
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(buffer.appended).toEqual([1, 6]);
   buffer.finish();
   lifetime.abort();
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(buffer.appended).toEqual([1, 6]);
   expect(fail).not.toHaveBeenCalled();
   expect(reader.clear).toHaveBeenCalledOnce();
@@ -177,12 +185,12 @@ test("serialize appends, cap lookahead and evict old data before extending", asy
   const stop = await start();
   for (let i = 0; i < 6; i++) {
     buffer.finish();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
   }
   expect(buffer.appended).toEqual([1, 2, 3, 4, 5, 6]);
   video.currentTime = 4;
   video.dispatchEvent(new Event("timeupdate"));
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(buffer.appended).toEqual([1, 2, 3, 4, 5, 6, 7]);
   video.currentTime = 8;
   video.dispatchEvent(new Event("timeupdate"));
@@ -190,7 +198,7 @@ test("serialize appends, cap lookahead and evict old data before extending", asy
   buffer.finish();
   expect(buffer.remove).toHaveBeenCalledWith(0, 2);
   buffer.finish();
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(buffer.appended).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   stop();
 });
@@ -202,9 +210,69 @@ test("reserve room for a maximum-size read before extending the forward buffer",
   reader.segment.mockResolvedValue(part);
   for (let i = 0; i < 3; i++) {
     buffer.finish();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
   }
   expect(buffer.appended).toEqual([1, part.byteLength, part.byteLength]);
   expect(reader.segment).toHaveBeenCalledTimes(3);
   stop();
+});
+
+test("retry a transient fragment failure and resume polling after a transient visibility failure", async () => {
+  const { reader, start, buffer, fail } = fixture();
+  const stop = await start();
+  reader.segment.mockRejectedValueOnce(new PlaybackError("network"));
+  reader.visible.mockRejectedValueOnce(new PlaybackError("network"));
+  buffer.finish();
+  await vi.advanceTimersByTimeAsync(249);
+  expect(buffer.appended).toEqual([1]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(buffer.appended).toEqual([1, 2]);
+  expect(reader.segment.mock.calls.map(([index]) => index)).toEqual([0, 1, 1]);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(reader.visible).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(reader.visible).toHaveBeenCalledTimes(4);
+  expect(fail).not.toHaveBeenCalled();
+  stop();
+});
+
+test("stop after two network retries, immediately on authentication failure", async () => {
+  const { reader, start, fail, buffer } = fixture();
+  await start();
+  const network = new PlaybackError("network");
+  reader.segment.mockRejectedValue(network);
+  buffer.finish();
+  await vi.advanceTimersByTimeAsync(999);
+  expect(fail).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(reader.segment).toHaveBeenCalledTimes(4);
+  expect(fail).toHaveBeenCalledExactlyOnceWith(network);
+  const next = fixture();
+  const auth = new PlaybackError("auth");
+  next.reader.visible
+    .mockRejectedValueOnce(network)
+    .mockRejectedValueOnce(auth);
+  await next.start();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(next.reader.visible).toHaveBeenCalledTimes(2);
+  expect(next.fail).toHaveBeenCalledExactlyOnceWith(auth);
+});
+
+test("seek and detach cancel queued media and visibility retries", async () => {
+  const { reader, start, buffer, video, fail } = fixture();
+  const network = new PlaybackError("network");
+  reader.visible.mockRejectedValue(network);
+  const stop = await start();
+  reader.segment.mockRejectedValue(network);
+  buffer.finish();
+  await vi.advanceTimersByTimeAsync(100);
+  video.currentTime = 21;
+  video.dispatchEvent(new Event("seeking"));
+  await vi.advanceTimersByTimeAsync(100);
+  stop();
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(reader.segment.mock.calls.map(([index]) => index)).toEqual([0, 1, 5]);
+  expect(reader.visible).toHaveBeenCalledOnce();
+  expect(fail).not.toHaveBeenCalled();
 });

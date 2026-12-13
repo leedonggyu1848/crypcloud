@@ -57,10 +57,7 @@ test("legacy DASH seeks and stops when its session expires", async ({
   await expect(video).toHaveCount(0);
 });
 
-test("report HLS fallback and guide download when neither transport is supported", async ({
-  page,
-}) => {
-  const { open, video } = await upload(page);
+async function useHlsFallback(page: Page) {
   await page.evaluate(() => {
     const support = MediaSource.isTypeSupported.bind(MediaSource);
     MediaSource.isTypeSupported = (type) => {
@@ -71,6 +68,13 @@ test("report HLS fallback and guide download when neither transport is supported
       return support(type);
     };
   });
+}
+
+test("report HLS fallback and guide download when neither transport is supported", async ({
+  page,
+}) => {
+  const { open, video } = await upload(page);
+  await useHlsFallback(page);
   await open();
   await expect(page.getByText("DASH 미지원 · HLS 재생")).toBeVisible();
   await expect
@@ -84,5 +88,49 @@ test("report HLS fallback and guide download when neither transport is supported
   await expect(
     page.getByText(/DASH와 HLS 재생을 지원하지 않습니다/),
   ).toBeVisible();
+  await expect(video).toHaveCount(0);
+});
+
+test("retry transient DASH reads without switching transport", async ({
+  page,
+}) => {
+  const { open, video } = await upload(page);
+  let requests = 0;
+  await page.route("**/versions/*/parts/1", (route) => {
+    requests++;
+    return requests === 1 ? route.fulfill({ status: 503 }) : route.continue();
+  });
+  await open();
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0.1);
+  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("HLS fallback preserves authorization and stale-source failures", async ({
+  page,
+}) => {
+  const { open, video } = await upload(page);
+  const fragment = "**/versions/*/parts/1";
+  await useHlsFallback(page);
+  await page.route(fragment, (r) => r.fulfill({ status: 403 }));
+  await open();
+  await expect(page.getByText(/세션이 만료되었습니다/)).toBeVisible();
+  await expect(video).toHaveCount(0);
+  await page.unroute(fragment);
+  await page.keyboard.press("Escape");
+  await useHlsFallback(page);
+  await open();
+  await expect(page.getByText("DASH 미지원 · HLS 재생")).toBeVisible();
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0.1);
+  await page.route("**/api/versions/*/playback", (r) =>
+    r.fulfill({ status: 404 }),
+  );
+  await expect(page.getByText(/원본 또는 재생 사본이 변경/)).toBeVisible({
+    timeout: 9000,
+  });
   await expect(video).toHaveCount(0);
 });

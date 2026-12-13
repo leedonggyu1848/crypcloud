@@ -1,5 +1,5 @@
 import { buildDash } from "./dash";
-import { attachDash, DashError } from "./dashBuffer";
+import { attachDash, DashError, retryDashRead } from "./dashBuffer";
 import type { Stream, StreamEvents as DashEvents } from "./Video";
 import { MAX_PART_BYTES, PlaybackError, type Playback } from "./playback";
 
@@ -29,7 +29,7 @@ async function read(
 
 async function describe(playback: DashPlayback, signal: AbortSignal) {
   const { createFile, MP4BoxBuffer } = await import("mp4box");
-  const init = await read(playback, 0, signal);
+  const init = await retryDashRead(signal, () => read(playback, 0, signal));
   try {
     const movie = createFile(false);
     movie.appendBuffer(MP4BoxBuffer.fromArrayBuffer(init, 0));
@@ -108,29 +108,55 @@ function select({ mpd, resolve }: ReturnType<typeof buildDash>, id: string) {
 
 export type DashPlan = ReturnType<typeof select>;
 
-// undefined permits the caller to use HLS. Authentication and validation
-// failures reject instead. The caller owns the rendition lifetime signal.
+// Build once from verified copies of the same original. The selector keeps
+// the MPD private, and resolves media only through the chosen Playback.
+export async function openDashPresentation(
+  copies: readonly DashPlayback[],
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported)
+    return undefined;
+  if (!copies.length || copies.length > 4) throw new DashError("integrity");
+  const opened = new Map(copies.map((copy) => [copy.copy.id, copy]));
+  if (opened.size !== copies.length) throw new DashError("integrity");
+  const rows = [];
+  for (const playback of opened.values())
+    rows.push(await describe(playback, signal));
+  signal.throwIfAborted();
+  let presentation: ReturnType<typeof buildDash>;
+  try {
+    presentation = buildDash(rows);
+  } catch (error) {
+    throw new DashError("integrity", error);
+  }
+  return (id: string, events?: DashEvents) => {
+    signal.throwIfAborted();
+    const playback = opened.get(id);
+    if (!playback || playback.copy.id !== id) throw new DashError("integrity");
+    const plan = select(presentation, id);
+    if (!MediaSource.isTypeSupported(plan.mime)) return undefined;
+    return streamFor(playback, plan, signal, events);
+  };
+}
+
+// Only capability failures permit HLS fallback.
 export async function dashStream(
   copies: readonly DashPlayback[],
   selectedId: string,
   signal: AbortSignal,
   events?: DashEvents,
 ) {
-  signal.throwIfAborted();
-  if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported)
-    return undefined;
-  const playback = copies.find((p) => p.copy.id === selectedId);
-  if (!playback || copies.length > 4) throw new DashError("integrity");
-  const rows = [];
-  for (const copy of copies) rows.push(await describe(copy, signal));
-  signal.throwIfAborted();
-  let plan: DashPlan;
-  try {
-    plan = select(buildDash(rows), selectedId);
-  } catch (error) {
-    throw new DashError("integrity", error);
-  }
-  if (!MediaSource.isTypeSupported(plan.mime)) return undefined;
+  const choose = await openDashPresentation(copies, signal);
+  return choose?.(selectedId, events);
+}
+
+function streamFor(
+  playback: DashPlayback,
+  plan: DashPlan,
+  signal: AbortSignal,
+  events?: DashEvents,
+) {
   const segment = (index: number, abort: AbortSignal, options?: Observation) =>
     read(playback, index, abort, options);
   const attach = (
@@ -170,13 +196,14 @@ export function withDash<P extends DashPlayback>(
   onTransport?: (transport: "DASH" | "HLS") => void,
 ) {
   return (playback: P, events: DashEvents): Stream => {
-    let current: Stream | undefined;
-    let failed: ((error: unknown) => void) | undefined;
+    let release: (() => void) | undefined;
+    let preview: Stream["preview"] | undefined;
     const attach = (
       video: HTMLVideoElement,
       start?: number,
       onFailure?: (error: unknown) => void,
     ) => {
+      release?.();
       const controller = new AbortController();
       const { signal } = controller;
       let detach: (() => void) | undefined;
@@ -189,38 +216,45 @@ export function withDash<P extends DashPlayback>(
             events,
           );
           if (signal.aborted) return;
-          current = dash ?? fallback(playback, events);
-          failed = onFailure;
+          const current = dash ?? fallback(playback, events);
+          preview = async (seconds, request) => {
+            const abort = AbortSignal.any([request, signal]);
+            try {
+              const blob = await current.preview(seconds, abort);
+              abort.throwIfAborted();
+              return blob;
+            } catch (error) {
+              if (
+                !abort.aborted &&
+                ((error instanceof PlaybackError && error.fatal) ||
+                  error instanceof DashError)
+              )
+                onFailure?.(error);
+              throw error;
+            }
+          };
           onTransport?.(dash ? "DASH" : "HLS");
-          detach = dash
-            ? dash(video, start, onFailure)
-            : current(video, start, () => onFailure?.(new DashError("media")));
+          detach = current(video, start, (error) => {
+            if (!signal.aborted) onFailure?.(error ?? new DashError("media"));
+          });
         } catch (error) {
           if (!signal.aborted) onFailure?.(error);
         }
       }
-      void prepare();
-      return () => {
+      release = () => {
+        if (signal.aborted) return;
         controller.abort();
         detach?.();
-        current = undefined;
-        failed = undefined;
+        preview = undefined;
       };
+      void prepare();
+      return release;
     };
-    async function preview(seconds: number, signal: AbortSignal) {
-      if (!current) throw new DOMException("Detached", "AbortError");
-      try {
-        return await current.preview(seconds, signal);
-      } catch (error) {
-        if (
-          !signal.aborted &&
-          ((error instanceof PlaybackError && error.fatal) ||
-            error instanceof DashError)
-        )
-          failed?.(error);
-        throw error;
-      }
-    }
-    return Object.assign(attach, { preview });
+    return Object.assign(attach, {
+      async preview(seconds: number, request: AbortSignal) {
+        if (!preview) throw new DOMException("Detached", "AbortError");
+        return preview(seconds, request);
+      },
+    });
   };
 }
