@@ -36,7 +36,18 @@ async function verifyAdaptive(
     high = copies[1]!.id;
   const player = page.locator(".video-player > video");
   const quality = page.getByRole("combobox", { name: "화질" });
-  const height = () => player.evaluate((v: HTMLVideoElement) => v.videoHeight);
+  const height = () =>
+    player.evaluate((v: HTMLVideoElement) =>
+      v.readyState >= 2 && !v.seeking ? v.videoHeight : 0,
+    );
+  const pausedAtSeek = () =>
+    player.evaluate(
+      (v: HTMLVideoElement) =>
+        v.paused &&
+        !v.seeking &&
+        v.readyState >= 2 &&
+        Math.abs(v.currentTime - 5.25) < 0.15,
+    );
   const open = async () => {
     await click("adaptive.mp4");
     await click(transport);
@@ -71,14 +82,7 @@ async function verifyAdaptive(
   await player.evaluate((v: HTMLVideoElement) => {
     v.currentTime = 5.25;
   });
-  await expect
-    .poll(() =>
-      player.evaluate(
-        (v: HTMLVideoElement) =>
-          !v.seeking && Math.abs(v.currentTime - 5.25) < 0.15,
-      ),
-    )
-    .toBe(true);
+  await expect.poll(pausedAtSeek).toBe(true);
 
   const init = "**/versions/" + high + "/parts/0";
   let release!: () => void;
@@ -105,14 +109,7 @@ async function verifyAdaptive(
   expect(await height()).toBe(360);
   await quality.selectOption(high);
   await expect.poll(height, { timeout: 15000 }).toBe(720);
-  await expect
-    .poll(() =>
-      player.evaluate(
-        (v: HTMLVideoElement) =>
-          v.paused && !v.seeking && Math.abs(v.currentTime - 5.25) < 0.15,
-      ),
-    )
-    .toBe(true);
+  await expect.poll(pausedAtSeek).toBe(true);
   await page.keyboard.press("Escape");
   await expect(player).toHaveCount(0);
 

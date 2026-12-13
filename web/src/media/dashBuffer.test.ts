@@ -44,6 +44,8 @@ function fixture() {
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   const video = Object.assign(new EventTarget(), {
     src: "",
+    autoplay: false,
+    play: vi.fn(async () => {}),
     error: null,
     currentTime: 0,
     seeking: false,
@@ -87,6 +89,19 @@ function fixture() {
   }
   return { start, reader, buffer, video, fail, lifetime, events };
 }
+
+test("request playback before the first frame only when the incoming intent is playing", async () => {
+  const playing = fixture();
+  playing.video.autoplay = true;
+  const detach = await playing.start();
+  expect(playing.video.play).toHaveBeenCalledOnce();
+  detach();
+
+  const paused = fixture();
+  const stop = await paused.start();
+  expect(paused.video.play).not.toHaveBeenCalled();
+  stop();
+});
 
 test("report verified reads only after append and discard pending observations on seek", async () => {
   const { start, reader, buffer, events, video } = fixture();

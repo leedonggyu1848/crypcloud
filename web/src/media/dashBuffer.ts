@@ -49,7 +49,14 @@ export async function retryDashRead<T>(
 type VideoTarget = EventTarget &
   Pick<
     HTMLVideoElement,
-    "currentTime" | "error" | "src" | "removeAttribute" | "load" | "seeking"
+    | "currentTime"
+    | "error"
+    | "src"
+    | "removeAttribute"
+    | "load"
+    | "seeking"
+    | "autoplay"
+    | "play"
   >;
 type Reader = Pick<DashPlayback, "segment" | "visible" | "clear">;
 
@@ -270,6 +277,9 @@ export function attachDash(
     signal,
   });
   video.src = url;
+  // With autoplay alone, paused stays true until the first frame. Start the
+  // play request now so an intervening quality switch can snapshot intent.
+  if (video.autoplay) void video.play().catch(() => {});
   void check();
   return stop;
 }
