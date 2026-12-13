@@ -33,14 +33,22 @@ type Session = {
   accountId: string;
   signup: boolean;
 };
+function readSession(signal: AbortSignal) {
+  // Two tabs booting after logout share one cookie. Let the first GET install
+  // it before another tab asks Spring for its session-bound CSRF token.
+  const read = () => request<Session>("/api/session", { signal });
+  return navigator.locks
+    ? navigator.locks.request("crypcloud:session", { signal }, read)
+    : read();
+}
 export default function App() {
   const client = useQueryClient();
   const identity = useRef("");
-  const session = useQuery({
+  const session = useQuery<Session>({
     queryKey: ["session"],
     refetchInterval: (q) => (q.state.data?.username ? 60000 : false),
-    queryFn: async () => {
-      const s = await request<Session>("/api/session");
+    queryFn: async ({ signal }) => {
+      const s = await readSession(signal);
       if (identity.current && identity.current !== s.accountId)
         window.dispatchEvent(new Event("expired"));
       identity.current = s.accountId;

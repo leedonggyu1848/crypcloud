@@ -65,6 +65,8 @@ export default function Access({ enabled, ready, error, refresh }: Props) {
     pending(true);
     set("");
     try {
+      // Without cross-tab locking, another tab may have replaced the anonymous cookie.
+      if (!navigator.locks) await refresh(false);
       if (create) {
         await signup({ loginId: username, password });
         remember(username);

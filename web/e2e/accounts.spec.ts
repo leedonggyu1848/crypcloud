@@ -4,6 +4,10 @@ import { randomBytes } from "node:crypto";
 import { snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 const origin = process.env.E2E_ORIGIN!;
+test.beforeEach(() => {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+    throw Error("Use disposable localhost");
+});
 const password = randomBytes(16).toString("hex");
 const click = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true }).click();
@@ -16,13 +20,21 @@ async function login(p: Page, name: string) {
   await click(p, "로그인");
   await expect(p.locator(".library")).toBeVisible();
 }
-async function signup(p: Page, name: string) {
+async function register(p: Page, name: string) {
   await click(p, "회원가입");
   await p.fill("[name=username]", name.toUpperCase());
   await p.fill("[name=password]", password);
   await p.fill("[name=confirm]", password);
+  const created = p.waitForResponse(
+    (r) =>
+      r.url() === origin + "/api/signup" && r.request().method() === "POST",
+  );
   await click(p, "가입하기");
+  expect((await created).status()).toBe(201);
   await expect(p.locator("[name=username]")).toHaveValue(name);
+}
+async function signup(p: Page, name: string) {
+  await register(p, name);
   await login(p, name);
   await expect(p.locator('[title="관리 콘솔"]')).toHaveCount(0);
 }
@@ -70,8 +82,6 @@ async function encrypted(p: Page) {
 }
 test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   test.setTimeout(60000);
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use disposable localhost");
   const name = "user-" + randomBytes(4).toString("hex");
   await page.goto(origin);
   await signup(page, name);
@@ -159,5 +169,42 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   expect((await device.request.get(part)).status()).toBe(200);
   await device.close();
   await click(page, "관리 이력");
-  await expect(page.locator("article").first()).toContainText(name);
+  // Other accounts can write to the shared audit log at the same time.
+  await expect(
+    page.getByText("admin → " + name + " · UPDATE · OK", { exact: true }),
+  ).toHaveCount(2);
+});
+
+test("two tabs opening together can both register with the shared anonymous session", async ({
+  page,
+  context,
+}) => {
+  const tabs = [page, await context.newPage()];
+  const opened = await Promise.all(
+    tabs.map(async (tab) => {
+      const session = tab.waitForResponse(
+        (r) => r.url() === origin + "/api/session",
+      );
+      await tab.goto(origin);
+      await expect(tab.getByRole("button", { name: "회원가입" })).toBeEnabled();
+      const response = await session;
+      return Boolean(await response.headerValue("set-cookie"));
+    }),
+  );
+  expect(opened.filter(Boolean)).toHaveLength(1);
+  for (const tab of tabs)
+    await register(tab, "tab-" + randomBytes(6).toString("hex"));
+});
+
+test("without Web Locks registration refreshes the token before submitting", async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "locks", { value: undefined }),
+  );
+  await page.goto(origin);
+  await expect(page.getByRole("button", { name: "회원가입" })).toBeEnabled();
+  await context.clearCookies();
+  await register(page, "fallback-" + randomBytes(6).toString("hex"));
 });
