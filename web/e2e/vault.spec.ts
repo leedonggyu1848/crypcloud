@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 import { snapshotSchema, keySchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
@@ -114,8 +114,26 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   if (process.env.E2E_VIDEO) {
     await verifyStreaming(page, process.env.E2E_VIDEO);
     await verifyVideoCover(page, process.env.E2E_VIDEO);
+    await captureLegacy(page, url, pass, key.buffer);
   }
 });
+async function captureLegacy(
+  page: Page,
+  url: string,
+  pass: string,
+  key: Buffer,
+) {
+  if (process.env.E2E_CAPTURE) {
+    const library = snapshotSchema.parse(
+      await (await page.request.get(url + "/api/library")).json(),
+    );
+    await writeFile(
+      process.env.E2E_CAPTURE,
+      JSON.stringify({ library, pass, key: key.toString("base64") }),
+      { mode: 0o600, flag: "wx" },
+    );
+  }
+}
 async function verifyVideoCover(page: Page, video: string) {
   const chooser = page.locator("input[type=file]");
   const click = (name: string) =>
@@ -182,6 +200,7 @@ async function verifyStreaming(page: Page, video: string) {
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(9.1);
+  if (process.env.E2E_CAPTURE) return;
 
   await page.keyboard.press("Escape");
   const openInfo = () =>

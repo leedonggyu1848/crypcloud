@@ -24,6 +24,7 @@ public class Library {
     private final Folders folders;
     private final Entries entries;
     private final LibraryQueries queries;
+    private final io.crypcloud.account.Activity activity;
     private final long limit;
 
     Library(
@@ -31,11 +32,13 @@ public class Library {
             Folders folders,
             Entries entries,
             LibraryQueries queries,
+            io.crypcloud.account.Activity activity,
             @Value("${cloud.limit}") long limit) {
         this.vaults = vaults;
         this.folders = folders;
         this.entries = entries;
         this.queries = queries;
+        this.activity = activity;
         this.limit = limit;
     }
 
@@ -86,13 +89,14 @@ public class Library {
     }
 
     public Snapshot browse(UUID folder, Boolean trash, OffsetDateTime before, UUID after) {
+        if (folder != null) folder(folder);
         require((before == null) == (after == null));
         var v = vaults.snapshot();
         return new Snapshot(
                 v.vaultId(),
                 v.keyCheck(),
                 queries.used(v.ownerId()),
-                limit,
+                queries.quota(v.ownerId(), limit),
                 trash == null && after == null ? directories() : List.of(),
                 queries.browse(v.ownerId(), folder, trash, before, after));
     }
@@ -136,6 +140,7 @@ public class Library {
         item.currentId = version;
         item.name = name;
         item.modified = Instant.now();
+        activity.record(vaults.owner(), 1, 0);
         return previous;
     }
 
@@ -211,6 +216,8 @@ public class Library {
 
     public void trashBatch(List<Revision> files, boolean restore) {
         var owner = vaults.lock().ownerId();
+        var ids = files.stream().map(Revision::id).distinct().toList();
+        if (entries.countByOwnerIdAndIdIn(owner, ids) != ids.size()) throw missing();
         queries.trashBatch(owner, files, restore);
     }
 

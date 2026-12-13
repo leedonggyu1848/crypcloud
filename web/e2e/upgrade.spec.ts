@@ -1,0 +1,36 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import { snapshotSchema } from "../src/api/schemas.ts";
+test.use({ channel: "chrome" });
+if (process.env.E2E_LEGACY) {
+  test("v7 admin keeps vault, reservations, playback and key", async ({
+    page,
+  }) => {
+    const origin = process.env.E2E_ORIGIN!;
+    if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+      throw Error("Use disposable localhost");
+    const legacy = z
+      .object({ library: snapshotSchema, pass: z.string(), key: z.string() })
+      .parse(JSON.parse(await readFile(process.env.E2E_LEGACY!, "utf8")));
+    await page.goto(origin);
+    await page.fill("[name=password]", process.env.ADMIN_PASSWORD!);
+    await page.getByRole("button", { name: "로그인" }).click();
+    await expect(page.locator(".library")).toBeVisible();
+    const current = snapshotSchema.parse(
+      await (await page.request.get(origin + "/api/library")).json(),
+    );
+    expect(current).toEqual(legacy.library);
+    expect(current.files.some((f) => f.playback)).toBe(true);
+    await page.click('[title="키 관리"]');
+    await page.locator("[role=dialog] input[type=password]").fill(legacy.pass);
+    await page.locator("input[type=file]").setInputFiles({
+      name: "old.key",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(legacy.key, "base64"),
+    });
+    await page.getByRole("button", { name: "secret.txt", exact: true }).click();
+    await page.getByRole("button", { name: "미리보기", exact: true }).click();
+    await expect(page.locator("pre")).toContainText("original content");
+  });
+}

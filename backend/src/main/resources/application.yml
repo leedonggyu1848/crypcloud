@@ -1,4 +1,5 @@
 spring:
+  jackson.deserialization.fail-on-unknown-properties: true
   config.import: optional:file:./.env[.properties]
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/crypcloud}
@@ -22,7 +23,8 @@ server:
     include-stacktrace: never
 springdoc.api-docs.enabled: ${API_DOCS:false}
 cloud:
-  password: ${ADMIN_PASSWORD}
+  password: ${ADMIN_PASSWORD:}
+  signup: ${SIGNUP_ENABLED:false}
   limit: ${VAULT_BYTES:107374182400}
   storage: ${STORAGE:local}
   directory: ${DATA_DIR:./data}

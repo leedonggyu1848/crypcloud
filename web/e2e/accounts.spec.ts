@@ -1,0 +1,119 @@
+import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { snapshotSchema } from "../src/api/schemas.ts";
+test.use({ channel: "chrome" });
+const origin = process.env.E2E_ORIGIN!;
+const password = randomBytes(16).toString("hex");
+const click = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true }).click();
+async function login(p: Page, name: string) {
+  await p.fill("[name=username]", name);
+  await p.fill(
+    "[name=password]",
+    name === "admin" ? process.env.ADMIN_PASSWORD! : password,
+  );
+  await click(p, "로그인");
+  await expect(p.locator(".library")).toBeVisible();
+}
+async function signup(p: Page, name: string) {
+  await click(p, "회원가입");
+  await p.fill("[name=username]", name.toUpperCase());
+  await p.fill("[name=password]", password);
+  await p.fill("[name=confirm]", password);
+  await click(p, "가입하기");
+  await expect(p.locator("[name=username]")).toHaveValue(name);
+  await login(p, name);
+  await expect(p.locator('[title="관리 콘솔"]')).toHaveCount(0);
+}
+async function encrypted(p: Page) {
+  await p.click('[title="키 관리"]');
+  const pass = p.locator("[role=dialog] input[type=password]");
+  await pass.fill(password);
+  const download = p.waitForEvent("download");
+  await click(p, "키 생성");
+  const chooser = p.locator("input[type=file]");
+  const buffer = await readFile(await (await download).path());
+  await pass.fill(password);
+  await chooser.setInputFiles({
+    name: "test.key",
+    mimeType: "application/octet-stream",
+    buffer,
+  });
+  await expect(p.locator('[title="키 잠금"]')).toBeVisible();
+  await click(p, "업로드");
+  await chooser.setInputFiles({
+    name: "member.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("private data"),
+  });
+  await click(p, "1개 업로드");
+  await expect(
+    p.getByText("member.txt", { exact: true }).first(),
+  ).toBeVisible();
+  const library = snapshotSchema.parse(
+    await (await p.request.get(origin + "/api/library")).json(),
+  );
+  expect(library.files[0]!.mode).toBe("ENCRYPTED");
+  return origin + "/api/versions/" + library.files[0]!.version + "/parts/0";
+}
+test("signup, isolation, suspension and usage", async ({ page, browser }) => {
+  test.setTimeout(60000);
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+    throw Error("Use disposable localhost");
+  const name = "user-" + randomBytes(4).toString("hex");
+  await page.goto(origin);
+  await signup(page, name);
+  const part = await encrypted(page);
+  const device = await browser.newPage();
+  await device.goto(origin);
+  await login(device, name);
+  const tab = await page.context().newPage();
+  await tab.goto(origin + "/#admin");
+  await expect(tab.getByText(/관리 권한이 없습니다/)).toBeVisible();
+  expect((await tab.request.get(origin + "/api/admin/accounts")).status()).toBe(
+    403,
+  );
+  await page.click("[title=로그아웃]");
+  await expect(tab.locator("[name=password]")).toBeVisible();
+  await tab.close();
+  await signup(page, name + "b");
+  expect((await page.request.get(part)).status()).toBe(404);
+  await expect(page.getByText("member.txt")).toHaveCount(0);
+  await page.click("[title=로그아웃]");
+  await login(page, "admin");
+  expect((await page.request.get(part)).status()).toBe(404);
+  await page.click('[title="관리 콘솔"]');
+  await expect(page.locator("dl")).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(375);
+  await page.getByRole("button", { name: "최근 30일" }).press("Enter");
+  await page.getByLabel("아이디 검색").fill(name);
+  await click(page, name);
+  await expect(page.locator("dd").nth(6)).toHaveText("1건");
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.route("**/api/admin/accounts/*", async (route) => {
+    if (route.request().method() === "PATCH")
+      await route.fulfill({ status: 409 });
+    else await route.continue();
+  });
+  await page.getByLabel("조치 사유").fill("test");
+  await click(page, "정지");
+  await expect(page.locator("output")).toContainText("변경하지 못했습니다");
+  await page.unroute("**/api/admin/accounts/*");
+  await page.getByLabel("조치 사유").fill("test");
+  await click(page, "정지");
+  await expect(page.getByText("재활성화", { exact: true })).toBeVisible();
+  expect((await device.request.get(part)).status()).toBe(401);
+  await page.getByLabel("조치 사유").fill("test");
+  await click(page, "재활성화");
+  await expect(page.getByText("정지", { exact: true })).toBeVisible();
+  await device.goto(origin);
+  await login(device, name);
+  expect((await device.request.get(part)).status()).toBe(200);
+  await device.close();
+  await click(page, "관리 이력");
+  await expect(page.locator("article").first()).toContainText(name);
+});

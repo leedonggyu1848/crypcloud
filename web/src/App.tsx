@@ -1,38 +1,60 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers } from "lucide-react";
-import { request, setCsrf, send } from "./api/http";
+import { logout as endSession } from "./api/generated/client";
+import { request, setCsrf } from "./api/http";
 import { lock } from "./vault/keys";
+import Access from "./Access";
 const Workspace = lazy(() => import("./library/Workspace"));
+const Admin = lazy(() => import("./admin/Admin"));
 
 const sessions =
   typeof BroadcastChannel !== "undefined"
     ? new BroadcastChannel("crypcloud-sessions")
     : null;
-
+function broadcast() {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only accepts a message.
+  sessions?.postMessage("session");
+}
+type Session = {
+  username: string | null;
+  csrf: string;
+  admin: boolean;
+  accountId: string;
+  signup: boolean;
+};
 export default function App() {
   const client = useQueryClient();
-  const [message, set] = useState("");
+  const identity = useRef("");
   const session = useQuery({
     queryKey: ["session"],
+    refetchInterval: (q) => (q.state.data?.username ? 60000 : false),
     queryFn: async () => {
-      const s = await request<{ username: string | null; csrf: string }>(
-        "/api/session",
-      );
-      setCsrf(s.csrf);
+      const s = await request<Session>("/api/session");
+      if (identity.current && identity.current !== s.accountId)
+        window.dispatchEvent(new Event("expired"));
+      identity.current = s.accountId;
+      setCsrf(s.csrf, s.accountId);
       return s;
     },
   });
   useEffect(() => {
-    const clear = () => {
+    const clear = (event: Event) => {
+      if (event.type === "expired") sessionStorage.setItem("expired", "1");
+      document.querySelectorAll("video,audio").forEach((el) => {
+        if (el instanceof HTMLMediaElement) el.pause();
+      });
       lock();
       client.clear();
-      window.location.reload();
+      location.reload();
     };
     window.addEventListener("expired", clear);
+    window.addEventListener("hashchange", clear);
+    window.addEventListener("signed-out", clear);
     sessions?.addEventListener("message", clear);
     return () => {
       window.removeEventListener("expired", clear);
+      window.removeEventListener("hashchange", clear);
+      window.removeEventListener("signed-out", clear);
       sessions?.removeEventListener("message", clear);
     };
   }, [client]);
@@ -41,7 +63,14 @@ export default function App() {
     let timeout: number;
     function reset() {
       clearTimeout(timeout);
-      timeout = window.setTimeout(() => location.reload(), 30 * 60 * 1000);
+      timeout = window.setTimeout(
+        () => {
+          void endSession({ signal: AbortSignal.timeout(5000) })
+            .catch(() => undefined)
+            .finally(() => window.dispatchEvent(new Event("expired")));
+        },
+        30 * 60 * 1000,
+      );
     }
     reset();
     window.addEventListener("pointerdown", reset);
@@ -53,76 +82,39 @@ export default function App() {
       lock();
     };
   }, [session.data?.username]);
-  if (session.data?.username)
+  if (session.data?.username) {
+    const admin = session.data.admin;
     return (
       <Suspense fallback="불러오는 중…">
-        <Workspace
-          logout={async () => {
-            await send("/api/logout", { method: "POST" });
-            // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel only accepts a message.
-            sessions?.postMessage("logout");
-            lock();
-            client.clear();
-            location.reload();
-          }}
-        />
+        {location.hash === "#admin" ? (
+          admin ? (
+            <Admin logout={logout} self={session.data.accountId} />
+          ) : (
+            <main className="login">
+              <a href="/">관리 권한이 없습니다. 내 저장소로 이동</a>
+            </main>
+          )
+        ) : (
+          <Workspace admin={admin} logout={logout} />
+        )}
       </Suspense>
     );
+  }
   return (
-    <main className="login">
-      <form
-        className="box"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const fields = new FormData(e.currentTarget);
-          try {
-            await send("/api/login", {
-              method: "POST",
-              body: new URLSearchParams({
-                username: field(fields.get("username")),
-                password: field(fields.get("password")),
-              }),
-            });
-            set("");
-            await session.refetch();
-          } catch {
-            set("아이디와 비밀번호를 확인하세요.");
-            await session.refetch();
-          }
-        }}
-      >
-        <h1>
-          <Layers />
-          CrypCloud
-        </h1>
-        <label>
-          아이디
-          <input
-            name="username"
-            autoComplete="username"
-            required
-            defaultValue="admin"
-          />
-        </label>
-        <label>
-          비밀번호
-          <input
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <button className="primary" disabled={!session.data}>
-          로그인
-        </button>
-        <p role="alert">
-          {session.error ? "서버 연결을 확인하세요." : message}
-        </p>
-      </form>
-    </main>
+    <Access
+      enabled={!!session.data?.signup}
+      ready={!!session.data}
+      error={!!session.error}
+      refresh={async (success) => {
+        if (success) broadcast();
+        await session.refetch();
+      }}
+    />
   );
 }
-function field(value: FormDataEntryValue | null) {
-  return typeof value === "string" ? value : "";
+async function logout() {
+  await endSession();
+  broadcast();
+  history.replaceState(null, "", "/");
+  window.dispatchEvent(new Event("signed-out"));
 }

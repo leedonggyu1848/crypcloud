@@ -8,10 +8,29 @@ Java 21과 PostgreSQL 17을 기준으로 구성했다. Compose로 실행하면 �
 
 1. 루트에 `.env`가 없으면 `cp .env.example .env`로 만들고 `ADMIN_PASSWORD`, `DB_PASSWORD`에 서로 다른 값을 지정한다. 관리 비밀번호는 12자 이상, UTF-8 기준 72바이트 이하다.
 2. 프로젝트 루트에서 `docker compose up --build`를 실행한다.
-3. [로컬 앱](http://localhost:8080)에 `admin`과 설정한 비밀번호로 로그인한다. 기본 계정은 환경 변수로 구성되며 공개 회원가입은 없다.
+3. [로컬 앱](http://localhost:8080)에 `admin`과 설정한 비밀번호로 로그인한다. 첫 실행에서만 이 값으로 admin 계정을 만든다.
 4. **키 관리**에서 키 파일을 저장하고 다시 열어 확인한다. 키 파일 비밀번호를 지정했다면 키를 열 때 그 비밀번호도 필요하다. 키를 별도 장소에 백업한다. 로그인 비밀번호로 키를 복구할 수 없다.
 
 Compose는 호스트의 루프백에만 포트를 연다. 예시의 `COOKIE_SECURE=false`는 로컬 HTTP 개발용이다. 외부 배포 시 HTTPS와 `COOKIE_SECURE=true`를 사용하고 프록시에서 최대 32 MiB의 조각 요청을 허용한다. DB와 객체 저장소는 웹에 공개하지 않는다. 운영 전 로그인 시도 제한, 백업·복원, 부하와 키 관리 절차를 검증한다.
+
+## 계정 운영
+
+첫 실행과 V7 업그레이드 때만 `ADMIN_PASSWORD`로 admin을 생성한다. 먼저 DB와 객체 저장소를 함께 백업하고 기존 키 파일로 열 수 있는지 확인한다. 기존 소유자 `admin`과 저장소 UUID, 키 검증값, 사용량, 원본과 재생 사본을 유지한다. 새 회원에게는 서버가 별도 소유자 UUID를 발급한다. 로그인 아이디를 소유자 조회에 쓰지 않는다.
+
+- 생성 후에는 DB의 비밀번호 해시를 사용한다. 재시작 전 `.env`의 `ADMIN_PASSWORD`를 제거해도 된다. 이 값을 바꿔도 계정 비밀번호는 바뀌지 않는다. OpenAPI 생성 도구에는 현재 로컬 admin 비밀번호를 별도로 전달한다.
+- 비밀번호 변경은 로그인한 세션으로 `POST /api/password`에 JSON 필드 `oldPassword`, `password`와 세션의 `X-CSRF-TOKEN`을 보낸다. 12자 이상, UTF-8 72바이트 이하이며 공백만으로 구성할 수 없다. 앞뒤 공백도 비밀번호에 포함된다. 변경 직후 모든 기기에서 다시 로그인한다.
+- admin 비밀번호를 잊었다면 서비스를 중지하고 DB를 백업한다. 신뢰하는 오프라인 환경에서 Spring의 `PasswordEncoderFactories.createDelegatingPasswordEncoder().encode`로 새 비밀번호 해시를 생성한다. DB 관리자가 바인드 매개변수로 `update account set password_hash=?, generation=generation+1, revision=revision+1 where login_id='admin' and account_role='ADMIN'`을 실행하고 딱 한 행이 바뀌었을 때만 커밋한다. 비밀번호와 해시가 명령 기록이나 로그에 남지 않도록 하고 재기동 후 로그인을 확인한다. 키 파일은 이 절차로 복구할 수 없다.
+- 공개 가입은 기본적으로 꺼져 있다. 별도 테스트 환경에서 신규 설치와 업그레이드, 요청 제한과 저장소 격리를 검증한 뒤 운영자가 `SIGNUP_ENABLED=true`로 선택한다. 가입 화면에서 아이디와 비밀번호만 전송한다. 영문 대문자를 소문자로 바꾸며 소문자·숫자·밑줄·하이픈 3~32자를 허용한다. admin은 예약되어 있다. 회원은 USER 권한만 받는다.
+- 로그인 실패와 가입 시도는 별도 집계한다. CSRF 통과 후 기본 300초(`AUTH_WINDOW_SECONDS`) 동안 연결 IP마다 40회(`AUTH_SOURCE_LIMIT`), 정규화한 아이디마다 8회(`AUTH_LOGIN_LIMIT`)로 제한한다. 요청 중에는 자리를 예약하고 로그인 성공 시 반환한다. 첫 시도부터 고정된 구간이 끝나면 재시도할 수 있다. 429 응답의 `Retry-After`는 초 단위다. 카운터는 단일 프로세스 메모리에서 만료되며 재기동하면 초기화된다. 프록시 뒤에서는 연결 IP를 공유할 수 있으므로 공개 전에 프록시 설정과 한도를 검증한다.
+- admin의 개인 저장소에는 USER 권한이 적용된다. 관리 콘솔(`/#admin`)은 ADMIN 전용이다. 계정 정지·재활성화·세션 종료 시 이전 세션은 다음 요청부터 거부된다. 브라우저는 활성 탭에서 분마다 상태를 확인한다. 조치 사유에는 비밀번호, 키, 파일명을 적지 않는다. 한도는 바이트 단위이며 기본값은 `VAULT_BYTES`다. 원본 예약, 암호화 태그, 재생 사본과 썸네일이 포함되며 수거가 끝날 때까지 차감된다.
+
+### 사용 통계
+
+`GET /api/admin/usage`와 `GET /api/admin/accounts/{id}/usage`의 `from`, `to`는 UTC 날짜(YYYY-MM-DD)이며 양끝을 포함한다. 오늘까지 최대 366일을 조회한다. 현재 계정·정지 수, 휴지통 밖의 게시 파일 수, 예약 포함 사용량과 한도는 조회 시점 기준이다. 기간 가입은 새 USER만, 활동은 로그인 또는 저장소 요청에 성공한 고유 계정만 센다. 한 계정이 여러 날 활동해도 기간에는 한 번만 센다.
+
+원본 완료는 게시 트랜잭션에서 버전당 한 번 기록한다. 재시도와 재생 사본 생성은 제외하며 삭제·복원·만료로 과거 완료 수가 바뀌지 않는다. 전송량은 성공한 원본 및 재생 조각 GET 응답 본문 바이트의 합이다. 재전송과 암호화 태그는 포함하고 헤더, 썸네일과 실패한 응답은 제외한다. 클라이언트의 저장 완료를 뜻하지 않는다.
+
+V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이며 첫날은 수집 시작 시각 이후만 포함한다. 매일 UTC 00:05에 오늘과 이전 365일만 남기고 `usage_day`의 과거 집계를 삭제하며 `usage_start`를 갱신한다. 조기 삭제가 필요하면 서비스를 중지하고 같은 트랜잭션에서 기준 UTC 날짜 이전의 행을 삭제하고 수집 시작 시각을 해당 자정으로 전진시킨다. 통계에는 파일명, 경로, 콘텐츠, 키, 세션을 기록하지 않는다.
 
 ## 파일 접근 정책
 
@@ -35,14 +54,15 @@ Compose는 호스트의 루프백에만 포트를 연다. 예시의 `COOKIE_SECU
 
 | 경로 | 역할 |
 |---|---|
-| [security](backend/src/main/java/io/crypcloud/security) | Spring Security 필터, 계정, 로그인·로그아웃과 CSRF |
+| [account](backend/src/main/java/io/crypcloud/account) | 계정 생성, 인증 정보, 관리 이력과 일별 사용량 |
+| [security](backend/src/main/java/io/crypcloud/security) | Spring Security 필터, 요청 제한, 로그인·로그아웃과 CSRF |
 | [vault](backend/src/main/java/io/crypcloud/vault) | 소유자별 저장소 생성과 잠금, 최초 키 검증값 등록, 암호화 모드 |
 | [library](backend/src/main/java/io/crypcloud/library) | 폴더 트리, 파일 목록·이름·현재 버전, 즐겨찾기, 휴지통과 사용량 |
 | [transfer](backend/src/main/java/io/crypcloud/transfer) | 원본·조각 전송, 무결성 확인, 썸네일과 재생 사본, 만료 데이터 정리 |
 | [storage](backend/src/main/java/io/crypcloud/storage) | ObjectStore 포트, 로컬 디스크와 AWS SDK S3 구현 |
 | [db/migration](backend/src/main/resources/db/migration) | Flyway 스키마. JPA 쓰기와 jOOQ 목록·사용량 조회 |
 
-`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 `Transfers`가 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
+`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 `Transfers`가 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
 
 ### 웹
 
@@ -110,6 +130,8 @@ java -jar backend/build/libs/crypcloud.jar
 
 ### CI 통합 테스트 재실행
 
+일반 실행은 빈 스키마에서 시작한다. 업그레이드 검증은 웹 자산을 포함한 V7 JAR을 준비한 뒤 같은 명령에 `LEGACY_JAR=/absolute/path/to/v7.jar`를 추가한다. 이전 앱에서 Chrome으로 키 파일과 원본, 재생 사본을 만든 뒤 같은 스키마와 객체 디렉터리로 새 앱을 시작한다. 전체 목록과 용량이 동일한지 비교하고 기존 키로 복호화한다. 두 모드 모두 가입·암호화 업로드·타인 접근 차단·정지·재활성화·통계를 검증한다. 테스트용 키는 종료 시 삭제한다.
+
 위의 웹과 JAR 빌드 후 로컬 전용 PostgreSQL DB에 스키마 생성 권한이 있는 계정으로 실행한다. Node.js 22.19 이상, Chrome, FFmpeg(libx264), OpenSSL, curl이 필요하다. DB 이름과 사용자 기본값은 `crypcloud`이고 포트는 5432다. DB 비밀번호는 환경 변수로 설정한다.
 
 ```sh
@@ -120,6 +142,6 @@ TEST_DB_NAME=crypcloud TEST_DB_PORT=5432 DB_USER=crypcloud scripts/integration.s
 
 ## 현재 범위와 후속 작업
 
-현재는 단일 관리자 계정과 단일 애플리케이션 프로세스 기준이다. 저장소별 쓰기를 직렬화하고 API로 바이트를 중계한다. 조각 저장이 느리면 해당 사용자의 다른 변경도 기다릴 수 있다. 대규모 목록 페이지 처리, 여러 서버 간 세션 공유, 작업 아웃박스, 프로세스 강제 종료 뒤 고아 객체 대조, 과거 버전 복원 UI, 다중 화질·트랜스코딩은 후속 작업이다. 실제 iOS와 대용량 파일, 실제 AWS 환경의 한계는 별도 검증이 필요하다.
+현재는 관리자 한 명, 여러 회원과 단일 애플리케이션 프로세스 기준이다. 저장소별 쓰기를 직렬화하고 API로 바이트를 중계한다. 조각 저장이 느리면 해당 사용자의 다른 변경도 기다릴 수 있다. 대규모 목록 페이지 처리, 여러 서버 간 세션 공유, 작업 아웃박스, 프로세스 강제 종료 뒤 고아 객체 대조, 과거 버전 복원 UI, 다중 화질·트랜스코딩은 후속 작업이다. 실제 iOS와 대용량 파일, 실제 AWS 환경의 한계는 별도 검증이 필요하다.
 
 [설계서](DESIGN.md) · [도메인 규칙](DOMAIN.md) · [시안과 UI 규칙](UI_CONCEPTS.md)
