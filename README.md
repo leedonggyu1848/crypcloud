@@ -6,7 +6,7 @@
 
 Java 21과 PostgreSQL 17을 기준으로 구성했다. Compose로 실행하면 호스트에 Java와 Node를 설치할 필요가 없다.
 
-1. `.env.example`을 `.env`로 복사하고 `ADMIN_PASSWORD`, `DB_PASSWORD`에 서로 다른 값을 지정한다. 관리 비밀번호는 12자 이상, UTF-8 기준 72바이트 이하다.
+1. 루트에 `.env`가 없으면 `cp .env.example .env`로 만들고 `ADMIN_PASSWORD`, `DB_PASSWORD`에 서로 다른 값을 지정한다. 관리 비밀번호는 12자 이상, UTF-8 기준 72바이트 이하다.
 2. 프로젝트 루트에서 `docker compose up --build`를 실행한다.
 3. [로컬 앱](http://localhost:8080)에 `admin`과 설정한 비밀번호로 로그인한다. 기본 계정은 환경 변수로 구성되며 공개 회원가입은 없다.
 4. **키 관리**에서 키 파일을 저장하고 다시 열어 확인한다. 키 파일 비밀번호를 지정했다면 키를 열 때 그 비밀번호도 필요하다. 키를 별도 장소에 백업한다. 로그인 비밀번호로 키를 복구할 수 없다.
@@ -57,7 +57,7 @@ Compose는 호스트의 루프백에만 포트를 연다. 예시의 `COOKIE_SECU
 
 웹 단위 테스트는 대상 코드 옆에 `*.test.ts`로 두고, 브라우저 통합 테스트는 [e2e](web/e2e)에 둔다. [Oxlint](web/.oxlintrc.json)는 전송이나 미디어 처리 코드가 파일 탐색 화면을 직접 가져오는 등의 역방향 참조를 검사한다.
 
-API 계약을 변경하면 개발 환경에서 `API_DOCS=true`로 서버를 실행하고 `web/`에서 `ADMIN_PASSWORD`와 `API_ORIGIN`을 설정한 뒤 `npm run api`를 실행한다. 개발 서버 주소는 기본적으로 http://127.0.0.1:8080 이다.
+API 계약을 변경하면 로컬 서버를 `API_DOCS=true`로 실행하고 `web/`에서 `npm run api`를 실행한다. 이 명령은 루트 `.env`의 `ADMIN_PASSWORD`를 사용한다. Vite 프록시와 API 생성 명령은 기본적으로 `http://127.0.0.1:<PORT>`에 연결하며 `API_ORIGIN`으로 주소를 지정할 수 있다.
 
 ## 저장과 복원
 
@@ -69,7 +69,9 @@ API 계약을 변경하면 개발 환경에서 `API_DOCS=true`로 서버를 실�
 
 ## 개발과 검증
 
-로컬 PostgreSQL에 전용 DB를 준비한 후 서버 환경 변수로 `DATABASE_URL`(JDBC), `DB_USER`, `DB_PASSWORD`, `ADMIN_PASSWORD`, `DATA_DIR`을 설정한다. 로컬 HTTP에서만 `COOKIE_SECURE=false`를 쓴다. Compose 이외의 실행에서는 .env를 자동으로 읽지 않는다.
+로컬 PostgreSQL에 전용 DB를 준비하고 루트 `.env`의 `DATABASE_URL`(JDBC), `DB_USER`, `DB_PASSWORD`를 실제 DB와 맞춘다. 기존 파일이 있으면 `DATA_DIR`에 기존 저장 경로를 지정한다. 기본값은 프로젝트 루트의 `./data`다. Compose는 컨테이너 전용 DB 주소와 데이터 볼륨을 사용한다.
+
+`./gradlew bootRun`과 아래 JAR 실행 명령은 루트 `.env`를 자동으로 읽는다. JAR은 실행 디렉터리를 기준으로 파일을 찾는다. 셸 환경 변수가 우선한다. Spring은 이 파일을 Java properties 형식으로 읽으므로 값에 따옴표를 두르지 않고 주석은 별도 줄에 쓴다. 비밀번호에는 영문과 숫자로 구성한 난수를 권장한다.
 
 ```sh
 (cd web && npm ci && npm run check && npm run build)

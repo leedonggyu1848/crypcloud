@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { writeFile } from "node:fs/promises";
-const base = process.env.API_ORIGIN || "http://127.0.0.1:8080";
+const base =
+  process.env.API_ORIGIN || `http://127.0.0.1:${process.env.PORT || 8080}`;
 if (
   !process.env.ADMIN_PASSWORD ||
   !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base)

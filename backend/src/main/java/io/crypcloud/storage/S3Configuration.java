@@ -6,16 +6,31 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 
 @Configuration
 @ConditionalOnProperty(name = "cloud.storage", havingValue = "s3")
 class S3Configuration {
     @Bean
-    S3Client s3(@Value("${S3_ENDPOINT:}") String endpoint) {
+    S3Client s3(@Value("${S3_ENDPOINT:}") String endpoint, Environment env) {
         var builder = S3Client.builder();
+        String region = env.getProperty("AWS_REGION", "");
+        if (!region.isBlank()) {
+            builder.region(Region.of(region));
+        }
+        String key = env.getProperty("AWS_ACCESS_KEY_ID", "");
+        if (!key.isBlank() && System.getenv("AWS_ACCESS_KEY_ID") == null) {
+            builder.credentialsProvider(
+                    StaticCredentialsProvider.create(
+                            AwsBasicCredentials.create(
+                                    key, env.getRequiredProperty("AWS_SECRET_ACCESS_KEY"))));
+        }
         if (!endpoint.isBlank()) {
             // Compatible endpoints may store AWS chunk signatures as part of the object.
             builder.endpointOverride(URI.create(endpoint))
