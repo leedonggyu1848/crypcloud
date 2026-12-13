@@ -45,14 +45,9 @@ where f.trash_root is null and e.owner_id=? and o.state='ACTIVE' order by e.modi
     }
 
     long used(String owner) {
-        return db.fetch(
-                        """
-select coalesce(sum(size_bytes + thumbnail_bytes +
-    case when mode='ENCRYPTED' and source_id is null then 16 * ceil(size_bytes / 4194304.0) else 0 end),0)
-from original where owner_id=?
-""",
-                        owner)
-                .getFirst()
-                .get(0, Long.class);
+        return db.fetch("select used_bytes from vault where owner_id=?",owner).getFirst().get(0,Long.class);
+    }
+    void reserve(String owner,long bytes,long limit){
+        Library.require(db.execute("update vault set used_bytes=used_bytes+? where owner_id=? and used_bytes<=?",bytes,owner,limit-bytes)==1);
     }
 }

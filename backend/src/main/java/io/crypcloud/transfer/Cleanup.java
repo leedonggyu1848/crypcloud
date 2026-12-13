@@ -45,6 +45,7 @@ class Cleanup {
             var objects = parts.findByOriginalIdOrderByOrdinal(o.id);
             for (var p : objects) store.delete(p.id);
             parts.deleteAll(objects);
+            vaults.release(owner,o.reserved());
             originals.delete(o);
             originals.flush();
             if (originals.findByEntryId(o.entryId).isEmpty()) trash.removeDraft(owner, o.entryId);

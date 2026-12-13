@@ -136,7 +136,7 @@ public class Library {
     }
 
     public void capacity(long bytes) {
-        require(bytes >= 0 && bytes <= limit - queries.used(vaults.owner()));
+        require(bytes>=0);queries.reserve(vaults.owner(),bytes,limit);
     }
 
     Folder folder(UUID id) {

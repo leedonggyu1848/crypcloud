@@ -38,6 +38,8 @@ public class Vaults {
         return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 
+    public void release(String owner,long bytes){vaults.release(owner,bytes);}
+
     public Locked lock() {
         return lock(owner());
     }
