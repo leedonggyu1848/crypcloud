@@ -13,6 +13,17 @@ function encode(bytes: Uint8Array) {
 }
 let root: CryptoKey | undefined;
 let vault = "";
+let lastPartKey:
+  { version: string; salt: string; key: Promise<CryptoKey> } | undefined;
+function partKey(version: string, salt: string) {
+  if (lastPartKey?.version !== version || lastPartKey.salt !== salt)
+    lastPartKey = {
+      version,
+      salt,
+      key: derive("original/" + version, decode(salt)),
+    };
+  return lastPartKey.key;
+}
 
 async function derive(scope: string, salt: Uint8Array<ArrayBuffer>) {
   if (!root) throw Error("먼저 키 파일로 잠금을 해제하세요.");
@@ -93,6 +104,7 @@ const worker = {
     check: string | undefined,
     password: string,
   ) {
+    lastPartKey = undefined;
     root = undefined;
     const data = keySchema.parse(JSON.parse(await file.text()));
     if (data.vault !== id || ![1, 2].includes(data.format))
@@ -163,7 +175,7 @@ const worker = {
     return crypt(
       action,
       "original/" + version + "/" + index,
-      await derive("original/" + version, decode(salt)),
+      await partKey(version, salt),
       iv,
       data,
     );
