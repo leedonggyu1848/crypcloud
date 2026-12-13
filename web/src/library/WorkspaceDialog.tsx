@@ -143,6 +143,14 @@ function text(values: FormData, name: string) {
   const field = values.get(name);
   return typeof field === "string" ? field : "";
 }
+function DashAction({ item, busy, open }: WorkspaceState) {
+  if (!item || !mayHaveCopies(item)) return null;
+  return (
+    <button disabled={busy} onClick={() => open(item, true)}>
+      <Play /> MPEG-DASH
+    </button>
+  );
+}
 function FileActions(state: WorkspaceState) {
   const { item, busy, run, open, save, start, folders, needsKey } = state;
   const [editing, setEditing] = useState(false);
@@ -195,12 +203,7 @@ function FileActions(state: WorkspaceState) {
           <Pencil />
         </button>
       </div>
-      {video && (
-        <button disabled={busy} onClick={() => open(item, true)}>
-          <Play />
-          MPEG-DASH
-        </button>
-      )}
+      <DashAction {...state} />
       {editing ? (
         <Editor {...state} />
       ) : (

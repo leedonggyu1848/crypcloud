@@ -18,7 +18,14 @@ export type TransferSample = {
 export const MAX_PART_BYTES = 32 * 1024 * 1024;
 export const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 type Kind =
-  "auth" | "integrity" | "stale" | "limit" | "network" | "missing-copy";
+  | "auth"
+  | "integrity"
+  | "stale"
+  | "limit"
+  | "network"
+  | "missing-copy"
+  | "media"
+  | "unsupported";
 export class PlaybackError extends Error {
   readonly kind: Kind;
   readonly fatal: boolean;

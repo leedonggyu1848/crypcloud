@@ -46,15 +46,6 @@ export async function retryDashRead<T>(
   }
 }
 
-export class DashError extends Error {
-  readonly fatal = true;
-  readonly kind: "stale" | "integrity" | "limit" | "media";
-  constructor(kind: DashError["kind"], cause?: unknown) {
-    super("DASH 재생 오류", { cause });
-    this.kind = kind;
-  }
-}
-
 type VideoTarget = EventTarget &
   Pick<
     HTMLVideoElement,
@@ -169,7 +160,7 @@ function schedule(
     try {
       advance();
     } catch (error) {
-      fail(new DashError("media", error));
+      fail(new PlaybackError("media", error));
     }
   }
   video.addEventListener("seeking", seek, { signal });
@@ -195,7 +186,7 @@ export function attachDash(
   plan: DashPlan,
   reader: Reader,
   lifetime: AbortSignal,
-  onFailure?: (error: unknown) => void,
+  onFailure?: (error: PlaybackError) => void,
   events?: DashEvents,
 ) {
   if (lifetime.aborted) return () => {};
@@ -205,8 +196,11 @@ export function attachDash(
   const url = URL.createObjectURL(media);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  let detached = false;
   function stop() {
-    if (signal.aborted) return;
+    if (detached) return;
+    detached = true;
+    lifetime.removeEventListener("abort", stop);
     controller.abort();
     clearTimeout(timer);
     if (video.src === url) {
@@ -218,16 +212,26 @@ export function attachDash(
   }
   function fail(error: unknown) {
     if (signal.aborted) return;
-    stop();
-    onFailure?.(error);
+    const failure =
+      error instanceof PlaybackError
+        ? error
+        : new PlaybackError("media", error);
+    // Preserve currentTime and play intent until Video snapshots them during
+    // cleanup. Abort outstanding reads immediately even when recovery is possible.
+    if (failure.fatal || !onFailure) stop();
+    else {
+      controller.abort();
+      clearTimeout(timer);
+    }
+    onFailure?.(failure);
   }
   function decodeError() {
-    fail(new DashError("media", video.error));
+    fail(new PlaybackError("media", video.error));
   }
   async function check() {
     try {
       if (!(await retryDashRead(signal, () => reader.visible(signal))))
-        return fail(new DashError("stale"));
+        return fail(new PlaybackError("missing-copy"));
     } catch (error) {
       return fail(error);
     }
@@ -249,7 +253,7 @@ export function attachDash(
             if (start > 0) video.currentTime = Math.min(start, plan.duration);
             schedule(video, media, buffer, plan, reader, signal, fail, events);
           } catch (error) {
-            fail(new DashError("media", error));
+            fail(new PlaybackError("media", error));
           }
         },
         { once: true, signal },
@@ -259,7 +263,7 @@ export function attachDash(
       fail(error);
     }
   }
-  lifetime.addEventListener("abort", stop, { once: true, signal });
+  lifetime.addEventListener("abort", stop, { once: true });
   video.addEventListener("error", decodeError, { signal });
   media.addEventListener("sourceopen", () => void open(), {
     once: true,

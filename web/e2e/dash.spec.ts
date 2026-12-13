@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
+import {
+  encodeFixture,
+  setup,
+  upload as uploadRenditions,
+} from "./renditionFixtures.ts";
 import { z } from "zod";
 
 test.use({ channel: "chrome" });
@@ -133,4 +138,97 @@ test("HLS fallback preserves authorization and stale-source failures", async ({
     timeout: 9000,
   });
   await expect(video).toHaveCount(0);
+});
+
+test("generated DASH qualities stop on corruption, recover from retirement and stop on source replacement", async ({
+  page,
+}, info) => {
+  test.setTimeout(150000);
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+    throw Error("Use isolated localhost");
+  const { click } = await setup(page);
+  const path = info.outputPath("movie.mp4");
+  encodeFixture(path, 10, true);
+  const { copies, remove, replace } = await uploadRenditions(page, path);
+  const low = copies[0]!.id;
+  const high = copies[1]!.id;
+  const player = page.locator(".video-player > video");
+  const quality = page.getByRole("combobox", { name: "화질" });
+  const open = async () => {
+    await click("movie.mp4");
+    await click("MPEG-DASH");
+  };
+  for (const response of [{ status: 404 }, { body: "bad" }]) {
+    await page.route(
+      "**/versions/" + low + "/parts/1",
+      (r) => r.fulfill(response),
+      { times: 1 },
+    );
+    await open();
+    await expect(page.getByText(/재생 사본 검증에 실패/)).toBeVisible();
+    await expect(player).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  await open();
+  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
+    .toBe(360);
+  await player.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 5.25;
+  });
+  async function pausedAt(height: number) {
+    await expect
+      .poll(
+        () =>
+          player.evaluate(
+            (v: HTMLVideoElement, h) =>
+              v.paused && !v.seeking && v.readyState >= 2 && v.videoHeight === h
+                ? v.currentTime
+                : -1,
+            height,
+          ),
+        { timeout: 10000 },
+      )
+      .toBeCloseTo(5.25, 1);
+  }
+  await pausedAt(360);
+  await quality.selectOption(high);
+  await pausedAt(720);
+  await remove(high);
+  await pausedAt(360);
+  await expect(quality).toHaveCount(0);
+  await replace();
+  await expect(page.getByText(/원본 또는 재생 사본이 변경/)).toBeVisible({
+    timeout: 9000,
+  });
+  await expect(player).toHaveCount(0);
+});
+
+test("DASH discovery reports listing errors without reading the original", async ({
+  page,
+}) => {
+  const { open, video } = await upload(page);
+  let reads = 0;
+  page.on("request", (r) => {
+    if (/\/api\/versions\/[^/]+$/.test(r.url())) reads++;
+  });
+  for (const [status, expected] of [
+    [403, "세션이 만료"],
+    [404, "원본 또는 재생 사본이 변경"],
+    [409, "사본 검증에 실패"],
+    [503, "네트워크 연결"],
+  ] as const) {
+    await page.route(
+      "**/api/versions/*/playback",
+      (r) => r.fulfill({ status }),
+      { times: 1 },
+    );
+    await open();
+    await expect(page.getByRole("alert")).toContainText(expected);
+    await expect(video).toHaveCount(0);
+    await page.keyboard.press("Escape");
+  }
+  expect(reads).toBe(0);
 });

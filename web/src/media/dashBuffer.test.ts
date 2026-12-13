@@ -144,12 +144,16 @@ test.each(["auth", "integrity", "stale", "limit"] as const)(
   },
 );
 
-test("visibility loss stops even a paused stream", async () => {
-  const { reader, start, fail } = fixture();
+test("a retired copy cancels reads and preserves the playhead until Video detaches", async () => {
+  const { reader, start, fail, video } = fixture();
   reader.visible.mockResolvedValue(false);
-  await start();
+  const stop = await start();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(reader.visible).toHaveBeenCalledOnce();
+  expect(video.load).not.toHaveBeenCalled();
+  stop();
   expect(fail).toHaveBeenCalledWith(
-    expect.objectContaining({ kind: "stale", fatal: true }),
+    expect.objectContaining({ kind: "missing-copy", fatal: false }),
   );
   expect(reader.clear).toHaveBeenCalledOnce();
 });
@@ -275,4 +279,16 @@ test("seek and detach cancel queued media and visibility retries", async () => {
   expect(reader.segment.mock.calls.map(([index]) => index)).toEqual([0, 1, 5]);
   expect(reader.visible).toHaveBeenCalledOnce();
   expect(fail).not.toHaveBeenCalled();
+});
+
+test("pass retired fragments to quality recovery without retrying", async () => {
+  const { reader, start, buffer, fail } = fixture();
+  const stop = await start();
+  const missing = new PlaybackError("missing-copy");
+  reader.segment.mockRejectedValue(missing);
+  buffer.finish();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(reader.segment.mock.calls.map(([index]) => index)).toEqual([0, 1]);
+  expect(fail).toHaveBeenCalledExactlyOnceWith(missing);
+  stop();
 });

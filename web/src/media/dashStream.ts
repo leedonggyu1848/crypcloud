@@ -1,5 +1,5 @@
 import { buildDash } from "./dash";
-import { attachDash, DashError, retryDashRead } from "./dashBuffer";
+import { attachDash, retryDashRead } from "./dashBuffer";
 import type { Stream, StreamEvents as DashEvents } from "./Video";
 import { MAX_PART_BYTES, PlaybackError, type Playback } from "./playback";
 
@@ -22,8 +22,8 @@ async function read(
   signal.throwIfAborted();
   const bytes = await playback.segment(index, signal, options);
   signal.throwIfAborted();
-  if (!bytes.byteLength) throw new DashError("integrity");
-  if (bytes.byteLength > MAX_PART_BYTES) throw new DashError("limit");
+  if (!bytes.byteLength) throw new PlaybackError("integrity");
+  if (bytes.byteLength > MAX_PART_BYTES) throw new PlaybackError("limit");
   return bytes;
 }
 
@@ -35,18 +35,19 @@ async function describe(playback: DashPlayback, signal: AbortSignal) {
     movie.appendBuffer(MP4BoxBuffer.fromArrayBuffer(init, 0));
     const { videoTracks, audioTracks } = movie.getInfo();
     if (videoTracks.length !== 1 || audioTracks.length > 1)
-      throw new DashError("integrity");
+      throw new PlaybackError("integrity");
     const codecs = [...videoTracks, ...audioTracks]
       .map((track) => track.codec)
       .join(",");
     let end = 0;
     const durations = playback.timeline.map(({ index, start, duration }, i) => {
-      if (index !== i + 1 || start !== end) throw new DashError("integrity");
+      if (index !== i + 1 || start !== end)
+        throw new PlaybackError("integrity");
       end += duration;
       return duration;
     });
     if (end !== playback.duration || !Number.isSafeInteger(playback.copy.size))
-      throw new DashError("integrity");
+      throw new PlaybackError("integrity");
     return {
       id: playback.copy.id,
       durations,
@@ -54,7 +55,7 @@ async function describe(playback: DashPlayback, signal: AbortSignal) {
       bandwidth: Math.ceil((playback.copy.size * 8) / end),
     };
   } catch (error) {
-    throw new DashError("integrity", error);
+    throw new PlaybackError("integrity", error);
   }
 }
 
@@ -71,14 +72,15 @@ function select({ mpd, resolve }: ReturnType<typeof buildDash>, id: string) {
   ).find(
     (rep) => resolve(init.replace("$RepresentationID$", rep.id)).id === id,
   );
-  if (!representation) throw new DashError("integrity");
+  if (!representation) throw new PlaybackError("integrity");
   function part(pattern: string, number: number) {
     const ref = resolve(
       pattern
         .replace("$RepresentationID$", representation!.id)
         .replace("$Number$", String(number)),
     );
-    if (ref.id !== id || ref.index !== number) throw new DashError("integrity");
+    if (ref.id !== id || ref.index !== number)
+      throw new PlaybackError("integrity");
     return ref.index;
   }
   const entries = Array.from(
@@ -117,9 +119,9 @@ export async function openDashPresentation(
   signal.throwIfAborted();
   if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported)
     return undefined;
-  if (!copies.length || copies.length > 4) throw new DashError("integrity");
+  if (!copies.length || copies.length > 4) throw new PlaybackError("integrity");
   const opened = new Map(copies.map((copy) => [copy.copy.id, copy]));
-  if (opened.size !== copies.length) throw new DashError("integrity");
+  if (opened.size !== copies.length) throw new PlaybackError("integrity");
   const rows = [];
   for (const playback of opened.values())
     rows.push(await describe(playback, signal));
@@ -128,12 +130,13 @@ export async function openDashPresentation(
   try {
     presentation = buildDash(rows);
   } catch (error) {
-    throw new DashError("integrity", error);
+    throw new PlaybackError("integrity", error);
   }
   return (id: string, events?: DashEvents) => {
     signal.throwIfAborted();
     const playback = opened.get(id);
-    if (!playback || playback.copy.id !== id) throw new DashError("integrity");
+    if (!playback || playback.copy.id !== id)
+      throw new PlaybackError("integrity");
     const plan = select(presentation, id);
     if (!MediaSource.isTypeSupported(plan.mime)) return undefined;
     return streamFor(playback, plan, signal, events);
@@ -162,7 +165,7 @@ function streamFor(
   const attach = (
     video: HTMLVideoElement,
     start = 0,
-    onFailure?: (error: unknown) => void,
+    onFailure?: (error: PlaybackError) => void,
   ) =>
     attachDash(
       video,
@@ -201,7 +204,7 @@ export function withDash<P extends DashPlayback>(
     const attach = (
       video: HTMLVideoElement,
       start?: number,
-      onFailure?: (error: unknown) => void,
+      onFailure?: (error: PlaybackError) => void,
     ) => {
       release?.();
       const controller = new AbortController();
@@ -225,9 +228,10 @@ export function withDash<P extends DashPlayback>(
               return blob;
             } catch (error) {
               if (
+                dash &&
                 !abort.aborted &&
-                ((error instanceof PlaybackError && error.fatal) ||
-                  error instanceof DashError)
+                error instanceof PlaybackError &&
+                error.kind !== "network"
               )
                 onFailure?.(error);
               throw error;
@@ -235,10 +239,16 @@ export function withDash<P extends DashPlayback>(
           };
           onTransport?.(dash ? "DASH" : "HLS");
           detach = current(video, start, (error) => {
-            if (!signal.aborted) onFailure?.(error ?? new DashError("media"));
+            if (!signal.aborted)
+              onFailure?.(error ?? new PlaybackError("media"));
           });
         } catch (error) {
-          if (!signal.aborted) onFailure?.(error);
+          if (!signal.aborted)
+            onFailure?.(
+              error instanceof PlaybackError
+                ? error
+                : new PlaybackError("media", error),
+            );
         }
       }
       release = () => {

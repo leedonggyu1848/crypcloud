@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { setTimeout as delay } from "node:timers/promises";
 import { encodeFixture, setup, upload } from "./renditionFixtures.ts";
 
@@ -7,6 +7,20 @@ test.use({ channel: "chrome" });
 test("encrypted silent renditions adapt on verified reads, cancel a switch and stop on corruption", async ({
   page,
 }, info) => {
+  await verifyAdaptive(page, info, "재생");
+});
+
+test("DASH adapts on verified reads, cancels a switch and stops on corruption", async ({
+  page,
+}, info) => {
+  await verifyAdaptive(page, info, "MPEG-DASH");
+});
+
+async function verifyAdaptive(
+  page: Page,
+  info: TestInfo,
+  transport: "재생" | "MPEG-DASH",
+) {
   test.setTimeout(210000);
   if (
     !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
@@ -25,7 +39,7 @@ test("encrypted silent renditions adapt on verified reads, cancel a switch and s
   const height = () => player.evaluate((v: HTMLVideoElement) => v.videoHeight);
   const open = async () => {
     await click("adaptive.mp4");
-    await click("재생");
+    await click(transport);
   };
 
   // Fetch real ciphertext from the packaged server before delaying delivery.
@@ -42,6 +56,8 @@ test("encrypted silent renditions adapt on verified reads, cancel a switch and s
   });
   await open();
   await expect(quality).toHaveValue("auto");
+  if (transport === "MPEG-DASH")
+    await expect(page.getByText("DASH", { exact: true })).toBeVisible();
   await expect.poll(height, { timeout: 15000 }).toBe(360);
   await expect.poll(height, { timeout: 45000 }).toBe(720);
   expect(reads.size).toBeGreaterThanOrEqual(3);
@@ -111,9 +127,12 @@ test("encrypted silent renditions adapt on verified reads, cancel a switch and s
     await route.fulfill({ response, body });
   });
   await open();
-  await expect(page.getByRole("alert")).toContainText("스트리밍", {
-    timeout: 15000,
-  });
+  await expect(page.getByRole("alert")).toContainText(
+    transport === "MPEG-DASH" ? "재생 사본 검증에 실패" : "스트리밍",
+    {
+      timeout: 15000,
+    },
+  );
   await expect(player).toHaveCount(0);
   expect(alternateRequests).toBe(0);
-});
+}

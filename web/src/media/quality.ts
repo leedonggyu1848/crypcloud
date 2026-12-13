@@ -16,6 +16,7 @@ type Active = {
   onFailure: (error?: PlaybackError) => void;
 };
 export interface View {
+  error?: PlaybackError;
   copies: readonly Copy[];
   active?: Active;
   pending?: Copy;
@@ -186,9 +187,10 @@ class Session {
     this.createStream = createStream;
     this.render = render;
   }
-  publish() {
+  publish(error?: PlaybackError) {
     const { active, pending, preference, temporary, choose, copies } = this;
     this.render({
+      error,
       active,
       pending,
       preference,
@@ -205,9 +207,9 @@ class Session {
     this.active = undefined;
     this.pending = undefined;
   };
-  fatal() {
+  fatal(error?: PlaybackError) {
     this.stop();
-    this.publish();
+    this.publish(error);
   }
   choose = (id: string) => {
     if (!this.active) return;
@@ -287,7 +289,7 @@ class Session {
     this.copies = this.copies.filter((c) => c.id !== copy.id);
   }
   recover(error?: PlaybackError) {
-    if (!this.active || error?.fatal) return this.fatal();
+    if (!this.active || error?.fatal) return this.fatal(error);
     this.active.stop();
     const { copy } = this.active;
     if (error?.kind === "missing-copy") this.remove(copy);
@@ -297,11 +299,11 @@ class Session {
     if (error?.kind === "missing-copy" && this.listed(this.pending))
       return this.publish();
     this.request?.abort();
-    this.alternate();
+    this.alternate(error);
   }
-  alternate() {
+  alternate(error?: PlaybackError) {
     const next = this.retry.alternate(this.copies, this.failed);
-    if (!next) return this.fatal();
+    if (!next) return this.fatal(error);
     if (this.preference !== "auto") this.preference = next.id;
     this.prepare(next);
   }
@@ -313,11 +315,12 @@ class Session {
       error,
       this.active ? undefined : () => this.prepare(copy),
     );
-    if (action === "stop") return this.fatal();
+    const cause = error instanceof PlaybackError ? error : undefined;
+    if (action === "stop") return this.fatal(cause);
     if (action === "retry") return;
     if (action === "remove") this.remove(copy);
     else this.temporary = copy;
-    if (!this.active) return this.alternate();
+    if (!this.active) return this.alternate(cause);
     if (!this.listed(this.active.copy))
       return this.recover(new PlaybackError("missing-copy"));
     if (this.preference !== "auto")
