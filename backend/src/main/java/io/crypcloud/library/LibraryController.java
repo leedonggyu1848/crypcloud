@@ -2,6 +2,7 @@ package io.crypcloud.library;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,7 +22,12 @@ class LibraryController {
 
     record DirectoryChange(UUID parentId, @NotBlank @Size(max = 255) String name, long revision) {}
 
-    record FileChange(UUID folderId, @NotBlank @Size(max = 2048) String name, long revision) {}
+    record FileChange(
+            UUID folderId,
+            @NotBlank @Size(max = 2048) String name,
+            long revision,
+            UUID metadataId,
+            @NotNull Long metadataRevision) {}
 
     private final Library library;
 
@@ -74,7 +80,13 @@ class LibraryController {
 
     @PutMapping("/files/{id}")
     void changeFile(@PathVariable UUID id, @Valid @RequestBody FileChange body) {
-        library.change(id, body.revision(), body.folderId(), body.name());
+        library.change(
+                id,
+                body.revision(),
+                body.folderId(),
+                body.name(),
+                body.metadataId(),
+                body.metadataRevision());
     }
 
     @PutMapping("/files/{id}/favorite")

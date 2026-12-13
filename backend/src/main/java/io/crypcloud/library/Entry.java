@@ -12,9 +12,18 @@ class Entry {
     String ownerId;
     UUID folderId;
     String name;
+    UUID metadataId;
+    long metadataRevision;
+
     boolean favorite;
     UUID currentId;
     Instant trashed;
     Instant modified;
     @Version long revision;
+
+    void display(String value) {
+        name = value;
+        metadataId = UUID.randomUUID();
+        metadataRevision++;
+    }
 }

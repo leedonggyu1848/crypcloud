@@ -1,3 +1,4 @@
+import { nameKey } from "./names";
 import type { View } from "./library";
 
 export type Sort = { field: "modified" | "size" | "name"; ascending: boolean };
@@ -17,7 +18,7 @@ export function sortFiles(
   const key = (file: View) => {
     if (field === "size") return file.size;
     if (field === "modified") return modified(file.modified);
-    return file.mode === "PLAIN" || Object.hasOwn(names, file.name)
+    return file.mode === "PLAIN" || Object.hasOwn(names, nameKey(file))
       ? file.display
       : undefined;
   };

@@ -31,6 +31,7 @@ export async function recover(key: string, signal: AbortSignal, vault: string) {
     const status = await uploadProgress(record.version, { signal });
     return {
       ...record,
+      entryId: status.entryId,
       completed: status.completed!,
       published: status.published,
     };

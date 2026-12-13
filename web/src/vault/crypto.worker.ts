@@ -76,6 +76,11 @@ async function wrappingKey(password: string, salt: string) {
   );
 }
 
+function displayScope(file: string, source: number | string) {
+  const purpose = typeof source === "number" ? "revision" : "upload";
+  return "6/file/" + file + "/" + purpose + "/" + source;
+}
+
 const worker = {
   async generate(id: string, password: string) {
     const secret = crypto.getRandomValues(new Uint8Array(32));
@@ -162,6 +167,42 @@ const worker = {
       decode(ciphertext).buffer,
     );
     return new TextDecoder().decode(result);
+  },
+  async sealDisplay(file: string, source: number | string, name: string) {
+    const scope = displayScope(file, source);
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypt(
+      "encrypt",
+      scope,
+      await derive(scope, salt),
+      iv,
+      utf8.encode(name).buffer,
+    );
+    const prefix = typeof source === "number" ? "d1" : "u1." + source;
+    return [
+      prefix,
+      encode(salt),
+      encode(iv),
+      encode(new Uint8Array(ciphertext)),
+    ].join(".");
+  },
+  async openDisplay(file: string, revision: number, value: string) {
+    const fields = value.split(".");
+    const format = fields.shift();
+    const source = format === "u1" ? fields.shift() : revision;
+    const [salt, iv, ciphertext] = fields;
+    if (!source || fields.length !== 3 || !salt || !iv || !ciphertext)
+      throw Error("잘못된 표시 정보");
+    const scope = displayScope(file, source);
+    const bytes = await crypt(
+      "decrypt",
+      scope,
+      await derive(scope, decode(salt)),
+      decode(iv),
+      decode(ciphertext).buffer,
+    );
+    return new TextDecoder().decode(bytes);
   },
   async part(
     action: "encrypt" | "decrypt",

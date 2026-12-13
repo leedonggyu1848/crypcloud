@@ -1,11 +1,13 @@
+import { verifyRename } from "./display.ts";
 import { expect, type Page } from "@playwright/test";
 import type { Library, Item } from "../src/api/schemas.ts";
 
 export async function verifyVaultSearch(
   page: Page,
   snapshot: Library,
-  encrypted: Item,
+  initial: Item,
 ) {
+  const encrypted = await verifyRename(page, initial);
   const root = {
     id: crypto.randomUUID(),
     parentId: null,

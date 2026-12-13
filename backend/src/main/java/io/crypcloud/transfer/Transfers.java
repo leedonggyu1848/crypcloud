@@ -3,6 +3,7 @@ package io.crypcloud.transfer;
 import static io.crypcloud.library.Library.require;
 import static io.crypcloud.transfer.Original.State.ACTIVE;
 
+import io.crypcloud.library.DisplayName;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.Vaults;
@@ -48,13 +49,16 @@ class Transfers {
 
     public Ticket begin(Begin request) {
         var v = vaults.lock();
-        require(request.mode() == Mode.PLAIN || v.keyCheck() != null);
+        if (request.mode() == Mode.PLAIN)
+            require(request.name() != null && !request.name().isBlank());
+        else require(v.keyCheck() != null && request.name() == null);
+        // Encrypted uploads get their file and version scope from the ticket.
+        String name = request.name() == null ? "" : request.name();
         var target =
-                library.reserve(
-                        request.replace(), request.revision(), request.folderId(), request.name());
+                library.reserve(request.replace(), request.revision(), request.folderId(), name);
         var o = Original.start(v.ownerId(), target.id(), request.mode(), Instant.now());
         o.expected = target.revision();
-        o.name = request.name();
+        o.name = name;
         o.mime = o.mode == Mode.ENCRYPTED ? "application/octet-stream" : request.mime();
         o.sizeBytes = request.size();
         library.capacity(o.reserved());
@@ -136,12 +140,24 @@ class Transfers {
                                         })));
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void commit(UUID id, String manifest) {
+        commit(id, manifest, null);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void commit(UUID id, String manifest, String encryptedName) {
+        // Commit expiration of a losing replacement before returning the conflict.
+        require(Boolean.TRUE.equals(tx.execute(status -> publish(id, manifest, encryptedName))));
+    }
+
+    private boolean publish(UUID id, String manifest, String encryptedName) {
         vaults.lock();
         var o = locked(id);
         if (o.active()) {
             require(o.manifest.equals(manifest));
-            return;
+            require(encryptedName == null || encryptedName.equals(o.name));
+            return true;
         }
         require(o.openAt(Instant.now()));
 
@@ -149,16 +165,27 @@ class Transfers {
         if (o.sourceId != null) {
             reader.active(o.sourceId);
             require(originals.findBySourceIdAndState(o.sourceId, ACTIVE).isEmpty());
-        } else {
-            publishOriginal(o);
-        }
+        } else if (!publishOriginal(o, encryptedName)) return false;
         o.activate(manifest);
+        return true;
     }
 
-    private void publishOriginal(Original o) {
-        var prior = library.publish(o.entryId, o.expected, o.id, o.name);
-        if (prior == null) return;
-        retireCurrent(prior);
+    private boolean publishOriginal(Original o, String encryptedName) {
+        if (o.mode == Mode.ENCRYPTED && encryptedName != null) {
+            require(DisplayName.valid(encryptedName, "u1." + o.id + "."));
+        } else {
+            // V8 uploads may already have a sealed name from begin.
+            require(encryptedName == null && !o.name.isBlank());
+        }
+        var name = encryptedName == null ? o.name : encryptedName;
+        var result = library.publish(o.entryId, o.expected, o.id, o.mode, name);
+        if (!result.applied()) {
+            o.cancel(Instant.now());
+            return false;
+        }
+        o.name = name;
+        if (result.previous() != null) retireCurrent(result.previous());
+        return true;
     }
 
     private void retireCurrent(UUID prior) {
@@ -198,19 +225,19 @@ class Transfers {
         selected.activate(selected.manifest);
     }
 
-    record Progress(int completed, boolean published) {}
+    record Progress(int completed, boolean published, UUID entryId) {}
 
     public Progress progress(UUID id) {
         var version = reader.owned(id);
         require(version.sourceId == null);
         if (version.active()) {
             reader.requireActive(version);
-            return new Progress(version.count(), true);
+            return new Progress(version.count(), true, version.entryId);
         }
         require(version.openAt(Instant.now()));
         int next = Math.toIntExact(parts.prefix(id));
         require(next >= 0);
-        return new Progress(next, false);
+        return new Progress(next, false, version.entryId);
     }
 
     public void cancel(UUID id) {

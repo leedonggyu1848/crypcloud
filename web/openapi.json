@@ -1443,6 +1443,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "metadataId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metadataRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
           "name": {
             "type": "string",
             "maxLength": 2048,
@@ -1454,6 +1462,7 @@
           }
         },
         "required": [
+          "metadataRevision",
           "name"
         ]
       },
@@ -1516,13 +1525,17 @@
         "required": [
           "mime",
           "mode",
-          "name",
           "size"
         ]
       },
       "Commit": {
         "type": "object",
         "properties": {
+          "encryptedName": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 0
+          },
           "manifest": {
             "type": "string",
             "maxLength": 524288,
@@ -1695,6 +1708,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "published": {
             "type": "boolean"
           }
@@ -1734,6 +1751,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "metadataId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metadataRevision": {
+            "type": "integer",
+            "format": "int64"
           },
           "mime": {
             "type": "string"

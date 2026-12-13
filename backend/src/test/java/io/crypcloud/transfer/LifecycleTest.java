@@ -93,16 +93,30 @@ class LifecycleTest {
                                 Mode.PLAIN,
                                 "replacement",
                                 "image/jpeg",
-                                0L));
+                                1L));
+        byte[] bytes = {17};
+        transfers.upload(replacement.id(), 0, bytes, Part.digest(bytes));
+        assertThat(library.browse().used()).isOne();
 
-        library.change(original.id(), original.revision(), null, "renamed");
+        library.change(
+                original.id(),
+                original.revision(),
+                null,
+                "renamed",
+                original.metadataId(),
+                original.metadataRevision());
         assertThatThrownBy(() -> transfers.commit(replacement.id(), "stale"))
                 .isInstanceOf(ResponseStatusException.class);
         var current = library.browse().files().getFirst();
         assertThat(current.name()).isEqualTo("renamed");
         assertThat(current.version()).isEqualTo(first.id());
         assertThat(reader.describe(first.id()).manifest()).isEqualTo("initial");
-        assertThat(transfers.progress(replacement.id()).published()).isFalse();
+        assertThatThrownBy(() -> transfers.progress(replacement.id()))
+                .isInstanceOf(ResponseStatusException.class);
+        scheduler.sweep();
+        assertThat(library.browse().used()).isZero();
+        assertThat(library.browse().files().getFirst()).isEqualTo(current);
+        assertThat(current.metadataRevision()).isEqualTo(2);
     }
 
     @Test
@@ -111,7 +125,8 @@ class LifecycleTest {
         long limit = library.browse().limit();
         var ticket = start(null, limit);
         assertThatThrownBy(() -> start(null, 1)).isInstanceOf(ResponseStatusException.class);
-        assertThat(transfers.progress(ticket.id())).isEqualTo(new Transfers.Progress(0, false));
+        assertThat(transfers.progress(ticket.id()))
+                .isEqualTo(new Transfers.Progress(0, false, ticket.entryId()));
         byte[] block = new byte[Original.CHUNK];
         transfers.upload(ticket.id(), 0, block, Part.digest(block));
         assertThat(transfers.progress(ticket.id()).completed()).isOne();
@@ -137,7 +152,13 @@ class LifecycleTest {
         transfers.commit(ticket.id(), "manifest");
         assertThat(transfers.progress(ticket.id()).published()).isTrue();
         long revision = library.browse().files().getFirst().revision();
-        library.change(id, revision, directory.id(), "new.jpg");
+        library.change(
+                id,
+                revision,
+                directory.id(),
+                "new.jpg",
+                library.browse().files().getFirst().metadataId(),
+                1);
         assertThatThrownBy(() -> library.favorite(id, revision, true))
                 .isInstanceOf(ResponseStatusException.class);
         library.favorite(id, revision + 1, true);
@@ -179,7 +200,7 @@ class LifecycleTest {
     @Test
     @WithMockUser("integrity")
     void encryptedPartsIncludeTagAndRejectCorruption() {
-        var begin = new Begin(null, null, 0, Mode.ENCRYPTED, "opaque", "image/jpeg", 1L);
+        var begin = new Begin(null, null, 0, Mode.ENCRYPTED, null, "image/jpeg", 1L);
         assertThatThrownBy(() -> transfers.begin(begin))
                 .isInstanceOf(ResponseStatusException.class);
         library.registerKey("check");
@@ -192,7 +213,7 @@ class LifecycleTest {
         assertThatThrownBy(() -> transfers.upload(id, 1, data, Part.digest(data)))
                 .isInstanceOf(ResponseStatusException.class);
         transfers.upload(id, 0, data, Part.digest(data));
-        transfers.commit(id, "manifest");
+        transfers.commit(id, "manifest", HistoryTest.sealed(id));
         assertThat(reader.read(id, 0)).isEqualTo(data);
         assertThat(library.browse().used()).isEqualTo(17);
         assertThatThrownBy(() -> transfers.commit(id, "different"))

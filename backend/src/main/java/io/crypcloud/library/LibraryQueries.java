@@ -47,7 +47,7 @@ class LibraryQueries {
         return db.fetch(
                         """
 select e.id, e.folder_id, e.name, o.id as version, e.revision, o.mode, o.size_bytes as size,
-       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id, e.favorite
+       o.mime, (o.thumbnail_bytes > 0) as thumbnail, e.modified, e.trashed, p.id, e.favorite, e.metadata_id, e.metadata_revision
 from (__page__) e join original o on o.id=e.current_id and o.owner_id=e.owner_id
 left join original p on p.source_id=o.id and p.state='ACTIVE' and p.owner_id=e.owner_id
 where o.state='ACTIVE' order by e.modified desc,e.id
@@ -69,7 +69,19 @@ where o.state='ACTIVE' order by e.modified desc,e.id
                                         r.get(9, OffsetDateTime.class),
                                         r.get(10, OffsetDateTime.class),
                                         r.get(11, UUID.class),
-                                        r.get(12, Boolean.class)));
+                                        r.get(12, Boolean.class),
+                                        r.get(13, UUID.class),
+                                        r.get(14, Long.class)));
+    }
+
+    Mode mode(Entry item) {
+        return Mode.valueOf(
+                db.fetchSingle(
+                                "select mode from original where owner_id=? and entry_id=? and id=? and state='ACTIVE'",
+                                item.ownerId,
+                                item.id,
+                                item.currentId)
+                        .get(0, String.class));
     }
 
     List<UUID> move(String owner, UUID folder, List<Library.Revision> files) {
