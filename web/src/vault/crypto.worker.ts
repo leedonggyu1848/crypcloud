@@ -1,5 +1,5 @@
 import { keySchema } from "../api/schemas";
-import { expose } from "comlink";
+import { expose, transfer } from "comlink";
 
 const subtle = crypto.subtle;
 const utf8 = new TextEncoder();
@@ -172,13 +172,14 @@ const worker = {
   ) {
     const iv = new Uint8Array(12);
     new DataView(iv.buffer).setBigUint64(4, BigInt(index));
-    return crypt(
+    const result = await crypt(
       action,
       "original/" + version + "/" + index,
       await partKey(version, salt),
       iv,
       data,
     );
+    return transfer(result, [result]);
   },
 };
 export type KeyWorker = typeof worker;

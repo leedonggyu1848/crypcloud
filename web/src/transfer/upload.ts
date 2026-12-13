@@ -1,3 +1,4 @@
+import { transfer } from "comlink";
 import * as api from "../api/generated/client";
 import { recover, withCheckpoint } from "./resume";
 import { keys } from "../vault/keys";
@@ -165,7 +166,7 @@ async function sendParts({
     signal.throwIfAborted();
     const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
     const bytes = secure
-      ? await keys().part("encrypt", version, salt, i, raw)
+      ? await keys().part("encrypt", version, salt, i, transfer(raw, [raw]))
       : raw;
     await sendPart(api.getUploadUrl(version, i), bytes, signal);
     if (i % 32 === 0) persist();

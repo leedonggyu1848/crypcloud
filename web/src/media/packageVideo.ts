@@ -1,3 +1,4 @@
+import { transfer } from "comlink";
 import { createFile, MP4BoxBuffer, DataStream, type Sample } from "mp4box";
 import * as api from "../api/generated/client";
 import { keys } from "../vault/keys";
@@ -126,7 +127,7 @@ export async function packageVideo(
   );
   const save = async (data: ArrayBuffer, index: number) => {
     const payload = encrypted
-      ? await keys().part("encrypt", id, salt, index, data)
+      ? await keys().part("encrypt", id, salt, index, transfer(data, [data]))
       : data;
     await put(
       api.getUploadUrl(id, index),

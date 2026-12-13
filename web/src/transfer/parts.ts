@@ -1,3 +1,4 @@
+import { transfer } from "comlink";
 import { getPartUrl } from "../api/generated/client";
 import type { Item } from "../api/schemas";
 import { keys } from "../vault/keys";
@@ -38,5 +39,5 @@ export async function readPart(
   signal.throwIfAborted();
   return mode === "PLAIN"
     ? data
-    : keys().part("decrypt", version, salt, index, data);
+    : keys().part("decrypt", version, salt, index, transfer(data, [data]));
 }
