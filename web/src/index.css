@@ -1025,3 +1025,56 @@ details[open] summary {
     font-size: 13px;
   }
 }
+
+.search-controls,
+.search-fields {
+  margin-bottom: 14px;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.search-controls {
+  flex-wrap: wrap;
+}
+
+.search-controls select {
+  width: auto;
+}
+
+.search-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+}
+
+.search-fields :is(select, input) {
+  display: block;
+  color: var(--text);
+}
+
+.entry-name {
+  min-width: 0;
+  flex: 1;
+}
+
+.card .entry-name {
+  grid-column: 1 / -1;
+}
+
+.entry-name > button {
+  width: 100%;
+}
+
+.entry-name .location {
+  display: block;
+  text-align: left;
+  padding: 0 14px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row .location {
+  padding-left: 0;
+}

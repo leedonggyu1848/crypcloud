@@ -1,3 +1,4 @@
+import { verifyVaultSearch } from "./search.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -91,6 +92,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   );
   if (!original || !src) throw Error("Missing upload");
   expect(original.name).not.toContain("secret.txt");
+  if (!process.env.E2E_CAPTURE) await verifyVaultSearch(page, api, original);
   for (const path of [src, "/api/versions/" + original.version + "/parts/0"]) {
     expect((await request.get(url + path)).status()).toBe(401);
     expect((await page.request.get(url + path)).status()).toBe(200);

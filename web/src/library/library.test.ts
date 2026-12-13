@@ -1,3 +1,4 @@
+import { nameIndex } from "./nameIndex";
 import { expect, test, vi } from "vitest";
 import { category, size, visibleEntries } from "./library";
 import { folderResolver } from "./folders";
@@ -319,3 +320,37 @@ test.each([true, false])(
     ).toEqual({ remaining: [], unknown: 0 });
   },
 );
+
+test("global search keeps same-name siblings distinct and hides trash and sealed names", () => {
+  const encrypted = data.files[0]!;
+  const plain = data.files[1]!;
+  const snapshot = {
+    ...data,
+    files: [
+      encrypted,
+      plain,
+      { ...data.files[2]!, mode: "PLAIN" as const, name: plain.name },
+    ],
+  };
+  function results(opened: boolean, query: string) {
+    const names = opened
+      ? new Map([[encrypted.name, plain.name]])
+      : new Map<string, string>();
+    const index = nameIndex("user", snapshot, names, new Set());
+    const hits = index.search(query);
+    return visibleEntries(snapshot, id, query, 0, {}, undefined, hits);
+  }
+  const hits = results(true, " SUN ");
+  expect(hits.items.map((f) => f.id).toSorted()).toEqual(
+    [id, child].toSorted(),
+  );
+  expect(hits.path(child)).toBe("내 저장소 / Work / Sub");
+  expect(hits.path(null)).toBe("내 저장소");
+  expect(results(false, "sun").items.map((f) => f.id)).toEqual([child]);
+  expect(results(false, "ciphertext").items).toEqual([]);
+  expect(results(false, "").items.find((f) => f.id === id)?.display).toBe(
+    "암호화된 파일",
+  );
+  expect(results(true, "work").dirs).toEqual([folder]);
+  expect(results(true, "sub").dirs.map((f) => f.id)).toEqual([child]);
+});

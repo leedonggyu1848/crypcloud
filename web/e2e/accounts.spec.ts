@@ -230,12 +230,28 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   for (const select of await page.locator(".upload-row select").all())
     await select.selectOption("plain");
   await press("3개 업로드");
+  const scope = page.getByLabel("검색 범위");
+  const failIndex = () =>
+    page.route("**/api/library", (r) => r.fulfill({ status: 503 }), {
+      times: 1,
+    });
+  await failIndex();
+  await scope.selectOption("vault");
+  await expect(page.getByRole("alert")).toContainText("준비하지 못했습니다");
+  await press("다시 시도");
+  await expect(page.locator("article .location")).toHaveCount(3);
+  await expect(page.getByText("Reports")).toHaveCount(0);
+  await failIndex();
   await press("선택");
   await page.getByLabel("전체 선택").check();
   page.once("dialog", (d) => d.accept());
   await press("3개 휴지통 이동");
+  await expect(page.getByRole("alert")).toContainText("이전 검색 결과");
+  await expect(page.locator("article")).toHaveCount(3);
+  await press("다시 시도");
   await expect(page.locator("article")).toHaveCount(0);
   await press("휴지통");
+  await expect(scope).toHaveCount(0);
   await press("선택");
   await page.getByLabel("폴더 선택").check();
   await press("a.txt");

@@ -31,6 +31,26 @@ function TrashFolder({ state, id }: { state: WorkspaceState; id: string }) {
     />
   );
 }
+function Location({
+  parent,
+  state,
+}: {
+  parent: string | null;
+  state: WorkspaceState;
+}) {
+  if (!state.requested) return null;
+  const label = state.path(parent);
+  return (
+    <button
+      className="location"
+      title={label}
+      onClick={() => state.nav(parent ?? "")}
+    >
+      {label}
+    </button>
+  );
+}
+
 function Directories(state: WorkspaceState) {
   const { dirs, trash, nav, busy, run, edit, show } = state;
   const { ref, style, visible } = useWindowedRows(dirs);
@@ -40,10 +60,13 @@ function Directories(state: WorkspaceState) {
       <section ref={ref} style={style} className="dirs">
         {visible.map((f) => (
           <div key={f.id}>
-            <button disabled={trash} onClick={() => nav(f.id)}>
-              <FolderIcon />
-              <b>{f.name}</b>
-            </button>
+            <div className="entry-name">
+              <button disabled={trash} onClick={() => nav(f.id)}>
+                <FolderIcon />
+                <b>{f.name}</b>
+              </button>
+              <Location parent={f.parentId} state={state} />
+            </div>
             {trash && state.multi && <TrashFolder state={state} id={f.id} />}
             {trash ? (
               <button
@@ -124,9 +147,9 @@ export function FileList(state: WorkspaceState) {
   return (
     <>
       <Directories {...state} />{" "}
-      {!items.length && !dirs.length && (
+      {state.index.status !== "error" && !items.length && !dirs.length && (
         <p className="empty">
-          {!data
+          {!data || state.index.status === "syncing"
             ? "불러오는 중…"
             : search
               ? "검색 결과가 없습니다."
@@ -152,30 +175,33 @@ export function FileList(state: WorkspaceState) {
               whileHover={grid ? { y: -4 } : undefined}
               transition={{ duration: 0.22 }}
             >
-              <button
-                disabled={busy || (trash && !multi)}
-                aria-pressed={multi ? selected.has(f.id) : undefined}
-                className="filename"
-                onClick={() => {
-                  if (multi) {
-                    mark((current) => {
-                      const next = new Set(current);
-                      if (!next.delete(f.id)) next.add(f.id);
-                      return next;
-                    });
-                    return;
-                  }
-                  pick(f);
-                  show("파일 정보");
-                }}
-              >
-                {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
-                <Tile file={f} grid={grid} trash={trash} />{" "}
-                <b>
-                  {f.favorite ? "★ " : ""}
-                  {f.display}
-                </b>
-              </button>
+              <div className="entry-name">
+                <button
+                  disabled={busy || (trash && !multi)}
+                  aria-pressed={multi ? selected.has(f.id) : undefined}
+                  className="filename"
+                  onClick={() => {
+                    if (multi) {
+                      mark((current) => {
+                        const next = new Set(current);
+                        if (!next.delete(f.id)) next.add(f.id);
+                        return next;
+                      });
+                      return;
+                    }
+                    pick(f);
+                    show("파일 정보");
+                  }}
+                >
+                  {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
+                  <Tile file={f} grid={grid} trash={trash} />{" "}
+                  <b>
+                    {f.favorite ? "★ " : ""}
+                    {f.display}
+                  </b>
+                </button>
+                <Location parent={f.folderId} state={state} />
+              </div>
               <small>{size(f.size)}</small>
               {!grid && (
                 <small className="date">

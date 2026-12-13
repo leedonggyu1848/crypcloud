@@ -1,4 +1,5 @@
 import { PurgeButton } from "./PurgeButton";
+import { SearchControls } from "./SearchControls";
 import type { WorkspaceState } from "./useWorkspace";
 import {
   ChevronRight,
@@ -160,11 +161,18 @@ export function LibraryHeader(state: WorkspaceState) {
             ref={input}
             value={search}
             onChange={(e) => query(e.target.value)}
-            placeholder={trash ? "휴지통 검색" : "현재 폴더 검색"}
+            placeholder={
+              trash
+                ? "휴지통 검색"
+                : state.requested
+                  ? "전체 저장소 검색"
+                  : "현재 폴더 검색"
+            }
           />
           <kbd>/</kbd>
         </label>
       </div>
+      <SearchControls {...state} />
       <div className="actions flex">
         <button
           title="목록 보기"

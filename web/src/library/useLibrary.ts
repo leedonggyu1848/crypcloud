@@ -32,9 +32,11 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
       loadPage(folder, trash, pageParam, signal),
     getNextPageParam: (last) => nextCursor(last.files),
   });
+  const indexState = useIndexQuery(account, pages?.pages[0]?.vaultId);
   const more = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!hasNextPage || isFetching || error) return undefined;
+    if (indexState.requested || !hasNextPage || isFetching || error)
+      return undefined;
     if (all) {
       void fetchNextPage();
       return undefined;
@@ -49,7 +51,14 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     );
     observer.observe(more.current);
     return () => observer.disconnect();
-  }, [all, hasNextPage, isFetching, fetchNextPage, error]);
+  }, [
+    indexState.requested,
+    all,
+    hasNextPage,
+    isFetching,
+    fetchNextPage,
+    error,
+  ]);
   const data = useMemo(() => {
     const head = pages?.pages[0];
     if (!head || !tree.data) return undefined;
@@ -63,11 +72,12 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   return {
     data,
     more,
+    refreshDirectories: tree.refetch,
     syncing: hasNextPage || isFetching || tree.isFetching,
-    hasNextPage,
+    hasNextPage: !indexState.requested && hasNextPage,
     fetchNextPage,
     account,
-    ...useIndexQuery(account, pages?.pages[0]?.vaultId),
+    ...indexState,
     isFetching,
     error: error || tree.error,
     refetch: async () => {
@@ -116,6 +126,7 @@ function useIndexQuery(account: string, vaultId: string | undefined) {
       data: invalid ? undefined : query.data,
       error: query.error,
       fetching: query.fetching,
+      retry: query.retry,
     },
   };
 }
@@ -141,5 +152,6 @@ function useTraversal(account: string, vault: string | undefined) {
     data: query?.data,
     error: query?.error,
     fetching: !!query?.isFetching,
+    retry: () => query?.refetch(),
   };
 }
