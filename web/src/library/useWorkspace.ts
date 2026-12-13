@@ -28,7 +28,8 @@ function usePanelEffects(
         else pending.push(file.name);
       }
       async function processNames() {
-        while (active && pending.length) {
+        while (pending.length) {
+          if (!active) return;
           await Promise.all(
             pending.splice(-32).map(async (name) => {
               decrypted.set(name, await keys().open("name", name));
