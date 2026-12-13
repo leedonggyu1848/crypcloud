@@ -1,3 +1,4 @@
+import { nameKey } from "./names";
 import type { Library, Folder, Item } from "../api/schemas";
 
 const collator = new Intl.Collator("ko", { numeric: true });
@@ -14,7 +15,7 @@ export function nameIndex(
   for (const file of data.files) files.set(file.id, file);
   for (const folder of data.folders) folders.set(folder.id, folder);
   const display = (file: Item) =>
-    file.mode === "PLAIN" ? file.name : names.get(file.name);
+    file.mode === "PLAIN" ? file.name : names.get(nameKey(file));
   function search(text: string, descending = false, trash = false) {
     const query = text.trim().toLowerCase();
     const sign = descending ? -1 : 1;
@@ -33,7 +34,7 @@ export function nameIndex(
       items.push({
         file,
         name,
-        failed: file.mode === "ENCRYPTED" && failed.has(file.name),
+        failed: file.mode === "ENCRYPTED" && failed.has(nameKey(file)),
       });
     }
     items.sort(

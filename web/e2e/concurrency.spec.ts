@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { snapshotSchema } from "../src/api/schemas.ts";
 
 const origin = process.env.E2E_ORIGIN!;
 async function headers(client: APIRequestContext) {
@@ -72,4 +73,82 @@ test("PostgreSQL serializes duplicate signup and quota changes against reservati
   } finally {
     await admin.dispose();
   }
+});
+
+test("PostgreSQL accepts one plain rename and expires the stale replacement", async ({
+  request,
+}) => {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+    throw Error("Use disposable localhost");
+  const loginId = "display-" + randomBytes(6).toString("hex");
+  const password = randomBytes(24).toString("hex");
+  expect(
+    (
+      await request.post(origin + "/api/signup", {
+        headers: await headers(request),
+        data: { loginId, password },
+      })
+    ).status(),
+  ).toBe(201);
+  expect(
+    (
+      await request.post(origin + "/api/login", {
+        headers: await headers(request),
+        form: { username: loginId, password },
+      })
+    ).status(),
+  ).toBe(204);
+  const auth = await headers(request);
+  const begin = async (replace?: string, revision?: number) => {
+    const response = await request.post(origin + "/api/uploads", {
+      headers: auth,
+      data: {
+        mode: "PLAIN",
+        name: "upload",
+        size: 0,
+        mime: "text/plain",
+        replace,
+        revision,
+      },
+    });
+    return z.object({ id: z.uuid() }).parse(await response.json()).id;
+  };
+  const commit = (id: string) =>
+    request.post(origin + "/api/uploads/" + id + "/commit", {
+      headers: auth,
+      data: { manifest: "plain" },
+    });
+  const item = async () =>
+    snapshotSchema.parse(
+      await (await request.get(origin + "/api/library")).json(),
+    ).files[0]!;
+  const version = await begin();
+  expect((await commit(version)).status()).toBe(200);
+  const initial = await item();
+  const replacement = await begin(initial.id, initial.revision);
+  const results = await Promise.all(
+    ["one", "two"].map((name) =>
+      request.put(origin + "/api/files/" + initial.id, {
+        headers: auth,
+        data: {
+          name,
+          revision: initial.revision,
+          metadataId: initial.metadataId,
+          metadataRevision: initial.metadataRevision,
+        },
+      }),
+    ),
+  );
+  expect(results.map((r) => r.status()).toSorted((a, b) => a - b)).toEqual([
+    200, 409,
+  ]);
+  const winner = await item();
+  expect(winner.name).toBe(results[0]!.ok() ? "one" : "two");
+  expect(winner.metadataRevision).toBe(2);
+  expect(winner.version).toBe(version);
+  expect((await commit(replacement)).status()).toBe(409);
+  expect(
+    (await request.get(origin + "/api/uploads/" + replacement)).status(),
+  ).toBe(409);
+  expect(await item()).toEqual(winner);
 });

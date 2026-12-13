@@ -1,10 +1,11 @@
+import { verifyRename } from "./display.ts";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 if (process.env.E2E_LEGACY) {
-  test("v7 admin keeps vault, reservations, playback and key", async ({
+  test("legacy admin keeps vault, reservations, playback and key", async ({
     page,
   }) => {
     const origin = process.env.E2E_ORIGIN!;
@@ -20,7 +21,14 @@ if (process.env.E2E_LEGACY) {
     const current = snapshotSchema.parse(
       await (await page.request.get(origin + "/api/library")).json(),
     );
-    expect(current).toEqual(legacy.library);
+    expect(current).toEqual({
+      ...legacy.library,
+      files: legacy.library.files.map((file) => ({
+        ...file,
+        metadataId: null,
+        metadataRevision: 0,
+      })),
+    });
     expect(current.files.some((f) => f.playback)).toBe(true);
     await page.click('[title="키 관리"]');
     await page.locator("[role=dialog] input[type=password]").fill(legacy.pass);
@@ -32,5 +40,10 @@ if (process.env.E2E_LEGACY) {
     await page.getByRole("button", { name: "secret.txt", exact: true }).click();
     await page.getByRole("button", { name: "미리보기", exact: true }).click();
     await expect(page.locator("pre")).toContainText("original content");
+    await page.keyboard.press("Escape");
+    await verifyRename(
+      page,
+      current.files.find((f) => f.mode === "ENCRYPTED" && !f.playback)!,
+    );
   });
 }

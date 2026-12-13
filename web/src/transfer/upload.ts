@@ -2,6 +2,7 @@ import { pipeline } from "./pipeline";
 import { transfer } from "comlink";
 import * as api from "../api/generated/client";
 import { recover, withCheckpoint } from "./resume";
+import { ApiError } from "../api/http";
 import { keys } from "../vault/keys";
 import type { Item } from "../api/schemas";
 import { sha } from "../shared/binary";
@@ -47,8 +48,14 @@ async function cancelFailed(
   checkpoint: string | undefined,
   signal: AbortSignal,
   e: unknown,
+  stage: "upload" | "commit",
 ) {
-  if (!checkpoint || signal.aborted || e instanceof DOMException) {
+  if (
+    !checkpoint ||
+    signal.aborted ||
+    e instanceof DOMException ||
+    (stage === "commit" && e instanceof ApiError && e.status === 409)
+  ) {
     if (checkpoint) localStorage.removeItem(checkpoint);
     await api.cancel(version).catch(() => {});
   }
@@ -110,14 +117,15 @@ async function sendFile(
     localStorage.removeItem(checkpoint!);
     return previous.version;
   }
-  const version =
-    previous?.version ??
+  const ticket =
+    previous ??
     (await beginUpload(
       file,
       { folderId, mode, mime, size: file.size },
       signal,
       replace,
     ));
+  const { version, entryId } = ticket;
   const count = Math.ceil(file.size / CHUNK);
   const { salt, first, ranges, persist } = plan(
     signal,
@@ -125,6 +133,7 @@ async function sendFile(
     version,
     checkpoint,
   );
+  let stage: "upload" | "commit" = "upload";
   try {
     await persist();
     await sendParts({
@@ -146,16 +155,30 @@ async function sendFile(
       salt,
       ranges,
     });
-    const manifest = secure
-      ? await keys().seal("manifest/" + version, text)
-      : text;
-    await api.commit(version, { manifest }, { signal });
+    const body = secure
+      ? await sealUpload(entryId, version, file.name, text)
+      : { manifest: text };
+    stage = "commit";
+    await api.commit(version, body, { signal });
   } catch (e) {
-    await cancelFailed(version, checkpoint, signal, e);
+    await cancelFailed(version, checkpoint, signal, e, stage);
     throw e;
   }
   if (checkpoint) localStorage.removeItem(checkpoint);
   return version;
+}
+
+async function sealUpload(
+  entryId: string | undefined,
+  version: string,
+  name: string,
+  text: string,
+) {
+  if (!entryId) throw Error("파일 ID 없음");
+  return {
+    manifest: await keys().seal("manifest/" + version, text),
+    encryptedName: await keys().sealDisplay(entryId, version, name),
+  };
 }
 
 async function sendPart(
@@ -179,16 +202,13 @@ async function beginUpload(
   signal: AbortSignal,
   replace?: Item,
 ) {
-  const name =
-    options.mode === "ENCRYPTED"
-      ? await keys().seal("name", file.name)
-      : file.name;
-  const { id } = await api.begin(
+  const name = options.mode === "PLAIN" ? file.name : undefined;
+  const { id, entryId } = await api.begin(
     { ...options, name, replace: replace?.id, revision: replace?.revision },
     { signal },
   );
   if (!id) throw Error("업로드 ID 없음");
-  return id;
+  return { version: id, entryId };
 }
 async function sendParts({
   first,

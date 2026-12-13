@@ -31,6 +31,10 @@ class HistoryTest {
     @Autowired JdbcTemplate db;
     @Autowired Parts parts;
 
+    static String sealed(UUID id) {
+        return "u1." + id + "." + "A".repeat(43) + "=." + "B".repeat(16) + "." + "C".repeat(24);
+    }
+
     private Library.Item publish(UUID folder, Library.Item prior, Mode mode) {
         var t =
                 transfers.begin(
@@ -39,16 +43,33 @@ class HistoryTest {
                                 prior == null ? null : prior.id(),
                                 prior == null ? 0 : prior.revision(),
                                 mode,
-                                mode == Mode.PLAIN ? "plain" : "sealed",
+                                mode == Mode.PLAIN ? "plain" : null,
                                 "image/jpeg",
                                 1L));
         byte[] bytes = mode == Mode.PLAIN ? new byte[] {42} : new byte[17];
         transfers.upload(t.id(), 0, bytes, Part.digest(bytes));
-        transfers.commit(t.id(), t.id().toString());
+        transfers.commit(t.id(), t.id().toString(), mode == Mode.PLAIN ? null : sealed(t.id()));
         return library.browse().files().stream()
                 .filter(i -> i.id().equals(t.entryId()))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private void verifyTransition(Library.Item a, Library.Item b, Library.Item restored) {
+        assertThat(restored.name()).isEqualTo(sealed(a.version()));
+        assertThat(restored.metadataRevision()).isEqualTo(b.metadataRevision() + 1);
+        assertThat(restored.metadataId()).isNotEqualTo(a.metadataId()).isNotEqualTo(b.metadataId());
+        assertThatThrownBy(
+                        () ->
+                                library.change(
+                                        restored.id(),
+                                        restored.revision(),
+                                        null,
+                                        "unsealed",
+                                        restored.metadataId(),
+                                        restored.metadataRevision()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(library.browse().files().getFirst()).isEqualTo(restored);
     }
 
     @Test
@@ -98,7 +119,7 @@ class HistoryTest {
                                 Integer.class,
                                 a.id()))
                 .isOne();
-        assertThat(restored.name()).isEqualTo("sealed");
+        verifyTransition(a, b, restored);
         assertThat(reader.read(a.version(), 0)).isEqualTo(new byte[17]);
         assertThat(reader.describe(a.version()).manifest()).isEqualTo(a.version().toString());
         assertThatThrownBy(() -> reader.describe(b.version()))
@@ -133,7 +154,8 @@ class HistoryTest {
         assertThat(b.thumbnail()).isFalse();
         assertThatThrownBy(() -> reader.read(a.version(), -1))
                 .isInstanceOf(ResponseStatusException.class);
-        library.change(b.id(), b.revision(), folder.id(), "renamed");
+        library.change(
+                b.id(), b.revision(), folder.id(), "renamed", b.metadataId(), b.metadataRevision());
         library.favorite(b.id(), b.revision() + 1, true);
         assertThatThrownBy(() -> transfers.restoreVersion(a.id(), b.revision(), a.version()))
                 .isInstanceOf(ResponseStatusException.class);
@@ -189,7 +211,7 @@ class HistoryTest {
         assertThat(reader.read(a.version(), -1)).isEqualTo(cover);
         transfers.restoreVersion(a.id(), b.revision() + 1, b.version());
         var item = library.browse().files().getFirst();
-        assertThat(item.name()).isEqualTo("sealed");
+        assertThat(item.name()).isEqualTo(sealed(b.version()));
         assertThat(item.thumbnail()).isFalse();
         assertThatThrownBy(() -> reader.read(a.version(), -1))
                 .isInstanceOf(ResponseStatusException.class);

@@ -14,6 +14,8 @@ const item = z.object({
   name: z.string(),
   version: id,
   revision: count,
+  metadataId: id.nullable().optional(),
+  metadataRevision: count.optional(),
   mode: z.enum(["PLAIN", "ENCRYPTED"]),
   size: count,
   mime: z.string(),

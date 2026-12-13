@@ -83,10 +83,18 @@ function Editor({
                 });
               if (item)
                 return api.changeFile(item.id, {
+                  metadataId: item.metadataId ?? undefined,
+                  metadataRevision: item.metadataRevision ?? 0,
                   name:
-                    item.mode === "PLAIN"
-                      ? title
-                      : await keys().seal("name", title),
+                    title === item.display
+                      ? item.name
+                      : item.mode === "PLAIN"
+                        ? title
+                        : await keys().sealDisplay(
+                            item.id,
+                            (item.metadataRevision ?? 0) + 1,
+                            title,
+                          ),
                   folderId: location,
                   revision: item.revision,
                 });

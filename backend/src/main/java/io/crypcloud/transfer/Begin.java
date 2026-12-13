@@ -13,6 +13,6 @@ record Begin(
         UUID replace,
         long revision,
         @NotNull Mode mode,
-        @NotBlank @Size(max = 2048) String name,
+        @Size(max = 2048) String name,
         @NotBlank @Size(max = 150) String mime,
         @NotNull @Min(0) @Max(1099511627776L) Long size) {}

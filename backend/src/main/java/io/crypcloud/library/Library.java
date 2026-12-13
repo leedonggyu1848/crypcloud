@@ -61,7 +61,9 @@ public class Library {
             OffsetDateTime modified,
             OffsetDateTime trashed,
             UUID playback,
-            boolean favorite) {}
+            boolean favorite,
+            UUID metadataId,
+            long metadataRevision) {}
 
     public record Snapshot(
             UUID vaultId,
@@ -133,16 +135,18 @@ public class Library {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public UUID publish(UUID entryId, long expected, UUID version, String name) {
+    public Publication publish(UUID entryId, long expected, UUID version, Mode mode, String name) {
         var item = entry(entryId);
-        require(item.trashed == null && item.revision == expected);
+        if (item.trashed != null || item.revision != expected) return new Publication(false, null);
         var previous = item.currentId;
+        if (previous == null || queries.mode(item) != mode) item.display(name);
         item.currentId = version;
-        item.name = name;
         item.modified = Instant.now();
         activity.record(vaults.owner(), 1, 0);
-        return previous;
+        return new Publication(true, previous);
     }
+
+    public record Publication(boolean applied, UUID previous) {}
 
     @Transactional(readOnly = true)
     public void requireCurrent(UUID entryId, UUID version) {
@@ -197,12 +201,24 @@ public class Library {
         return new Directory(folders.saveAndFlush(f));
     }
 
-    public void change(UUID id, long revision, UUID folderId, String name) {
+    public void change(
+            UUID id,
+            long revision,
+            UUID folderId,
+            String name,
+            UUID metadataId,
+            long metadataRevision) {
         vaults.lock();
         var item = editableEntry(id, revision);
         if (folderId != null) folder(folderId);
+        require(
+                item.metadataRevision == metadataRevision
+                        && java.util.Objects.equals(item.metadataId, metadataId));
         item.folderId = folderId;
-        item.name = name;
+        if (!item.name.equals(name)) {
+            if (queries.mode(item) == Mode.ENCRYPTED) require(DisplayName.valid(name, "d1."));
+            item.display(name);
+        }
         item.modified = Instant.now();
     }
 
@@ -216,7 +232,7 @@ public class Library {
     public void restoreVersion(UUID id, long revision, UUID version, String replacementName) {
         var item = editableEntry(id, revision);
         item.currentId = version;
-        if (replacementName != null) item.name = replacementName;
+        if (replacementName != null) item.display(replacementName);
         item.modified = Instant.now();
     }
 

@@ -239,7 +239,7 @@ export function UploadPanel(state: WorkspaceState) {
             onClick={() =>
               (!item ||
                 window.confirm(
-                  "원본을 교체할까요? 이전 원본은 24시간 보관되며 이미 받은 사본은 그대로 남습니다.",
+                  "원본을 교체할까요? 보호 방식이 같으면 현재 이름을 유지하고, 바뀌면 새 원본의 이름을 사용합니다. 이전 원본은 24시간 보관되며 이미 받은 사본은 그대로 남습니다.",
                 )) &&
               run(async (signal) => {
                 let failed = false;

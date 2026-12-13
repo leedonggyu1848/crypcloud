@@ -29,7 +29,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api")
 class TransferController {
-    record Commit(@NotBlank @Size(max = 524288) String manifest) {}
+    record Commit(
+            @NotBlank @Size(max = 524288) String manifest,
+            @Size(max = 2048) String encryptedName) {}
 
     private final Transfers transfers;
     private final ContentReader reader;
@@ -101,7 +103,7 @@ class TransferController {
 
     @PostMapping("/uploads/{id}/commit")
     void commit(@PathVariable UUID id, @Valid @RequestBody Commit body) {
-        transfers.commit(id, body.manifest());
+        transfers.commit(id, body.manifest(), body.encryptedName());
     }
 
     @GetMapping("/uploads/{id}")

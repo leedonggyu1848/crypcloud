@@ -1,3 +1,4 @@
+import { nameKey } from "./names";
 import type { nameIndex } from "./nameIndex";
 import { create } from "zustand";
 import {
@@ -110,10 +111,10 @@ export function visibleEntries(
           display:
             f.mode === "PLAIN"
               ? f.name
-              : failed?.has(f.name)
+              : failed?.has(nameKey(f))
                 ? "파일명 인증 실패"
-                : Object.hasOwn(names, f.name)
-                  ? names[f.name]!
+                : Object.hasOwn(names, nameKey(f))
+                  ? names[nameKey(f)]!
                   : "암호화된 파일",
         }))
         .filter((f) => matches(f.display));

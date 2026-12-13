@@ -143,7 +143,7 @@ FileEntry {
 
 - DRAFT는 최초 업로드를 위해 예약한 식별자다. 일반 목록과 검색에서 제외한다.
 - ACTIVE에는 같은 파일에 속한 공개 원본 중 정확히 하나를 현재 버전으로 지정한다. 과거 버전은 별도로 보존할 수 있다.
-- TRASHED는 현재 원본과 파생본 연결을 보존한다. 원본과 파생본 읽기 및 새 업로드 URL 발급을 차단한다. 휴지통 목록에서는 소유자에게 암호화된 표시 정보만 제공한다. 표시 정보가 없는 기존 파일은 복원 전까지 파일 ID로 구분한다.
+- TRASHED는 현재 원본과 파생본 연결을 보존한다. 원본과 파생본 읽기 및 새 업로드 URL 발급을 차단한다. 휴지통 목록은 소유자에게 같은 표시 정보를 제공하며 ENCRYPTED 이름은 키를 연 기기에서만 읽는다.
 - PURGING은 정리 작업이 삭제 권한을 확보한 상태다. 이 시점부터 복원을 거부한다.
 - PURGED에는 중복 삭제 요청을 처리할 최소 기록만 남긴다. 동일 FileId를 새 파일에 재사용하지 않는다.
 
@@ -192,9 +192,11 @@ ArtifactBinding {
 
 ### 표시 정보와 이름 변경
 
-현재는 ENCRYPTED 이름만 별도 암호화해 entry에 보관한다. 다음은 암호화 파일의 표시 정보를 별도 DisplayMetadata로 확장하는 안이다. 원본 매니페스트의 파일명은 업로드 당시 이름으로 보존한다. 목록과 다운로드 기본 이름은 최신 표시 정보를 우선한다. 기존 파일에 표시 정보가 없으면 원본 매니페스트의 이름을 쓴다.
+파일 표시 정보는 `entry` 행에 저장한다. 소유자는 `owner_id`, 부모 항목은 파일 자체인 `id`다. 폴더 이동으로 부모 항목이 바뀌지 않는다. `name`은 목록, 검색, 정렬과 다운로드의 기준이며 업로드 당시 이름은 `original.name`에 보존한다. V9 이전 행은 기존 이름과 함께 `metadata_id = null`, `metadata_revision = 0`으로 읽는다. 키를 열거나 목록을 읽을 때 일괄 변환하지 않는다. 구형 암호문도 기기에서 계속 읽을 수 있다.
 
-이름 변경은 새 MetadataId, 독립적인 salt와 전용 키 파생 용도를 사용한다. 암호화한 작은 객체를 올린 뒤 expectedRevision을 검사해 표시 정보 참조만 교체한다. 실패하면 새 객체를 정리한다. 원본 조각과 영상 사본에는 영향을 주지 않는다. 이 변경은 시스템 설계서의 목록 요약 방식을 구체화한 확장안이다. 표시 정보 용도 코드 6을 사용한다.
+최초 공개, 이름 변경, 보호 방식 전환 시 서버는 새 표시 UUID를 발급하고 파일별 표시 리비전을 1씩 올린다. 같은 보호 방식의 교체와 복원은 표시 정보를 유지한다. 방식이 바뀌면 대상 원본의 업로드 이름을 그대로 채택한다. 이때 과거 이름을 복호화해 평문으로 공개하지 않는다. 암호문 형식은 [시스템 설계서](DESIGN.md)에 정의한다.
+
+이름 변경은 저장소 잠금 아래 파일 리비전, 표시 UUID와 표시 리비전을 검사한다. 원본 조각, 썸네일과 재생 사본은 변경하지 않는다. 표시 정보는 최대 2048자로 제한하며 행과 함께 갱신·삭제하므로 별도 저장 객체나 사용량 예약이 없다. 교체·복원도 같은 잠금 아래 파일 리비전을 검사한다. 교체가 경합에서 지면 전송을 즉시 만료시키고 기존 정리 작업에서 조각 삭제 후 용량을 반환한다.
 
 같은 이름의 파일을 허용한다. 파일명을 서버가 볼 수 없으므로 이름 중복 경고는 잠금 해제 후 클라이언트에서 제공한다. 파일명 일치만으로 기존 원본을 교체하지 않는다.
 
@@ -240,7 +242,7 @@ VERIFYING에서 서버가 중단되면 임대 만료 뒤 다른 워커가 같은
 
 ### 용량 원장
 
-모든 수치는 실제 저장 바이트 단위다. 사용량에는 원본, 사본, 매니페스트, 표시 정보, 휴지통과 보존 중인 과거 버전이 포함된다. 전송 예약은 해당 세션에서 이미 업로드한 양도 포함한다.
+모든 수치는 실제 저장 바이트 단위다. 사용량에는 원본, 사본, 썸네일, 휴지통과 보존 중인 과거 버전의 객체가 포함된다. 행에 포함한 표시 정보와 매니페스트는 별도로 계산하지 않는다. 전송 예약은 해당 세션에서 이미 업로드한 양도 포함한다.
 
 ```text
 available = limit - committed - reserved - pendingCleanup
@@ -270,7 +272,7 @@ committed + reserved + pendingCleanup <= limit
 | CommitOriginal | uploadId, manifestId, planDigest | fileId, originalId, revision | 누락, 삭제, revision 충돌 |
 | BeginArtifact | fileId, sourceVersionId, kind, profileId, bytes | 별도 uploadId와 versionId | 현재 원본 불일치 |
 | PublishArtifact | uploadId, expectedSourceId, expectedBindingId | 새 파생본 연결 | 원본 변경, 삭제, 같은 프로필의 선행 갱신 |
-| RenameFile | fileId, expectedRevision, metadataId | 새 revision | 파일 상태 또는 표시 객체 소속 불일치 |
+| RenameFile | fileId, expectedRevision, metadataId, metadataRevision, name | 새 revision | 파일 상태 또는 표시 객체 소속 불일치 |
 | MoveToTrash | fileId, expectedRevision | deletedAt, purgeAfter, revision | 공개 상태 아님, revision 충돌 |
 | RestoreFile | fileId, expectedRevision | ACTIVE와 새 revision | 보존 기한 경과, 정리 선점 |
 | PurgeFile | fileId, expectedRevision, 재인증 증명 | 정리 작업 ID | 권한 부족, 재인증 실패, 휴지통 외 상태 |
@@ -348,13 +350,13 @@ committed + reserved + pendingCleanup <= limit
 | artifact_bindings | source_version_id, kind, profile_id 복합 기본 키. 연결 버전의 원본과 종류는 트랜잭션에서 확인한다. |
 | uploads | target_version_id 유일키. actor_id, intent, idempotency_key 유일키와 요청 해시를 보관한다. |
 | objects | storage_key 유일키. version_id와 id에 복합 유일키를 두어 매니페스트 소속을 검사한다. |
-| display_metadata | file_id와 folder_id 중 정확히 하나를 지정한다. metadata_id, salt, object_id를 기록한다. 표시 객체에도 소유권, 할당량, 정리 규칙을 적용한다. |
+| entry | 파일별 name, 고유 metadata_id, 증가하는 metadata_revision을 함께 저장한다. |
 | vault_capacity | vault_id 기본 키. 모든 카운터는 음수가 될 수 없으며 합계는 한도를 넘을 수 없다. |
 | reservations | upload_id 유일키. 확정과 해제는 미처리 상태에서 한 번만 허용한다. |
 | cleanup_jobs | 대상 객체와 정리 세대의 복합 유일키. 재시도 횟수와 다음 실행 시각을 기록한다. |
 | outbox | event_id 기본 키. 미발행 이벤트에 대한 부분 인덱스를 둔다. |
 
-표시 정보를 버전과 독립적으로 저장하려면 기존 objects.version_id 필수 관계를 확장해야 한다. 버전 객체와 표시 객체의 소유 참조 중 정확히 하나만 존재하도록 CHECK 제약을 둔다. 원본 조각과 표시 객체를 같은 정리 작업에서 중복 계산하지 않는다.
+향후 표시 정보를 별도 객체로 분리할 경우 기존 objects.version_id 필수 관계를 확장해야 한다. 버전 객체와 표시 객체의 소유 참조 중 정확히 하나만 존재하도록 CHECK 제약을 둔다. 원본 조각과 표시 객체를 같은 정리 작업에서 중복 계산하지 않는다.
 
 초기 API에는 이름 변경, 복원, 영구 삭제와 파생본 연결 조건을 추가해야 한다. 기존 DELETE /files/{id}는 휴지통 이동으로 정의한다. 영구 삭제는 별도 명령으로 분리한다. 기존 kind와 source_version_id만으로 현재 재생 사본을 결정하던 구현은 활성 연결을 명시적으로 조회하도록 바꾼다.
 

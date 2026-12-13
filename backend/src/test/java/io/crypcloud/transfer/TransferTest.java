@@ -30,7 +30,10 @@ class TransferTest {
             "RIFF0123WEBP123".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 
     private JsonNode start(String mode, int size) throws Exception {
-        var body = Map.of("name", "test", "size", size, "mime", "image/png", "mode", mode);
+        var body =
+                new java.util.HashMap<String, Object>(
+                        Map.of("size", size, "mime", "image/png", "mode", mode));
+        if (mode.equals("PLAIN")) body.put("name", "test");
         return json.readTree(
                 mvc.perform(
                                 post("/api/uploads")
@@ -115,7 +118,20 @@ class TransferTest {
                                 .content("{\"value\":\"ciphertext\"}"))
                 .andExpect(status().isOk());
         String id = start("ENCRYPTED", 0).get("id").asText();
-        finish(id, 200);
+        finish(id, 409);
+        mvc.perform(
+                        post("/api/uploads/" + id + "/commit")
+                                .with(user(owner))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(
+                                        json.writeValueAsString(
+                                                Map.of(
+                                                        "manifest",
+                                                        "manifest",
+                                                        "encryptedName",
+                                                        HistoryTest.sealed(UUID.fromString(id))))))
+                .andExpect(status().isOk());
         var path = "/api/versions/" + id + "/thumbnail";
         mvc.perform(
                         put(path)

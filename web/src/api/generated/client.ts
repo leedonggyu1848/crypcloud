@@ -25,6 +25,8 @@ export interface Directory {
 
 export interface FileChange {
   folderId?: string;
+  metadataId?: string;
+  metadataRevision: number;
   /**
      * @minLength 0
      * @maxLength 2048
@@ -59,7 +61,7 @@ export interface Begin {
      * @minLength 0
      * @maxLength 2048
      */
-  name: string;
+  name?: string;
   replace?: string;
   revision?: number;
   /**
@@ -70,6 +72,11 @@ export interface Begin {
 }
 
 export interface Commit {
+  /**
+     * @minLength 0
+     * @maxLength 2048
+     */
+  encryptedName?: string;
   /**
      * @minLength 0
      * @maxLength 524288
@@ -142,6 +149,7 @@ export interface Description {
 
 export interface Progress {
   completed?: number;
+  entryId?: string;
   published?: boolean;
 }
 
@@ -165,6 +173,8 @@ export interface Item {
   favorite?: boolean;
   folderId?: string;
   id?: string;
+  metadataId?: string;
+  metadataRevision?: number;
   mime?: string;
   mode?: ItemMode;
   modified?: string;
