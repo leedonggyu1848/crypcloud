@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as api from "../api/generated/client";
@@ -44,10 +45,11 @@ function usePanelEffects(
   }, [panel]);
   return input;
 }
+export const usePercent = create<number>(() => 0);
+const progress = (value: number) => usePercent.setState(value);
 function useOperation(refetch: () => Promise<unknown>) {
   const [message, notify] = useState(""),
-    [busy, wait] = useState(false),
-    [percent, progress] = useState(0);
+    [busy, wait] = useState(false);
   const control = useRef(new AbortController());
   useEffect(
     () => () => {
@@ -82,7 +84,7 @@ function useOperation(refetch: () => Promise<unknown>) {
       await refetch();
     }
   }
-  return { busy, percent, progress, notify, message, control, execute };
+  return { busy, progress, notify, message, control, execute };
 }
 function usePreview(
   needsKey: (item: View) => boolean,
@@ -152,7 +154,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const { busy, percent, progress, notify, message, control, execute } =
+  const { busy, progress, notify, message, control, execute } =
     useOperation(refetch);
   const input = usePanelEffects(opened, data, panel, rename, notify);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
@@ -216,7 +218,6 @@ export function useWorkspace(logout: () => Promise<void>) {
     message,
     notify,
     busy,
-    percent,
     progress,
     opened,
     setOpened,

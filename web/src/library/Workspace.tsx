@@ -1,6 +1,6 @@
 import { MotionConfig } from "motion/react";
 import { Layers, PanelLeft, Lock, KeyRound, LogOut, X } from "lucide-react";
-import { useWorkspace, type WorkspaceState } from "./useWorkspace";
+import { usePercent, useWorkspace, type WorkspaceState } from "./useWorkspace";
 import { useLayout, sections, icons } from "./library";
 import { lock } from "../vault/keys";
 import { LibraryHeader } from "./LibraryHeader";
@@ -99,7 +99,8 @@ function Sidebar({
   );
 }
 
-function Status({ busy, percent, control, message, notify }: WorkspaceState) {
+function Status({ busy, control, message, notify }: WorkspaceState) {
+  const percent = usePercent();
   const status = busy ? (
     <div className="notice">
       <progress max="1" value={percent} />
