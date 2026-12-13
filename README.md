@@ -67,7 +67,11 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 | [storage](backend/src/main/java/io/crypcloud/storage) | ObjectStore 포트, 로컬 디스크와 AWS SDK S3 구현 |
 | [db/migration](backend/src/main/resources/db/migration) | Flyway 스키마. JPA 쓰기와 jOOQ 목록·사용량 조회 |
 
-`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 `Transfers`가 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
+`transfer`는 `vault`, `library`, `storage`를 사용하고 `library`는 `vault`와 `account`를 사용한다. 각 모듈은 JPA 엔티티와 리포지토리를 패키지 내부에 둔다. 전송을 완료할 때 [UploadPublication](backend/src/main/java/io/crypcloud/transfer/UploadPublication.java)이 소유자별 잠금을 획득하고 `Library.publish`가 같은 트랜잭션에서 수정 버전을 확인한 뒤 현재 파일을 교체한다. [ModulesTest](backend/src/test/java/io/crypcloud/ModulesTest.java)가 순환 의존성과 허용된 모듈 참조를 검사한다.
+
+파일과 폴더를 편집할 때는 `FileController → FileEdits`, `FolderController → FolderEdits` 순으로 요청을 처리한다. 파일의 휴지통 이동과 복원은 `FileTrash`, 폴더는 `FolderTrash`가 담당한다. `Library`는 목록 조회와 전송 모듈이 사용하는 예약·게시·현재 버전 검증을 맡는다.
+
+`Transfers`는 업로드 시작·진행 조회·취소를, `PlaybackCopies`는 재생 사본 조회·생성 시작·삭제를 담당한다. 전송 API는 업로드, 콘텐츠, 재생 사본, 버전 이력, 영구 삭제 컨트롤러로 나뉜다. 기존 API 경로와 OpenAPI 태그는 유지한다.
 
 [PartWriter](backend/src/main/java/io/crypcloud/transfer/PartWriter.java)는 조각과 썸네일을 저장하고, [VersionHistory](backend/src/main/java/io/crypcloud/transfer/VersionHistory.java)는 이전 버전 조회·복원과 교체된 원본의 만료 처리를 맡는다. 두 서비스는 소유자 범위의 조회와 잠금에 `ContentReader`를 사용한다.
 
@@ -82,13 +86,20 @@ V8 마이그레이션 시점부터 집계한다. 그 전 날짜는 미수집이�
 | [api](web/src/api) | HTTP·CSRF 처리, 런타임 스키마, [OpenAPI](web/openapi.json) 기반 [Orval 클라이언트](web/src/api/generated/client.ts) |
 | [shared](web/src/shared) | 브라우저에서 파일 저장과 SHA-256 계산에 쓰는 공통 함수 |
 
-파일 탐색 기능은 [library/features](web/src/library/features) 아래에서 기능별로 관리한다. 다른 모듈에서 호출하는 기능은 디렉터리의 `index.ts`로 공개한다. [경계 검사](web/scripts/check-boundaries.mts)가 상대 경로로 다른 기능의 내부 파일을 가져오면 `npm run lint`를 실패시킨다.
+파일 탐색 기능은 [library/features](web/src/library/features) 아래에서 기능별로 관리한다. [경계 검사](web/scripts/check-boundaries.mts)는 기능 모듈에서 `useWorkspace`를 직접 가져오거나 다른 기능의 내부 파일을 참조하면 `npm run lint`를 실패시킨다. 모듈 간에 공개할 계약은 디렉터리의 `index.ts`로 제공한다.
+
+화면별 입력은 [viewProps.ts](web/src/library/viewProps.ts)에서 선택한다. 기능별로는 [featureProps.ts](web/src/library/featureProps.ts)의 `fileAction`, `headerAction`, `panelBody`에 필요한 필드만 선언한다. 예를 들어 [즐겨찾기 버튼](web/src/library/features/favorite/actions.tsx)은 대상 파일과 `busy`, `run`만 받는다. 이 제한은 타입 검사와 실행 시 모두 적용된다.
 
 | 기능 안에 추가할 파일 | 자동으로 연결되는 위치 |
 |---|---|
 | [section.ts](web/src/library/features/favorite/section.ts) | 사이드바 항목, 파일 필터 조건, 목록 배지. 메뉴 ID는 고유해야 한다. |
 | [actions.tsx](web/src/library/features/download/actions.tsx) | [ActionSlot](web/src/library/ActionSlot.tsx) 이름과 일치하는 컴포넌트를 내보내면 해당 위치에 표시된다. |
 | [panel.ts](web/src/library/features/move/panel.ts) | `feature:`로 시작하는 고유 ID와 제목, 본문 컴포넌트를 등록한다. 버튼에서 `state.show(id)`로 연다. |
+| [listing.tsx](web/src/library/features/search/listing.tsx) | 기본 폴더 탐색에 검색창과 필터·정렬을 추가한다. |
+
+목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](web/src/library/useListing.ts)을 사용한다. 업로드 대기 목록은 [업로드 패널](web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. 패널을 닫으면 대기 목록을 해제한다.
+
+`web`에서 `node scripts/check-optional.mts`를 실행하면 임시 복사본에서 모든 기능 모듈을 제외하고 타입 검사와 프로덕션 빌드를 수행한다. Chrome에서 모의 API로 폴더 진입과 루트 복귀를 확인한다. CI에서도 이 검사를 실행한다.
 
 검색 조건은 [search.ts](web/src/library/features/search/search.ts)의 `criteria`에 입력 형식과 판별 함수를 함께 정의한다. 초기값과 화면 입력 필드는 이 정의에서 생성한다. 파일 변경 작업에는 기존 `state.run`을 사용하고 여러 파일을 변경할 때는 대상 목록을 넘겨 리비전을 검증한다.
 

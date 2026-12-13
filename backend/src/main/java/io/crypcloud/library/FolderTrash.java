@@ -18,22 +18,16 @@ public class FolderTrash {
     private final Folders folders;
     private final org.springframework.jdbc.core.JdbcTemplate db;
     private final Vaults vaults;
-    private final Library library;
 
-    FolderTrash(
-            Folders folders,
-            org.springframework.jdbc.core.JdbcTemplate db,
-            Vaults vaults,
-            Library library) {
+    FolderTrash(Folders folders, org.springframework.jdbc.core.JdbcTemplate db, Vaults vaults) {
         this.folders = folders;
         this.db = db;
         this.vaults = vaults;
-        this.library = library;
     }
 
     public void trash(UUID id, long revision) {
         var owner = vaults.lock().ownerId();
-        var root = library.folder(id);
+        var root = folders.active(owner, id);
         require(root.revision == revision);
         var now = Instant.now();
         root.trashed = now;
@@ -85,8 +79,8 @@ public class FolderTrash {
         var owner = vaults.lock().ownerId();
         var root = folders.findByIdAndOwnerId(id, owner).orElseThrow(Library::missing);
         require(id.equals(root.trashRoot) && root.trashed != null && revision == root.revision);
-        if (root.parentId != null) library.folder(root.parentId);
-        var active = library.siblings(owner, root.parentId, id);
+        if (root.parentId != null) folders.active(owner, root.parentId);
+        var active = folders.siblings(owner, root.parentId, id);
         if (change != null) {
             require(java.util.Objects.equals(root.parentId, change.parentId()));
             require((root.sealedName == null) == (change.sealedName() == null));

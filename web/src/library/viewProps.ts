@@ -1,0 +1,104 @@
+import type { WorkspaceState } from "./useWorkspace";
+
+// Project at runtime as well as in TypeScript. Only declared fields reach a view.
+export function select<T extends object, K extends keyof T>(
+  source: T,
+  keys: readonly K[],
+): Pick<T, K>;
+export function select<T extends object>(
+  source: T,
+  keys: readonly (keyof T)[],
+) {
+  return Object.fromEntries(keys.map((key) => [key, source[key]]));
+}
+export function headerProps(state: WorkspaceState) {
+  return select(state, [
+    "data",
+    "opened",
+    "nav",
+    "trail",
+    "trash",
+    "filter",
+    "items",
+    "busy",
+    "toggle",
+    "multi",
+    "mark",
+    "input",
+    "controls",
+    "hasNextPage",
+    "dirs",
+    "selected",
+    "grid",
+    "show",
+    "run",
+    "notify",
+  ]);
+}
+export function dialogProps(state: WorkspaceState) {
+  return select(state, [
+    "run",
+    "item",
+    "dir",
+    "folder",
+    "folders",
+    "nav",
+    "path",
+    "opened",
+    "busy",
+    "progress",
+    "notify",
+    "panel",
+    "needsKey",
+    "open",
+    "close",
+    "data",
+    "resumePanel",
+    "setOpened",
+    "resumeAfterUnlock",
+    "warning",
+    "read",
+    "preview",
+  ]);
+}
+export function listProps(state: WorkspaceState) {
+  return select(state, [
+    "vaultSearch",
+    "path",
+    "nav",
+    "dirs",
+    "trash",
+    "busy",
+    "run",
+    "edit",
+    "show",
+    "multi",
+    "selected",
+    "mark",
+    "folders",
+    "data",
+    "sorting",
+    "index",
+    "search",
+    "items",
+    "grid",
+    "pick",
+  ]);
+}
+export function sidebarProps(state: WorkspaceState) {
+  return select(state, [
+    "compact",
+    "filter",
+    "nav",
+    "folder",
+    "busy",
+    "opened",
+    "setOpened",
+    "mark",
+    "query",
+    "close",
+    "show",
+    "control",
+    "logout",
+  ]);
+}

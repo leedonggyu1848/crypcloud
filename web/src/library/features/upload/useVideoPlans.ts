@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import type { WorkspaceState } from "../../useWorkspace";
+import type { UploadState } from "./useUploadDraft";
 import { inspectOptions, type VideoOptions } from "../../../media/packageVideo";
 
 export function isVideo(file: File) {
@@ -9,7 +9,10 @@ export function isVideo(file: File) {
   );
 }
 
-export function useVideoPlans({ uploads, stream }: WorkspaceState) {
+export function useVideoPlans({
+  uploads,
+  stream,
+}: Pick<UploadState, "uploads" | "stream">) {
   // Keep probes alive across protection/status changes for the same File.
   const pending = stream
     ? Array.from(

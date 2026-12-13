@@ -1,10 +1,12 @@
 import { allFiles, buildSections, sections } from "./sections";
 import { panelEntries, panelTitle } from "./panels";
+import { select } from "./viewProps";
 import { expect, test } from "vitest";
 import type { ComponentProps } from "react";
 import type { ActionSlot } from "./ActionSlot";
 
 const slots = {
+  More: true,
   Row: true,
   Help: true,
   Original: true,
@@ -46,4 +48,18 @@ test("panel discovery preserves titles for built-in and feature dialogs", () => 
     expect(panelTitle(panel.id)).toBe(panel.title);
     expect(panel.Content).toBeTypeOf("function");
   }
+});
+
+test("project only requested props without reading unrelated workspace fields", () => {
+  const source = {
+    busy: false,
+    run: () => true,
+    get privateField(): never {
+      throw Error("unexpected access");
+    },
+  };
+  const props = select(source, ["busy", "run"]);
+  expect(Object.keys(props)).toEqual(["busy", "run"]);
+  expect(props.run).toBe(source.run);
+  expect(select(source, [])).toEqual({});
 });

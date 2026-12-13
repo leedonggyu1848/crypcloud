@@ -1,9 +1,9 @@
+import type { headerProps } from "./viewProps";
 import { ActionSlot } from "./ActionSlot";
-import { SearchControls } from "./features/search";
+
 import type { WorkspaceState } from "./useWorkspace";
 import {
   ChevronRight,
-  Search,
   List,
   LayoutGrid,
   FolderPlus,
@@ -17,6 +17,7 @@ import {
 import { useLayout, size } from "./library";
 import { changeTrash } from "./trash";
 
+type HeaderState = ReturnType<typeof headerProps>;
 function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
   const ratio = data?.limit ? data.used / data.limit : undefined;
   return (
@@ -40,7 +41,7 @@ function TrashSelection({
   batch,
   count,
 }: {
-  state: WorkspaceState;
+  state: HeaderState;
   batch: WorkspaceState["items"];
   count: number;
 }) {
@@ -86,7 +87,7 @@ function TrashSelection({
     </button>
   );
 }
-function Selection(state: WorkspaceState) {
+function Selection(state: HeaderState) {
   const { hasNextPage, multi, items, mark, busy, selected, trash } = state;
   if (!multi) return null;
   const keys = items.map((f) => f.id);
@@ -107,12 +108,12 @@ function Selection(state: WorkspaceState) {
         onChange={(e) => mark(new Set(e.target.checked ? keys : []))}
       />
       <span>{count}개</span>
-      <ActionSlot name="Selection" state={state} />
+      <ActionSlot name="Selection" />
       <TrashSelection state={state} batch={batch} count={count} />
     </div>
   );
 }
-function Toolbar({ state }: { state: WorkspaceState }) {
+function Toolbar({ state }: { state: HeaderState }) {
   const { grid, trash, busy, show } = state;
   return (
     <div className="actions flex">
@@ -143,11 +144,11 @@ function Toolbar({ state }: { state: WorkspaceState }) {
           </button>
         </>
       )}
-      <ActionSlot name="Toolbar" state={state} />
+      <ActionSlot name="Toolbar" />
     </div>
   );
 }
-export function LibraryHeader(state: WorkspaceState) {
+export function LibraryHeader(state: HeaderState) {
   const {
     nav,
     trail,
@@ -159,8 +160,7 @@ export function LibraryHeader(state: WorkspaceState) {
     multi,
     mark,
     input,
-    search,
-    query,
+    controls,
   } = state;
   return (
     <>
@@ -193,24 +193,9 @@ export function LibraryHeader(state: WorkspaceState) {
             {multi ? <X /> : <SquareCheck />}
           </button>
         )}
-        <label className="search flex">
-          <Search />
-          <input
-            ref={input}
-            value={search}
-            onChange={(e) => query(e.target.value)}
-            placeholder={
-              trash
-                ? "휴지통 검색"
-                : state.vaultSearch
-                  ? "전체 저장소 검색"
-                  : "현재 폴더 검색"
-            }
-          />
-          <kbd>/</kbd>
-        </label>
+        {input}
       </div>
-      <SearchControls {...state} />
+      {controls(busy)}
       <Toolbar state={state} />
       <Selection {...state} />
     </>

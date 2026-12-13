@@ -2,14 +2,18 @@ import { sendUploads } from "./sendUploads";
 import { FilePlus, FolderOpen, KeyRound, Upload, Info } from "lucide-react";
 import { hasDuplicate } from "../../duplicates";
 import { useEffect, useState, useMemo } from "react";
-import type { WorkspaceState } from "../../useWorkspace";
+import {
+  useUploadDraft,
+  type UploadContext,
+  type UploadState,
+} from "./useUploadDraft";
 import { importProblem } from "../../folders";
 import type { VideoOptions } from "../../../media/packageVideo";
 import { useVideoPlans } from "./useVideoPlans";
 import { Protection } from "./Protection";
 
 type PickerProps = Pick<
-  WorkspaceState,
+  UploadState,
   "busy" | "item" | "start" | "uploads" | "folder" | "folders" | "opened"
 > & { blocked: boolean };
 function useDuplicateNotice({
@@ -70,7 +74,7 @@ function FilePicker(props: PickerProps) {
           e.preventDefault();
           const batch = [...e.dataTransfer.files];
           if (!busy && batch.length && (!item || batch.length === 1))
-            start(batch, item);
+            start(batch);
         }}
       >
         <Upload />
@@ -87,7 +91,7 @@ function FilePicker(props: PickerProps) {
               multiple={!item}
               onChange={(e) => {
                 const batch = [...(e.target.files || [])];
-                if (batch.length) start(batch, item);
+                if (batch.length) start(batch);
                 e.target.value = "";
               }}
             />
@@ -126,7 +130,7 @@ function FilePicker(props: PickerProps) {
     </>
   );
 }
-function useImportCheck(state: WorkspaceState) {
+function useImportCheck(state: UploadState) {
   const { opened, uploads, folder, folders } = state;
   const pending = useMemo(
     () => uploads.filter((row) => row.status !== "저장 완료"),
@@ -148,9 +152,14 @@ function useImportCheck(state: WorkspaceState) {
     (problem?.unlock || protect || pending.some((row) => row.secure));
   return { pending, problem, needsKey };
 }
-export function UploadPanel(state: WorkspaceState) {
+export function UploadPanel(context: UploadContext) {
+  const draft = useUploadDraft(context.initialFiles, context.notify);
+  if (context.resumePanel) return null;
+  return <UploadForm {...context} {...draft} />;
+}
+function UploadForm(state: UploadState) {
   const plans = useVideoPlans(state);
-  const { uploads, busy, show } = state;
+  const { uploads, busy, requestKeys } = state;
   const { pending, problem, needsKey } = useImportCheck(state);
   return (
     <>
@@ -175,7 +184,7 @@ export function UploadPanel(state: WorkspaceState) {
       {!!pending.length &&
         (!problem || problem.unlock) &&
         (needsKey ? (
-          <button disabled={busy} onClick={() => show("keys")}>
+          <button disabled={busy} onClick={requestKeys}>
             <KeyRound />
             {problem?.unlock ? "키 잠금 해제" : "키 설정"}
           </button>
@@ -192,7 +201,7 @@ function UploadButton({
   count,
 }: {
   plans?: Map<File, VideoOptions>;
-  state: WorkspaceState;
+  state: UploadState;
   count: number;
 }) {
   const { busy, item, data, run, stream } = state;

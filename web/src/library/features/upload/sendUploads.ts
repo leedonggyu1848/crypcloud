@@ -3,11 +3,11 @@ import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
 import { generateCopies } from "./generateCopies";
 import { folderResolver } from "../../folders";
-import type { WorkspaceState } from "../../useWorkspace";
+import type { UploadState } from "./useUploadDraft";
 import type { VideoOptions } from "../../../media/packageVideo";
 
 export async function sendUploads(
-  state: WorkspaceState,
+  state: UploadState,
   plans: Map<File, VideoOptions> | undefined,
   signal: AbortSignal,
 ) {

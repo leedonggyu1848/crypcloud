@@ -1,7 +1,19 @@
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { emptyFilters, criteria, type Filters } from "./search";
-import type { WorkspaceState } from "../../useWorkspace";
+import type { Listing } from "../../useListing";
+import type { Sort } from "./sort";
+type SearchProps = Pick<Listing, "trash" | "index"> &
+  Pick<Listing["library"], "requestIndex" | "indexQuery" | "vaultSearch"> & {
+    sort: Sort;
+    setSort: (next: Sort) => void;
+    filters: Filters;
+    setFilters: (next: Filters) => void;
+    filtered: boolean;
+    clearSelection: () => void;
+    busy: boolean;
+    loaded: boolean;
+  };
 
 export function SearchControls({
   sort,
@@ -9,15 +21,15 @@ export function SearchControls({
   trash,
   vaultSearch,
   requestIndex,
-  data,
+  loaded,
   index,
   indexQuery,
   filters,
   setFilters,
   filtered,
-  mark,
+  clearSelection,
   busy,
-}: WorkspaceState) {
+}: SearchProps) {
   const [expanded, expand] = useState(false);
   return (
     <>
@@ -25,10 +37,10 @@ export function SearchControls({
         {!trash && (
           <select
             aria-label="검색 범위"
-            disabled={scopeDisabled(busy, !!data, vaultSearch)}
+            disabled={scopeDisabled(busy, loaded, vaultSearch)}
             value={vaultSearch ? "vault" : "folder"}
             onChange={(e) => {
-              mark(new Set());
+              clearSelection();
               requestIndex(e.target.value === "vault", "search");
             }}
           >
@@ -77,7 +89,7 @@ function scopeDisabled(busy: boolean, loaded: boolean, vaultSearch: boolean) {
 function IndexStatus({
   index,
   indexQuery,
-}: Pick<WorkspaceState, "index" | "indexQuery">) {
+}: Pick<SearchProps, "index" | "indexQuery">) {
   if (index.status === "idle") return null;
   if (index.status === "syncing")
     return <output>전체 저장소 검색 준비 중…</output>;
@@ -99,7 +111,7 @@ function IndexStatus({
 function SearchFields({
   filters,
   setFilters,
-}: Pick<WorkspaceState, "filters" | "setFilters">) {
+}: Pick<SearchProps, "filters" | "setFilters">) {
   function filterField(key: keyof Filters) {
     return {
       value: filters[key],

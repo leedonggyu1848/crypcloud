@@ -51,6 +51,9 @@ jobs:
       - name: Exercise the browser name index in Chrome
         run: node scripts/check-index.mjs
         working-directory: web
+      - name: Verify browsing without optional features
+        run: node scripts/check-optional.mts
+        working-directory: web
       - name: Build web assets
         run: npm run build
         working-directory: web

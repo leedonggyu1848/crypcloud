@@ -1,19 +1,29 @@
-import { Upload } from "lucide-react";
-import type { WorkspaceState } from "../../useWorkspace";
-export function Toolbar({
-  state: { busy, data, start, trash },
-}: {
-  state: WorkspaceState;
-}) {
-  if (trash) return null;
-  return (
-    <button
-      className="primary upload"
-      disabled={busy || !data}
-      onClick={() => start([])}
-    >
-      <Upload />
-      업로드
-    </button>
-  );
-}
+import { Upload, Replace } from "lucide-react";
+import { fileAction, headerAction } from "../../featureProps";
+export const Toolbar = headerAction(
+  ["busy", "data", "openFiles", "trash"],
+  function Toolbar({ state: { busy, data, openFiles, trash } }) {
+    if (trash) return null;
+    return (
+      <button
+        className="primary upload"
+        disabled={busy || !data}
+        onClick={() => openFiles([])}
+      >
+        <Upload />
+        업로드
+      </button>
+    );
+  },
+);
+export const More = fileAction(
+  ["busy", "openFiles"],
+  function ReplaceOriginal({ file, state }) {
+    return (
+      <button disabled={state.busy} onClick={() => state.openFiles([], file)}>
+        <Replace />
+        원본 교체
+      </button>
+    );
+  },
+);

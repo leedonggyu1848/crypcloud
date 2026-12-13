@@ -7,6 +7,7 @@ import io.crypcloud.library.Library;
 import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Vaults;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,11 @@ class ContentReader {
 
     List<Original> copies(UUID source, Original.State state) {
         return originals.findBySourceIdAndOwnerIdAndState(source, vaults.owner(), state);
+    }
+
+    boolean hasCopy(UUID sourceId, Integer height) {
+        return copies(sourceId, Original.State.ACTIVE).stream()
+                .anyMatch(copy -> Objects.equals(copy.playbackHeight, height));
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)

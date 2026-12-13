@@ -3,9 +3,13 @@ package io.crypcloud.transfer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.crypcloud.library.FileEdits;
+import io.crypcloud.library.FileTrash;
+import io.crypcloud.library.FolderEdits;
 import io.crypcloud.library.FolderTrash;
 import io.crypcloud.library.Library;
 import io.crypcloud.vault.Mode;
+import io.crypcloud.vault.Vaults;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -24,8 +28,14 @@ import org.springframework.web.server.ResponseStatusException;
 @AutoConfigureMockMvc
 class HistoryTest {
     @Autowired Library library;
+    @Autowired FileTrash fileTrash;
+    @Autowired FileEdits fileEdits;
+    @Autowired FolderEdits folderEdits;
+    @Autowired Vaults vaults;
     @Autowired FolderTrash folders;
     @Autowired Transfers transfers;
+    @Autowired PlaybackCopies copies;
+    @Autowired UploadPublication publication;
     @Autowired PartWriter writer;
     @Autowired VersionHistory historyService;
     @Autowired Cleanup cleanup;
@@ -50,7 +60,7 @@ class HistoryTest {
                                 1L));
         byte[] bytes = mode == Mode.PLAIN ? new byte[] {42} : new byte[17];
         writer.upload(t.id(), 0, bytes, Part.digest(bytes));
-        transfers.commit(t.id(), t.id().toString(), mode == Mode.PLAIN ? null : sealed(t.id()));
+        publication.commit(t.id(), t.id().toString(), mode == Mode.PLAIN ? null : sealed(t.id()));
         return library.browse().files().stream()
                 .filter(i -> i.id().equals(t.entryId()))
                 .findFirst()
@@ -63,7 +73,7 @@ class HistoryTest {
         assertThat(restored.metadataId()).isNotEqualTo(a.metadataId()).isNotEqualTo(b.metadataId());
         assertThatThrownBy(
                         () ->
-                                library.change(
+                                fileEdits.change(
                                         restored.id(),
                                         restored.revision(),
                                         null,
@@ -77,16 +87,16 @@ class HistoryTest {
     @Test
     @WithMockUser("replace-during-transcode")
     void replacingVideoRejectsBothNewFragmentsAndStalePublication() {
-        library.registerKey("check");
+        vaults.registerKey("check");
         var source = publish(null, null, Mode.ENCRYPTED);
-        var copy = transfers.beginPlayback(source.version(), 2).id();
+        var copy = copies.beginPlayback(source.version(), 2).id();
         byte[] bytes = {42};
         writer.upload(copy, 0, bytes, Part.digest(bytes));
         writer.upload(copy, 1, bytes, Part.digest(bytes));
         var current = publish(null, source, Mode.ENCRYPTED);
         assertThatThrownBy(() -> writer.upload(copy, 1, bytes, Part.digest(bytes)))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> transfers.commit(copy, "stale"))
+        assertThatThrownBy(() -> publication.commit(copy, "stale"))
                 .isInstanceOf(ResponseStatusException.class);
         transfers.cancel(copy);
         assertThat(library.browse().files().getFirst()).isEqualTo(current);
@@ -96,7 +106,7 @@ class HistoryTest {
     @Test
     @WithMockUser("restore-two")
     void restoreOnlyOnceAndPreserveIdentity() throws Exception {
-        library.registerKey("check");
+        vaults.registerKey("check");
         var expired = publish(null, null, Mode.PLAIN);
         var a = publish(null, expired, Mode.ENCRYPTED);
         var part = parts.findByOriginalIdAndOrdinal(a.version(), 0).orElseThrow().id;
@@ -162,22 +172,22 @@ class HistoryTest {
     @Test
     @WithMockUser("history-derivatives")
     void keepMetadataAndOnlyTheRestoredThumbnail() {
-        var folder = library.saveFolder(null, null, "destination", 0);
+        var folder = folderEdits.saveFolder(null, null, "destination", 0);
         var a = publish(null, null, Mode.PLAIN);
         byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         writer.thumbnail(a.version(), cover, Part.digest(cover));
-        var incomplete = transfers.beginPlayback(a.version(), 2);
+        var incomplete = copies.beginPlayback(a.version(), 2);
         for (int i = 0; i < 2; i++) writer.upload(incomplete.id(), i, cover, Part.digest(cover));
-        var playback = transfers.beginPlayback(a.version(), 2);
+        var playback = copies.beginPlayback(a.version(), 2);
         for (int i = 0; i < 2; i++) writer.upload(playback.id(), i, cover, Part.digest(cover));
-        transfers.commit(playback.id(), "playlist");
+        publication.commit(playback.id(), "playlist");
         var b = publish(null, a, Mode.PLAIN);
         assertThat(b.thumbnail()).isFalse();
         assertThatThrownBy(() -> reader.read(a.version(), -1))
                 .isInstanceOf(ResponseStatusException.class);
-        library.change(
+        fileEdits.change(
                 b.id(), b.revision(), folder.id(), "renamed", b.metadataId(), b.metadataRevision());
-        library.favorite(b.id(), b.revision() + 1, true);
+        fileEdits.favorite(b.id(), b.revision() + 1, true);
         assertThatThrownBy(() -> historyService.restoreVersion(a.id(), b.revision(), a.version()))
                 .isInstanceOf(ResponseStatusException.class);
         historyService.restoreVersion(a.id(), b.revision() + 2, a.version());
@@ -186,7 +196,7 @@ class HistoryTest {
         assertThat(item.favorite()).isTrue();
         assertThat(item.folderId()).isEqualTo(folder.id());
         assertThat(item.playback()).isNull();
-        assertThatThrownBy(() -> transfers.commit(incomplete.id(), "stale"))
+        assertThatThrownBy(() -> publication.commit(incomplete.id(), "stale"))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> reader.describe(playback.id()))
                 .isInstanceOf(ResponseStatusException.class);
@@ -207,13 +217,13 @@ class HistoryTest {
                                 historyService.restoreVersion(
                                         other.id(), other.revision(), a.version()))
                 .isInstanceOf(ResponseStatusException.class);
-        library.trash(a.id(), b.revision(), false);
+        fileTrash.trash(a.id(), b.revision(), false);
         assertThatThrownBy(() -> historyService.versions(a.id()))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(
                         () -> historyService.restoreVersion(a.id(), b.revision() + 1, a.version()))
                 .isInstanceOf(ResponseStatusException.class);
-        library.trash(a.id(), b.revision() + 1, true);
+        fileTrash.trash(a.id(), b.revision() + 1, true);
         long revision = b.revision() + 2;
         historyService.restoreVersion(a.id(), revision, a.version());
         historyService.restoreVersion(a.id(), revision + 1, b.version());
@@ -226,7 +236,7 @@ class HistoryTest {
     @Test
     @WithMockUser("history-cover")
     void plainThumbnailIsHiddenDuringEncryptedActivation() {
-        library.registerKey("check");
+        vaults.registerKey("check");
         var a = publish(null, null, Mode.PLAIN);
         byte[] cover = "RIFF0000WEBP1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         writer.thumbnail(a.version(), cover, Part.digest(cover));
@@ -246,8 +256,8 @@ class HistoryTest {
     @Test
     @WithMockUser("history-parent-trash")
     void restoreRequiresFreshRevisionAfterParentLeavesTrash() {
-        var parent = library.saveFolder(null, null, "parent", 0);
-        var child = library.saveFolder(null, parent.id(), "child", 0);
+        var parent = folderEdits.saveFolder(null, null, "parent", 0);
+        var child = folderEdits.saveFolder(null, parent.id(), "child", 0);
         var first = publish(child.id(), null, Mode.PLAIN);
         var current = publish(child.id(), first, Mode.PLAIN);
         var id = current.id();

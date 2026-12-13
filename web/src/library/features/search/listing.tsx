@@ -1,0 +1,138 @@
+import { useMemo, useState, useRef, useEffect } from "react";
+import { Search } from "lucide-react";
+import { useBrowse, type Listing, type ListingRequest } from "../../useListing";
+import { sortFiles, type Sort } from "./sort";
+import { emptyFilters, filePredicate, type Filters } from "./search";
+import { SearchControls } from "./SearchControls";
+import type { Panel } from "../../library";
+
+function useShortcut(panel?: Panel) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focus = (event: KeyboardEvent) => {
+      if (!panel && event.key === "/" && event.target !== input.current) {
+        event.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", focus);
+    return () => window.removeEventListener("keydown", focus);
+  }, [panel]);
+  return input;
+}
+
+export default function useSearch(request: ListingRequest): Listing {
+  const input = useShortcut(request.panel);
+  const [search, query] = useState("");
+  const [filters, setFilters] = useState(emptyFilters);
+  const [sort, setSort] = useState<Sort>({
+    field: "modified",
+    ascending: false,
+  });
+  const custom = sort.field !== "modified" || sort.ascending;
+  const filtered = Object.values(filters).some(Boolean);
+
+  const { names, ...entries } = useBrowse(
+    request,
+    search,
+    custom || filtered || !!search.trim(),
+    sort.field === "name" && !sort.ascending,
+  );
+  const { library, trash, index } = entries;
+  const { vaultSearch, hasNextPage, requestIndex, indexQuery, data } = library;
+  const sorting = custom && hasNextPage;
+  const items = useVisibleItems({
+    items: entries.items,
+    names,
+    sort,
+    filters,
+    custom,
+    filtered,
+    sorting,
+    vaultSearch,
+  });
+  return {
+    ...entries,
+    items,
+    dirs: filtered ? [] : entries.dirs,
+    sorting,
+    search,
+    query,
+    resetFilters: () => setFilters(emptyFilters),
+    input: searchBox(input, search, query, trash, vaultSearch),
+    controls: (busy) => (
+      <SearchControls
+        {...{
+          sort,
+          setSort,
+          trash,
+          vaultSearch,
+          requestIndex,
+          loaded: !!data,
+          index,
+          indexQuery,
+          filters,
+          setFilters,
+          filtered,
+          clearSelection: request.clearSelection,
+          busy,
+        }}
+      />
+    ),
+  };
+}
+function searchBox(
+  input: React.RefObject<HTMLInputElement | null>,
+  search: string,
+  query: (value: string) => void,
+  trash: boolean,
+  vaultSearch: boolean,
+) {
+  return (
+    <label className="search flex">
+      <Search />
+      <input
+        ref={input}
+        value={search}
+        onChange={(e) => query(e.target.value)}
+        placeholder={
+          trash
+            ? "휴지통 검색"
+            : vaultSearch
+              ? "전체 저장소 검색"
+              : "현재 폴더 검색"
+        }
+      />
+      <kbd>/</kbd>
+    </label>
+  );
+}
+
+function useVisibleItems({
+  items,
+  names,
+  sort,
+  filters,
+  custom,
+  filtered,
+  sorting,
+  vaultSearch,
+}: {
+  items: Listing["items"];
+  names: Record<string, string>;
+  sort: Sort;
+  filters: Filters;
+  custom: boolean;
+  filtered: boolean;
+  sorting: boolean;
+  vaultSearch: boolean;
+}) {
+  return useMemo(() => {
+    if (sorting) return [];
+    const visible = filtered ? items.filter(filePredicate(filters)) : items;
+    // The vault index owns its decrypted names independently of the folder.
+    if (vaultSearch && sort.field === "name") return visible;
+    // Local pages already follow the default server cursor order.
+    return custom || vaultSearch ? sortFiles(visible, sort, names) : visible;
+  }, [items, filtered, filters, sorting, custom, vaultSearch, sort, names]);
+}
