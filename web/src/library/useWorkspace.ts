@@ -3,35 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLibrary } from "./useLibrary";
 
 import type { UploadRow } from "./uploads";
-import { openNames } from "./names";
+import { useNameIndex } from "./useNameIndex";
 import { lock } from "../vault/keys";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
-import type { snapshotSchema, Folder } from "../api/schemas";
-function usePanelEffects(
-  opened: boolean,
-  data: ReturnType<typeof snapshotSchema.parse> | undefined,
-  panel: Panel | undefined,
-  rename: (names: Record<string, string>) => void,
-  setFailed: (names: Set<string>) => void,
-) {
+import type { Folder } from "../api/schemas";
+function usePanelEffects(panel: Panel | undefined) {
   const input = useRef<HTMLInputElement>(null);
-  const cache = useRef(new Map<string, string>());
-  useEffect(() => {
-    let active = true;
-    if (!opened) cache.current.clear();
-    if (opened && data) {
-      void openNames(data.files, () => active, cache.current).then((result) => {
-        if (!active || !result) return;
-        cache.current = result.names;
-        rename(Object.fromEntries(result.names));
-        return setFailed(result.failed);
-      });
-    }
-    return () => {
-      active = false;
-    };
-  }, [opened, data, rename, setFailed]);
   useEffect(() => {
     const searchKey = (event: KeyboardEvent) => {
       if (!panel && event.key === "/" && event.target !== input.current) {
@@ -155,9 +133,6 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [panel, show] = useState<Panel>(),
     [item, pick] = useState<View>(),
     [dir, edit] = useState<Folder>();
-  const [opened, setOpened] = useState(false),
-    [names, rename] = useState<Record<string, string>>({});
-  const [failed, setFailed] = useState(new Set<string>());
   const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [stream, enableStream] = useState(false);
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
@@ -170,7 +145,8 @@ export function useWorkspace(logout: () => Promise<void>) {
     library.refetch,
   );
   const { data } = library;
-  const input = usePanelEffects(opened, data, panel, rename, setFailed);
+  const { index, opened, setOpened, names, failed } = useNameIndex(library);
+  const input = usePanelEffects(panel);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, true, panel === "업로드" || multi || trash);
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
@@ -186,11 +162,11 @@ export function useWorkspace(logout: () => Promise<void>) {
     pick(undefined);
     edit(undefined);
   }
-  function nav(id: string, index = 0) {
+  function nav(id: string, section = 0) {
     toggle(false);
     mark(new Set());
     go(id);
-    choose(index);
+    choose(section);
     query("");
     notify("");
   }
@@ -209,16 +185,8 @@ export function useWorkspace(logout: () => Promise<void>) {
     void read((signal) => restore({ ...f, name: f.display }, signal, progress));
   }
   const entries = useMemo(
-    () =>
-      visibleEntries(
-        data,
-        folder,
-        search,
-        filter,
-        opened ? names : {},
-        opened ? failed : undefined,
-      ),
-    [data, folder, search, filter, names, opened, failed],
+    () => visibleEntries(data, folder, search, filter, names, failed),
+    [data, folder, search, filter, names, failed],
   );
   return {
     ...entries,
@@ -240,7 +208,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     progress,
     opened,
     setOpened,
-    rename,
+    index,
     uploads,
     setUploads,
     preview,
