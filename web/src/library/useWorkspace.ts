@@ -14,21 +14,36 @@ function usePanelEffects(
   notify: (message: string) => void,
 ) {
   const input = useRef<HTMLInputElement>(null);
+  const cache = useRef(new Map<string, string>());
   useEffect(() => {
     let active = true;
-    if (opened && data)
-      Promise.all(
-        data.files
-          .filter((f) => f.mode === "ENCRYPTED")
-          .map(async (f) => [f.name, await keys().open("name", f.name)]),
-      )
-        .then((entries) => {
-          if (active) return rename(Object.fromEntries(entries));
-          return undefined;
-        })
-        .catch(() => {
-          if (active) notify("파일명 인증에 실패했습니다.");
-        });
+    if (!opened) cache.current.clear();
+    if (opened && data) {
+      const decrypted = new Map<string, string>();
+      const pending: string[] = [];
+      for (const file of data.files) {
+        if (file.mode !== "ENCRYPTED") continue;
+        const value = cache.current.get(file.name);
+        if (value !== undefined) decrypted.set(file.name, value);
+        else pending.push(file.name);
+      }
+      async function processNames() {
+        while (active && pending.length) {
+          await Promise.all(
+            pending.splice(-32).map(async (name) => {
+              decrypted.set(name, await keys().open("name", name));
+            }),
+          );
+        }
+        if (active) {
+          cache.current = decrypted;
+          rename(Object.fromEntries(decrypted));
+        }
+      }
+      void processNames().catch(() => {
+        if (active) notify("파일명 인증에 실패했습니다.");
+      });
+    }
     return () => {
       active = false;
     };
