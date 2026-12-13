@@ -148,7 +148,8 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
     throw Error("Use isolated localhost");
   const { click } = await setup(page);
   const path = info.outputPath("movie.mp4");
-  encodeFixture(path, 10, true);
+  // Mandatory on Chrome builds without a WebCodecs AAC encoder.
+  encodeFixture(path, 10, false);
   const { copies, remove, replace } = await uploadRenditions(page, path);
   const low = copies[0]!.id;
   const high = copies[1]!.id;
@@ -241,7 +242,7 @@ test("native DASH decode failure keeps the paused playhead on another quality, t
     throw Error("Use isolated localhost");
   const { click } = await setup(page);
   const path = info.outputPath("decode.mp4");
-  encodeFixture(path);
+  encodeFixture(path, 10, false);
   const { copies } = await uploadRenditions(page, path);
   await page.evaluate(() => {
     const create = URL.createObjectURL.bind(URL);
