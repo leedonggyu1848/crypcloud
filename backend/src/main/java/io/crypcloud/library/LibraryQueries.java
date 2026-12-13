@@ -72,10 +72,21 @@ where o.state='ACTIVE' order by e.modified desc,e.id
                                         r.get(12, Boolean.class)));
     }
 
+    List<UUID> move(String owner, UUID folder, List<Library.Revision> files) {
+        var batch =
+                db.batch(
+                        "update entry set folder_id=?,modified=current_timestamp,revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is null");
+        for (var file : files) batch = batch.bind(folder, owner, file.id(), file.revision());
+        int[] counts = batch.execute();
+        var failed = new java.util.ArrayList<UUID>();
+        for (int i = 0; i < counts.length; i++) if (counts[i] != 1) failed.add(files.get(i).id());
+        return failed;
+    }
+
     void trashBatch(String owner, List<Library.Revision> files, boolean restore) {
         var batch =
                 db.batch(
-                        "update entry set trashed=?, revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "
+                        "update entry set trashed=cast(? as timestamp with time zone), revision=revision+1 where owner_id=? and id=? and revision=? and current_id is not null and trashed is "
                                 + (restore ? "not null" : "null")
                                 + " and (folder_id is null or folder_id in (select id from folder where owner_id=? and trash_root is null))");
         var time = restore ? null : OffsetDateTime.now();

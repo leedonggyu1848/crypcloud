@@ -1,12 +1,16 @@
 package io.crypcloud.transfer;
 
+import io.crypcloud.library.Library.Revision;
 import io.crypcloud.library.TrashCollection;
 import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.vault.Vaults;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,23 +38,52 @@ class Cleanup {
         this.store = store;
     }
 
+    private record Plan(String owner, List<UUID> ids) {}
+
+    @PreAuthorize("hasRole('USER')")
+    public void purge(List<Revision> files, List<Revision> folders) {
+        execute(
+                Objects.requireNonNull(
+                        tx.execute(
+                                status -> {
+                                    var owner = vaults.lock().ownerId();
+                                    var entries = trash.detachSelected(owner, files, folders);
+                                    return plan(owner, entries, now());
+                                })));
+    }
+
     public void sweepOwner(String owner) {
-        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var expired =
-                tx.execute(
-                        status -> {
-                            vaults.lock(owner);
-                            for (var id :
-                                    trash.detachExpired(owner, now.minus(Duration.ofDays(30)))) {
-                                for (var o : originals.findByEntryId(id)) o.retireAt(now);
-                            }
-                            return originals
-                                    .findByOwnerIdAndExpiresLessThanEqual(owner, now)
-                                    .stream()
-                                    .map(o -> o.id)
-                                    .toList();
-                        });
-        for (var id : java.util.Objects.requireNonNull(expired)) remove(owner, id);
+        execute(
+                Objects.requireNonNull(
+                        tx.execute(
+                                status -> {
+                                    vaults.lock(owner);
+                                    var cutoff = now();
+                                    return plan(
+                                            owner,
+                                            trash.detachExpired(
+                                                    owner, cutoff.minus(Duration.ofDays(30))),
+                                            cutoff);
+                                })));
+    }
+
+    private static Instant now() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private Plan plan(String owner, List<UUID> entries, Instant deadline) {
+        for (var id : entries) {
+            for (var o : originals.findLockedByEntryIdAndOwnerId(id, owner)) o.retireAt(deadline);
+        }
+        return new Plan(
+                owner,
+                originals.findByOwnerIdAndExpiresLessThanEqual(owner, deadline).stream()
+                        .map(o -> o.id)
+                        .toList());
+    }
+
+    private void execute(Plan plan) {
+        for (var id : plan.ids()) remove(plan.owner(), id);
     }
 
     private void remove(String owner, UUID id) {

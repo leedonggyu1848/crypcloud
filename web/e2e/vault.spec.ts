@@ -1,3 +1,4 @@
+import { verifyHistory } from "./history.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -115,6 +116,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
     await verifyStreaming(page, process.env.E2E_VIDEO);
     await verifyVideoCover(page, process.env.E2E_VIDEO);
     await captureLegacy(page, url, pass, key.buffer);
+    if (!process.env.E2E_CAPTURE) await verifyHistory(page, click);
   }
 });
 async function captureLegacy(

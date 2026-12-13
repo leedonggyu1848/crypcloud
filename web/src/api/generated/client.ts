@@ -77,6 +77,16 @@ export interface Commit {
   manifest: string;
 }
 
+export interface Revision {
+  id?: string;
+  revision?: number;
+}
+
+export interface Purge {
+  files: Revision[];
+  folders: Revision[];
+}
+
 export interface Signup {
   loginId?: string;
   password?: string;
@@ -93,11 +103,6 @@ export interface Check {
      * @maxLength 1024
      */
   value: string;
-}
-
-export interface Revision {
-  id?: string;
-  revision?: number;
 }
 
 export type ChangeStatus = typeof ChangeStatus[keyof typeof ChangeStatus];
@@ -181,6 +186,22 @@ export interface Snapshot {
   vaultId?: string;
 }
 
+export type VersionMode = typeof VersionMode[keyof typeof VersionMode];
+
+
+export const VersionMode = {
+  ENCRYPTED: 'ENCRYPTED',
+  PLAIN: 'PLAIN',
+} as const;
+
+export interface Version {
+  expires?: string;
+  id?: string;
+  mode?: VersionMode;
+  replaced?: string;
+  size?: number;
+}
+
 export interface Current {
   accounts?: number;
   capacity?: number;
@@ -241,12 +262,20 @@ export type RestoreFolderParams = {
   revision: number;
 };
 
+export type RestoreVersionParams = {
+  revision: number;
+};
+
 export type RestoreParams = {
   revision: number;
 };
 
 export type TrashBatchParams = {
   restore: boolean;
+};
+
+export type MoveFilesParams = {
+  folderId?: string;
 };
 
 export type BrowseParams = {
@@ -614,6 +643,25 @@ export const commit = async (id: string,
 
 
 
+export const getPurgeUrl = () => {
+
+
+
+
+  return `/api/trash/purge`
+}
+
+export const purge = async (purgeBody: Purge, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getPurgeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', purgeBody, options?.headers)
+  }
+);}
+
+
+
 export const getSignupUrl = () => {
 
 
@@ -720,6 +768,38 @@ export const restoreFolder = async (id: string,
 
 
 
+export const getRestoreVersionUrl = (id: string,
+    version: string,
+    params: RestoreVersionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/${id}/versions/${version}/restore?${stringifiedParams}` : `/api/files/${id}/versions/${version}/restore`
+}
+
+export const restoreVersion = async (id: string,
+    version: string,
+    params: RestoreVersionParams, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getRestoreVersionUrl(id,version,params),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getRestoreUrl = (id: string,
     params: RestoreParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -769,6 +849,33 @@ export const trashBatch = async (revision: Revision[],
     params: TrashBatchParams, options?: Parameters<typeof request>[1]): Promise<void> => {
 
   return request<void>(getTrashBatchUrl(params),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', revision, options?.headers)
+  }
+);}
+
+
+
+export const getMoveFilesUrl = (params?: MoveFilesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/files/move?${stringifiedParams}` : `/api/files/move`
+}
+
+export const moveFiles = async (revision: Revision[],
+    params?: MoveFilesParams, options?: Parameters<typeof request>[1]): Promise<string[]> => {
+
+  return request<string[]>(getMoveFilesUrl(params),
   {
     ...options,
     ...jsonRequestOptions('POST', revision, options?.headers)
@@ -963,6 +1070,27 @@ export const getBrowseUrl = (params?: BrowseParams,) => {
 export const browse = async (params?: BrowseParams, options?: Parameters<typeof request>[1]): Promise<Snapshot> => {
 
   return request<Snapshot>(getBrowseUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getVersionsUrl = (id: string,) => {
+
+
+
+
+  return `/api/files/${id}/versions`
+}
+
+export const versions = async (id: string, options?: Parameters<typeof request>[1]): Promise<Version[]> => {
+
+  return request<Version[]>(getVersionsUrl(id),
   {
     ...options,
     method: 'GET'

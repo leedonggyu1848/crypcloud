@@ -1,3 +1,4 @@
+import { PurgeButton } from "./Controls";
 import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
@@ -13,18 +14,39 @@ import {
 } from "lucide-react";
 import { size, icons, category, type View } from "./library";
 import * as api from "../api/generated/client";
-function Directories({
-  dirs,
-  trash,
-  nav,
-  busy,
-  run,
-  edit,
-  show,
-}: Pick<
-  WorkspaceState,
-  "dirs" | "trash" | "nav" | "busy" | "run" | "edit" | "show"
->) {
+function Parent({ state, id }: { state: WorkspaceState; id: string | null }) {
+  if (!state.options.global) return null;
+  const name = state.path(id);
+  return (
+    <button
+      className="parent-path"
+      title={name}
+      onClick={() => state.nav(id ?? "")}
+    >
+      {name}
+    </button>
+  );
+}
+function TrashFolder({ state, id }: { state: WorkspaceState; id: string }) {
+  const key = "folder:" + id;
+  return (
+    <input
+      type="checkbox"
+      aria-label="폴더 선택"
+      checked={state.selected.has(key)}
+      disabled={state.busy}
+      onChange={() =>
+        state.mark((previous) => {
+          const next = new Set(previous);
+          if (!next.delete(key)) next.add(key);
+          return next;
+        })
+      }
+    />
+  );
+}
+function Directories(state: WorkspaceState) {
+  const { dirs, trash, nav, busy, run, edit, show } = state;
   const { ref, style, visible } = useWindowedRows(dirs);
   return (
     <>
@@ -36,6 +58,13 @@ function Directories({
               <FolderIcon />
               <b>{f.name}</b>
             </button>
+            <Parent state={state} id={f.parentId} />
+            {trash &&
+              (state.multi ? (
+                <TrashFolder state={state} id={f.id} />
+              ) : (
+                <PurgeButton state={state} dir={f} />
+              ))}
             {trash ? (
               <button
                 title="폴더 복원"
@@ -117,7 +146,7 @@ export function FileList(state: WorkspaceState) {
       <Directories {...state} />{" "}
       {!items.length && !dirs.length && (
         <p className="empty">
-          {!data
+          {!data || state.syncing
             ? "불러오는 중…"
             : search
               ? "검색 결과가 없습니다."
@@ -143,30 +172,33 @@ export function FileList(state: WorkspaceState) {
               whileHover={grid ? { y: -4 } : undefined}
               transition={{ duration: 0.22 }}
             >
-              <button
-                disabled={busy || (trash && !multi)}
-                aria-pressed={multi ? selected.has(f.id) : undefined}
-                className="filename"
-                onClick={() => {
-                  if (multi) {
-                    mark((current) => {
-                      const next = new Set(current);
-                      if (!next.delete(f.id)) next.add(f.id);
-                      return next;
-                    });
-                    return;
-                  }
-                  pick(f);
-                  show("파일 정보");
-                }}
-              >
-                {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
-                <Tile file={f} grid={grid} trash={trash} />{" "}
-                <b>
-                  {f.favorite ? "★ " : ""}
-                  {f.display}
-                </b>
-              </button>
+              <div className="file-cell">
+                <button
+                  disabled={busy || (trash && !multi)}
+                  aria-pressed={multi ? selected.has(f.id) : undefined}
+                  className="filename"
+                  onClick={() => {
+                    if (multi) {
+                      mark((current) => {
+                        const next = new Set(current);
+                        if (!next.delete(f.id)) next.add(f.id);
+                        return next;
+                      });
+                      return;
+                    }
+                    pick(f);
+                    show("파일 정보");
+                  }}
+                >
+                  {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
+                  <Tile file={f} grid={grid} trash={trash} />{" "}
+                  <b>
+                    {f.favorite ? "★ " : ""}
+                    {f.display}
+                  </b>
+                </button>
+                <Parent state={state} id={f.folderId} />
+              </div>
               <small>{size(f.size)}</small>
               {!grid && (
                 <small className="date">

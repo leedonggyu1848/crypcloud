@@ -158,8 +158,36 @@ class Transfers {
     private void publishOriginal(Original o) {
         var prior = library.publish(o.entryId, o.expected, o.id, o.name);
         if (prior == null) return;
+        retireCurrent(prior);
+    }
+
+    private void retireCurrent(UUID prior) {
         reader.owned(prior).retire();
+        originals.findBySourceIdAndState(prior, Original.State.OPEN).forEach(Original::retire);
         originals.findBySourceIdAndState(prior, ACTIVE).forEach(Original::retire);
+    }
+
+    record Version(UUID id, long size, Mode mode, Instant replaced, Instant expires) {}
+
+    @Transactional(readOnly = true)
+    public java.util.List<Version> versions(UUID entry) {
+        library.current(entry);
+        var now = Instant.now();
+        return originals.findByEntryIdAndOwnerIdOrderByExpiresDesc(entry, vaults.owner()).stream()
+                .filter(o -> o.restorable(now))
+                .map(o -> new Version(o.id, o.sizeBytes, o.mode, o.replaced(), o.deadline()))
+                .toList();
+    }
+
+    public void restoreVersion(UUID entry, long revision, UUID version) {
+        vaults.lock();
+        var current = reader.active(library.current(entry));
+        var selected = locked(version);
+        require(entry.equals(selected.entryId) && selected.restorable(Instant.now()));
+        library.restoreVersion(
+                entry, revision, version, current.mode == selected.mode ? null : selected.name);
+        retireCurrent(current.id);
+        selected.activate(selected.manifest);
     }
 
     record Progress(int completed, boolean published) {}

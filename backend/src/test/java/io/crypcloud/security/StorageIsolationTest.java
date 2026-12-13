@@ -99,6 +99,32 @@ class StorageIsolationTest {
         return version;
     }
 
+    private void checkHistoryAndBatch(
+            MockHttpSession actor, String id, String version, String batch) throws Exception {
+        var history = "/api/files/" + id + "/versions";
+        mvc.perform(get(history).session(actor)).andExpect(status().isNotFound());
+        mvc.perform(
+                        post(history + "/" + version + "/restore?revision=1")
+                                .session(actor)
+                                .with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        post("/api/files/move")
+                                .session(actor)
+                                .with(csrf())
+                                .contentType(JSON)
+                                .content(batch))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").value(id));
+        mvc.perform(
+                        post("/api/trash/purge")
+                                .session(actor)
+                                .with(csrf())
+                                .contentType(JSON)
+                                .content("{\"files\":" + batch + ",\"folders\":[]}"))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void foreignOperationsLeaveOwnerStateIntact() throws Exception {
         var owner = login("owner");
@@ -121,6 +147,7 @@ class StorageIsolationTest {
                         .get("id")
                         .asText();
         for (var actor : List.of(login("peer"), login("admin"))) {
+            checkHistoryAndBatch(actor, id, version, batch);
             mvc.perform(get(LIBRARY).session(actor).param("folder", folder))
                     .andExpect(status().isNotFound());
             mvc.perform(delete(FOLDERS + "/" + folder + "?revision=0").session(actor).with(csrf()))

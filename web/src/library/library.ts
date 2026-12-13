@@ -1,3 +1,4 @@
+import { defaults, order, fileFilters, filePredicate } from "./indexView";
 import { create } from "zustand";
 import {
   Folder as FolderIcon,
@@ -59,21 +60,31 @@ export function visibleEntries(
   filter: number,
   names: Record<string, string>,
   failed?: ReadonlySet<string>,
+  options = defaults,
 ) {
   const trash = filter === 4;
   const folders = data?.folders.filter((f) => !f.trashed) || [];
   const trail = folderTrail(folders, folder);
   const query = search.trim().toLowerCase();
   const matches = (name: string) => name.toLowerCase().includes(query);
-  const dirs = trash
-    ? data?.folders.filter((f) => f.trashed && matches(f.name)) || []
-    : filter === 0
-      ? folders.filter((f) => (f.parentId || "") === folder && matches(f.name))
-      : [];
+  const dirs = fileFilters(options)
+    ? []
+    : trash
+      ? data?.folders.filter((f) => f.trashed && matches(f.name)) || []
+      : filter === 0
+        ? folders.filter(
+            (f) =>
+              (options.global || (f.parentId || "") === folder) &&
+              matches(f.name),
+          )
+        : [];
   const items = (data?.files || [])
     .filter((f) =>
-      trash ? !!f.trashed : !f.trashed && (f.folderId || "") === folder,
+      trash
+        ? !!f.trashed
+        : !f.trashed && (options.global || (f.folderId || "") === folder),
     )
+    .filter(filePredicate(options))
     .map((f) => ({
       ...f,
       display:
@@ -90,7 +101,13 @@ export function visibleEntries(
         (!filter ||
           trash ||
           (filter === 5 ? f.favorite : category(f) === filter)) &&
+        (!options.kind || category(f) === Number(options.kind)) &&
+        (!query ||
+          f.mode === "PLAIN" ||
+          failed?.has(f.name) ||
+          Object.hasOwn(names, f.name)) &&
         matches(f.display),
     );
+  order(items, dirs, options, names);
   return { folders, trail, items, dirs, trash };
 }

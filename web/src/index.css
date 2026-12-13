@@ -1025,3 +1025,57 @@ details[open] summary {
     font-size: 13px;
   }
 }
+
+.filters,
+.actions:has(select) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filters :is(input, select, button),
+.actions select {
+  padding: 6px;
+  max-width: 180px;
+  font-size: 13px;
+}
+
+.filters summary {
+  cursor: pointer;
+}
+
+.filters label {
+  display: grid;
+  font-size: 12px;
+}
+
+.file-cell {
+  min-width: 0;
+}
+
+.card .file-cell {
+  grid-column: 1/-1;
+  width: 100%;
+}
+
+.file-cell .filename {
+  width: 100%;
+  max-width: 100%;
+}
+
+.parent-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 2px;
+  color: var(--mint);
+  max-width: 100%;
+}
+
+.dirs .parent-path {
+  max-width: 35%;
+}

@@ -121,7 +121,11 @@ export default function App() {
             </main>
           )
         ) : (
-          <Workspace admin={admin} logout={logout} />
+          <Workspace
+            key={session.data.accountId}
+            admin={admin}
+            logout={logout}
+          />
         )}
       </Suspense>
     );

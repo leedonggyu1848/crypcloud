@@ -1,10 +1,13 @@
 package io.crypcloud.transfer;
 
+import io.crypcloud.library.Library.Revision;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -31,9 +34,30 @@ class TransferController {
     private final Transfers transfers;
     private final ContentReader reader;
 
-    TransferController(Transfers transfers, ContentReader reader) {
+    private final Cleanup cleanup;
+
+    TransferController(Transfers transfers, ContentReader reader, Cleanup cleanup) {
+        this.cleanup = cleanup;
         this.transfers = transfers;
         this.reader = reader;
+    }
+
+    record Purge(@NotNull List<Revision> files, @NotNull List<Revision> folders) {}
+
+    @PostMapping("/trash/purge")
+    void purge(@Valid @RequestBody Purge request) {
+        cleanup.purge(request.files(), request.folders());
+    }
+
+    @GetMapping("/files/{id}/versions")
+    List<Transfers.Version> versions(@PathVariable UUID id) {
+        return transfers.versions(id);
+    }
+
+    @PostMapping("/files/{id}/versions/{version}/restore")
+    void restoreVersion(
+            @PathVariable UUID id, @PathVariable UUID version, @RequestParam long revision) {
+        transfers.restoreVersion(id, revision, version);
     }
 
     @PostMapping("/uploads")

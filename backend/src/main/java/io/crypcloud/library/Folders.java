@@ -17,6 +17,8 @@ interface Folders extends JpaRepository<Folder, UUID> {
 
     List<Folder> findByOwnerIdAndTrashedBefore(String owner, java.time.Instant cutoff);
 
+    List<Folder> findByOwnerIdAndTrashRoot(String owner, UUID root);
+
     List<Folder> findByOwnerId(String ownerId);
 
     List<Folder> findByOwnerIdAndParentId(String ownerId, UUID parentId);

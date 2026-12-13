@@ -16,6 +16,7 @@ function Sidebar({
   opened,
   setOpened,
   rename,
+  notify,
   query,
   close,
   show,
@@ -31,6 +32,7 @@ function Sidebar({
   | "opened"
   | "setOpened"
   | "rename"
+  | "notify"
   | "query"
   | "close"
   | "show"
@@ -90,6 +92,7 @@ function Sidebar({
                 lock();
                 setOpened(false);
                 rename({});
+                notify("");
                 query("");
                 close();
               } else show("키 관리");

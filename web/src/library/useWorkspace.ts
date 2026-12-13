@@ -1,3 +1,4 @@
+import { defaults, fileFilters, paths } from "./indexView";
 import { create } from "zustand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLibrary } from "./useLibrary";
@@ -15,15 +16,19 @@ function usePanelEffects(
   rename: (names: Record<string, string>) => void,
   setFailed: (names: Set<string>) => void,
 ) {
+  const [indexed, index] = useState<typeof data>();
   const input = useRef<HTMLInputElement>(null);
   const cache = useRef(new Map<string, string>());
   useEffect(() => {
     let active = true;
-    if (!opened) cache.current.clear();
+    if (!opened) {
+      cache.current.clear();
+    }
     if (opened && data) {
       void openNames(data.files, () => active, cache.current).then((result) => {
         if (!active || !result) return;
         cache.current = result.names;
+        index(data);
         rename(Object.fromEntries(result.names));
         return setFailed(result.failed);
       });
@@ -42,7 +47,7 @@ function usePanelEffects(
     window.addEventListener("keydown", searchKey);
     return () => window.removeEventListener("keydown", searchKey);
   }, [panel]);
-  return input;
+  return { input, decrypting: opened && indexed !== data };
 }
 export const usePercent = create<number>(() => 0);
 const reportProgress = (value: number) => usePercent.setState(value);
@@ -147,34 +152,94 @@ function usePreview(
 
   return { open, preview, display };
 }
-export function useWorkspace(logout: () => Promise<void>) {
-  const layout = useLayout();
+function sorted(options: typeof defaults) {
+  return (
+    options.global ||
+    options.sort !== "modified" ||
+    options.ascending ||
+    fileFilters(options)
+  );
+}
+function useIndex(panel: Panel | undefined, multi: boolean) {
   const [folder, go] = useState(""),
     [filter, choose] = useState(0),
     [search, query] = useState("");
-  const [panel, show] = useState<Panel>(),
-    [item, pick] = useState<View>(),
-    [dir, edit] = useState<Folder>();
   const [opened, setOpened] = useState(false),
     [names, rename] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState(new Set<string>());
+  const [options, configure] = useState(defaults);
+  const full = sorted(options) || !!search.trim() || multi || filter !== 0;
+  const library = useLibrary(
+    options.global ? "" : folder,
+    options.global ? undefined : filter === 4,
+    full,
+  );
+  const { data } = library;
+  const { input, decrypting } = usePanelEffects(
+    opened,
+    data,
+    panel,
+    rename,
+    setFailed,
+  );
+  const syncing = library.hasNextPage || library.isFetching || decrypting;
+  const path = useMemo(() => paths(data?.folders ?? []), [data]);
+  const ready = full && (library.hasNextPage || decrypting) ? undefined : data;
+  const entries = useMemo(
+    () =>
+      visibleEntries(
+        ready,
+        folder,
+        search,
+        filter,
+        opened ? names : {},
+        opened ? failed : undefined,
+        options,
+      ),
+    [ready, folder, search, filter, names, opened, failed, options],
+  );
+  return {
+    ...entries,
+    ...library,
+    options,
+    configure,
+    path,
+    syncing,
+    folder,
+    go,
+    filter,
+    choose,
+    search,
+    query,
+    opened,
+    setOpened,
+    rename,
+    input,
+  };
+}
+export function useWorkspace(logout: () => Promise<void>) {
+  const layout = useLayout();
+  const [panel, show] = useState<Panel>(),
+    [item, pick] = useState<View>(),
+    [dir, edit] = useState<Folder>();
   const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [stream, enableStream] = useState(false);
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const library = useLibrary(
-    folder,
-    filter === 4,
-    !!search.trim() || multi || (filter !== 0 && filter !== 4),
-  );
+  const library = useIndex(panel, multi);
+  const { go, choose, query, configure, filter, opened } = library;
   const { busy, progress, notify, message, control, execute } = useOperation(
     library.refetch,
   );
-  const { data } = library;
-  const input = usePanelEffects(opened, data, panel, rename, setFailed);
   const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep, true, panel === "업로드" || multi);
+    execute(
+      close,
+      job,
+      keep,
+      true,
+      panel === "업로드" || multi || filter === 4 || panel === "파일 정보",
+    );
   const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
     execute(close, job, keep, false);
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
@@ -191,6 +256,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   function nav(id: string, index = 0) {
     toggle(false);
     mark(new Set());
+    configure(defaults);
     go(id);
     choose(index);
     query("");
@@ -210,26 +276,9 @@ export function useWorkspace(logout: () => Promise<void>) {
     }
     void read((signal) => restore({ ...f, name: f.display }, signal, progress));
   }
-  const entries = useMemo(
-    () =>
-      visibleEntries(
-        data,
-        folder,
-        search,
-        filter,
-        opened ? names : {},
-        opened ? failed : undefined,
-      ),
-    [data, folder, search, filter, names, opened, failed],
-  );
   return {
-    ...entries,
     ...library,
     ...layout,
-    folder,
-    filter,
-    search,
-    query,
     panel,
     show,
     item,
@@ -240,16 +289,12 @@ export function useWorkspace(logout: () => Promise<void>) {
     notify,
     busy,
     progress,
-    opened,
-    setOpened,
-    rename,
     uploads,
     setUploads,
     preview,
     stream,
     enableStream,
     control,
-    input,
     selected,
     mark,
     multi,
