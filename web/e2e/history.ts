@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
+import { snapshotSchema } from "../src/api/schemas.ts";
 export async function verifyHistory(
   page: Page,
   click: (name: string) => Promise<void>,
   original: Buffer,
+  fileId: string,
 ) {
   await page.keyboard.press("Escape");
   await page.evaluate(() =>
@@ -15,6 +17,15 @@ export async function verifyHistory(
     page.getByText("복원 가능한 이전 버전이 없습니다."),
   ).toBeVisible();
   await page.getByText("더보기", { exact: true }).click();
+  const files = async () =>
+    snapshotSchema.parse(
+      await (
+        await page.request.get(process.env.E2E_ORIGIN + "/api/library")
+      ).json(),
+    ).files;
+  const current = async () =>
+    (await files()).find((file) => file.id === fileId)!;
+  const initial = await current();
   await click("원본 교체");
   await page.locator("input[type=file]").setInputFiles({
     name: "changed.txt",
@@ -24,6 +35,13 @@ export async function verifyHistory(
   await page.locator(".upload-row select").selectOption("plain");
   page.once("dialog", (d) => d.accept());
   await click("교체");
+  await expect(
+    page.getByRole("button", { name: "changed.txt", exact: true }),
+  ).toBeVisible();
+  const replacement = await current();
+  expect(replacement.revision).toBeGreaterThan(initial.revision);
+  expect(replacement.version).not.toBe(initial.version);
+  let previous = replacement;
   for (const [name, next, content] of [
     ["changed.txt", "secret.txt", "original content"],
     ["secret.txt", "changed.txt", "new plain content"],
@@ -33,6 +51,15 @@ export async function verifyHistory(
     page.once("dialog", (d) => d.accept());
     await click("버전 복원");
     await click(next);
+    const restored = await current();
+    expect(restored.version).toBe(
+      next === "secret.txt" ? initial.version : replacement.version,
+    );
+    expect(restored.revision).toBeGreaterThan(previous.revision);
+    expect(restored.metadataRevision).toBeGreaterThan(
+      previous.metadataRevision!,
+    );
+    previous = restored;
     const download = page.waitForEvent("download");
     await click("다운로드");
     const bytes = await readFile(await (await download).path());

@@ -63,9 +63,7 @@ export function SearchControls({
           {sort.ascending ? "오름차순 ↑" : "내림차순 ↓"}
         </button>
         {sort.field === "name" && (
-          <small>
-            잠기거나 인증에 실패한 이름은 마지막에 ID순으로 표시합니다.
-          </small>
+          <small>잠긴 이름은 마지막에 ID순으로 표시합니다.</small>
         )}
         <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
           <SlidersHorizontal />
