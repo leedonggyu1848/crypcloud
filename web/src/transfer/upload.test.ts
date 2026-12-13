@@ -126,3 +126,26 @@ test.each([
     expect(resume).toHaveBeenCalledTimes(expected);
   },
 );
+
+test("checks the selected revision again before committing an upload", async () => {
+  setup(false);
+  vi.mocked(begin).mockResolvedValue({ id: crypto.randomUUID() });
+  const confirm = vi.fn(async () => {
+    throw Error("selection changed");
+  });
+  await expect(
+    upload(
+      new File(["ab"], "file"),
+      undefined,
+      false,
+      new AbortController().signal,
+      vi.fn(),
+      "vault",
+      undefined,
+      undefined,
+      confirm,
+    ),
+  ).rejects.toThrow("selection changed");
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(commit).not.toHaveBeenCalled();
+});

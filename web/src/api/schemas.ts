@@ -9,23 +9,32 @@ const folder = z.object({
   revision: count,
   trashed: z.boolean(),
 });
-const item = z.object({
-  id,
-  folderId: id.nullable(),
-  name: z.string(),
-  version: id,
-  revision: count,
-  metadataId: id.nullable().optional(),
-  metadataRevision: count.optional(),
-  mode: z.enum(["PLAIN", "ENCRYPTED"]),
-  size: count,
-  mime: z.string(),
-  thumbnail: z.boolean(),
-  modified: z.string(),
-  trashed: z.string().nullable(),
-  playback: id.nullable(),
-  favorite: z.boolean(),
-});
+const item = z
+  .object({
+    id,
+    folderId: id.nullable(),
+    name: z.string(),
+    version: id,
+    revision: count,
+    metadataId: id.nullable().optional(),
+    metadataRevision: count.optional(),
+    mode: z.enum(["PLAIN", "ENCRYPTED"]),
+    size: count,
+    mime: z.string(),
+    thumbnail: z.boolean(),
+    modified: z.string(),
+    trashed: z.string().nullable(),
+    playback: id.nullable(),
+    favorite: z.boolean(),
+  })
+  .refine(
+    ({ metadataId, metadataRevision }) =>
+      (metadataId === undefined && metadataRevision === undefined) ||
+      (metadataId === null && metadataRevision === 0) ||
+      (typeof metadataId === "string" &&
+        metadataRevision !== undefined &&
+        metadataRevision > 0),
+  );
 export const directorySchema = z.array(folder);
 export const snapshotSchema = z.object({
   vaultId: id,

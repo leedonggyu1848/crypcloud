@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useInfiniteQuery,
   useQueries,
@@ -6,14 +6,33 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { directorySchema, type Item } from "../api/schemas";
+import { directorySchema, type Item, type Library } from "../api/schemas";
 import { activeAccount } from "../api/http";
-import { loadIndex, loadPage, nextCursor, StoreChanged } from "./pages";
+import {
+  appendFiles,
+  loadIndex,
+  loadPage,
+  nextCursor,
+  StoreChanged,
+} from "./pages";
+import { MetadataConflict } from "../shared/highWater";
 import { directories } from "../api/generated/client";
+
+function combine(pages: Library[] | undefined) {
+  const head = pages?.[0];
+  if (!head) return undefined;
+  const files = new Map<string, Item>();
+  for (const page of pages) {
+    if (page.vaultId !== head.vaultId || !appendFiles(files, page.files))
+      return new MetadataConflict();
+  }
+  return { ...head, files: [...files.values()] };
+}
 
 export function useLibrary(folder: string, trash: boolean, all: boolean) {
   const client = useQueryClient();
   const account = activeAccount();
+  const [keyGeneration, setKeyGeneration] = useState(0);
   const tree = useQuery({
     queryKey: ["library", account, "directories"],
     queryFn: async ({ signal }) =>
@@ -23,17 +42,26 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     data: pages,
     fetchNextPage,
     hasNextPage,
-    isFetching,
+    fetchStatus,
     error,
   } = useInfiniteQuery({
-    queryKey: ["library", account, "files", folder, trash],
+    queryKey: ["library", account, "files", folder, trash, keyGeneration],
+    // A fresh response identical to this tab's last result still needs
+    // checking against advances made in other tabs.
+    structuralSharing: false,
+    gcTime: 0,
     initialPageParam: undefined as Pick<Item, "modified" | "id"> | undefined,
     queryFn: ({ pageParam, signal }) =>
       loadPage(folder, trash, pageParam, signal),
     getNextPageParam: (last) => nextCursor(last.files),
   });
-  const indexState = useIndexQuery(account, pages?.pages[0]?.vaultId);
-  const more = useRef<HTMLButtonElement>(null);
+  const isFetching = fetchStatus !== "idle";
+  const indexState = useIndexQuery(
+    account,
+    pages?.pages[0]?.vaultId,
+    keyGeneration,
+  );
+  const [sentinel, more] = useState<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (indexState.vaultSearch || !hasNextPage || isFetching || error)
       return undefined;
@@ -41,7 +69,7 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
       void fetchNextPage();
       return undefined;
     }
-    if (!more.current) return undefined;
+    if (!sentinel) return undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting))
@@ -49,28 +77,23 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
       },
       { rootMargin: "600px" },
     );
-    observer.observe(more.current);
+    observer.observe(sentinel);
     return () => observer.disconnect();
   }, [
     indexState.vaultSearch,
+    sentinel,
     all,
     hasNextPage,
     isFetching,
     fetchNextPage,
     error,
   ]);
-  const data = useMemo(() => {
-    const head = pages?.pages[0];
-    if (!head || !tree.data) return undefined;
-    const files = new Map<string, Item>();
-    for (const page of pages.pages) {
-      if (page.vaultId !== head.vaultId) return undefined;
-      for (const item of page.files) files.set(item.id, item);
-    }
-    return { ...head, folders: tree.data, files: [...files.values()] };
-  }, [pages, tree.data]);
+  // A separate directory refresh is not a new observation of these files.
+  const snapshot = useMemo(() => combine(pages?.pages), [pages]);
   return {
-    data,
+    directories: tree.data,
+    keyChanged: () => setKeyGeneration((n) => n + 1),
+    data: snapshot instanceof MetadataConflict ? undefined : snapshot,
     more,
     refreshDirectories: tree.refetch,
     syncing: hasNextPage || isFetching || tree.isFetching,
@@ -79,7 +102,8 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
     account,
     ...indexState,
     isFetching,
-    error: error || tree.error,
+    error:
+      snapshot instanceof MetadataConflict ? snapshot : error || tree.error,
     refetch: async () => {
       const queryKey = ["library", account];
       const index = { queryKey: ["name-index", account] };
@@ -99,7 +123,11 @@ export function useLibrary(folder: string, trash: boolean, all: boolean) {
   };
 }
 
-function useIndexQuery(account: string, vaultId: string | undefined) {
+function useIndexQuery(
+  account: string,
+  vaultId: string | undefined,
+  keyGeneration: number,
+) {
   const [target, setTarget] = useState<{
     account: string;
     vaultId: string;
@@ -109,7 +137,7 @@ function useIndexQuery(account: string, vaultId: string | undefined) {
     target &&
     (target.account !== account || (!!vaultId && target.vaultId !== vaultId));
   const vault = changed ? undefined : target?.vaultId;
-  const query = useTraversal(account, vault);
+  const query = useTraversal(account, vault, keyGeneration);
   const invalid = !!changed || query.error instanceof StoreChanged;
   useEffect(() => {
     const reset = () => setTarget(undefined);
@@ -137,16 +165,20 @@ function useIndexQuery(account: string, vaultId: string | undefined) {
   };
 }
 
-function useTraversal(account: string, vault: string | undefined) {
+function useTraversal(
+  account: string,
+  vault: string | undefined,
+  keyGeneration: number,
+) {
   // Unsubscribe completely when idle so no observer retains the previous
   // store's result for placeholder data.
   const queries = vault
     ? [
         queryOptions({
-          queryKey: ["name-index", account, vault],
+          queryKey: ["name-index", account, vault, keyGeneration],
           queryFn: ({ signal }) => loadIndex(vault, signal),
           gcTime: 0,
-          staleTime: Infinity,
+          structuralSharing: false,
           retry: false,
           refetchOnWindowFocus: false,
           refetchOnReconnect: false,
@@ -157,7 +189,7 @@ function useTraversal(account: string, vault: string | undefined) {
   return {
     data: query?.data,
     error: query?.error,
-    fetching: !!query?.isFetching,
+    fetching: !!query && query.fetchStatus !== "idle",
     retry: () => query?.refetch(),
   };
 }

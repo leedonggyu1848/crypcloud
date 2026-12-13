@@ -8,9 +8,11 @@ import { useLibrary } from "./useLibrary";
 import type { UploadRow } from "./uploads";
 import { useNameIndex } from "./useNameIndex";
 import { lock } from "../vault/keys";
-import { restore, TEXT_LIMIT } from "../transfer/restore";
+import { usePreview } from "./usePreview";
+import { restore } from "../transfer/restore";
 import { visibleEntries, useLayout, type Panel, type View } from "./library";
-
+import type { Item } from "../api/schemas";
+import { requireFiles } from "./observations";
 function usePanelEffects(panel: Panel | undefined) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -27,7 +29,15 @@ function usePanelEffects(panel: Panel | undefined) {
 }
 export const usePercent = create<number>(() => 0);
 const reportProgress = (value: number) => usePercent.setState(value);
-function useOperation(refetch: () => Promise<unknown>) {
+function useOperation(
+  library: ReturnType<typeof useSearch>["library"],
+  warning: string | undefined,
+  opened: boolean,
+  panel: Panel | undefined,
+  item: View | undefined,
+  partial: boolean,
+  close: () => void,
+) {
   const [message, notify] = useState(""),
     [busy, wait] = useState(false);
   const control = useRef(new AbortController());
@@ -41,11 +51,10 @@ function useOperation(refetch: () => Promise<unknown>) {
     };
   }, []);
   async function execute(
-    close: () => void,
     job: (signal: AbortSignal) => Promise<unknown>,
-    keep = false,
-    refresh = true,
-    partial = false,
+    keep: boolean,
+    refresh: boolean,
+    targets?: Item[],
   ) {
     if (busy) return;
     control.current = new AbortController();
@@ -54,6 +63,7 @@ function useOperation(refetch: () => Promise<unknown>) {
     notify("");
     reportProgress(0);
     try {
+      if (targets) await guard(targets, control.current.signal);
       await job(control.current.signal);
       dirty = true;
       if (!keep) close();
@@ -66,67 +76,41 @@ function useOperation(refetch: () => Promise<unknown>) {
         );
     } finally {
       try {
-        if (refresh && dirty) await refetch();
+        if (refresh && dirty) await library.refetch();
       } finally {
         wait(false);
         reportProgress(0);
       }
     }
   }
-  return { busy, progress: reportProgress, notify, message, control, execute };
-}
-function usePreview(
-  needsKey: (item: View) => boolean,
-  show: (panel: Panel) => void,
-  run: (
-    job: (signal: AbortSignal) => Promise<void>,
-    keep: boolean,
-  ) => Promise<void>,
-  progress: (n: number) => void,
-) {
-  const [preview, display] = useState<{
-    url?: string;
-    text?: string;
-    truncated?: boolean;
-    mime: string;
-  }>();
-  useEffect(
-    () => () => {
-      if (preview?.url) URL.revokeObjectURL(preview.url);
-    },
-    [preview],
-  );
-  function open(f: View) {
-    if (needsKey(f)) {
-      show("키 관리");
-      return;
-    }
-    void run(async (signal) => {
-      if (f.playback) {
-        display({ mime: "stream" });
-        show("원본 열기");
-        return;
-      }
-      const blob = await restore(f, signal, progress, true);
-      if (!blob) return;
-      const mime = blob.type;
-      if (mime.startsWith("text/") || mime === "application/json")
-        display({
-          text: await blob.text(),
-          truncated: f.size > TEXT_LIMIT,
-          mime,
-        });
-      else if (
-        /^image\/(png|webp|jpeg|avif|gif)$/.test(mime) ||
-        mime.startsWith("video/")
-      )
-        display({ url: URL.createObjectURL(blob), mime });
-      else throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
-      show("원본 열기");
-    }, true);
+  useEffect(() => {
+    if (warning) control.current.abort();
+  }, [warning, control]);
+  async function guard(targets: Item[], signal: AbortSignal) {
+    if (warning) throw Error(warning);
+    if (!library.data || library.error || library.displayOnly)
+      throw Error("목록을 다시 확인한 뒤 시도하세요.");
+    await requireFiles(
+      { account: library.account, vaultId: library.data.vaultId, opened },
+      targets,
+      signal,
+    );
   }
-
-  return { open, preview, display };
+  type Job = (signal: AbortSignal) => Promise<unknown>;
+  const run = (job: Job, keep = false, targets: Item[] = item ? [item] : []) =>
+    execute(job, keep, true, panel === "키 관리" ? undefined : targets);
+  const read = (job: Job, keep = false, targets: Item[] = []) =>
+    execute(job, keep, false, targets.length ? targets : undefined);
+  return {
+    busy,
+    progress: reportProgress,
+    notify,
+    message,
+    control,
+    guard,
+    run,
+    read,
+  };
 }
 function useSearch(
   folder: string,
@@ -147,14 +131,9 @@ function useSearch(
     custom || filtered || !!search.trim() || multi || filter !== 0,
   );
   const { vaultSearch } = library;
-  const {
-    display: data,
-    index,
-    opened,
-    setOpened,
-    names,
-    failed,
-  } = useNameIndex(library);
+  const { index, opened, setOpened, names, failed, page, warning } =
+    useNameIndex(library);
+  const { checked: data, validating, displayOnly } = page;
   const descendingName = sort.field === "name" && !sort.ascending;
   const results = useMemo(() => {
     if (!vaultSearch) return undefined;
@@ -166,6 +145,7 @@ function useSearch(
     () => visibleEntries(data, folder, search, filter, names, failed, results),
     [data, folder, search, filter, names, failed, results],
   );
+
   const dirs = useMemo(
     () =>
       vaultSearch
@@ -173,7 +153,9 @@ function useSearch(
         : entries.dirs.toSorted(folderOrder(descendingName)),
     [vaultSearch, entries.dirs, descendingName],
   );
-  const sorting = custom && library.hasNextPage;
+
+  const hasNextPage = library.hasNextPage || (validating && !vaultSearch);
+  const sorting = custom && hasNextPage;
   const items = useMemo(() => {
     if (sorting) return [];
     const visible = filtered
@@ -198,7 +180,15 @@ function useSearch(
     setSort,
     sorting,
     ...entries,
-    library,
+    library: {
+      ...library,
+      data,
+      displayOnly,
+      validating,
+      hasNextPage,
+      syncing: validating || library.syncing,
+    },
+    warning,
     index,
     opened,
     setOpened,
@@ -225,9 +215,6 @@ export function useWorkspace(logout: () => Promise<void>) {
 
   const { library, ...results } = useSearch(folder, filter, search, multi);
   const { opened, setFilters, trash } = results;
-  const { busy, progress, notify, message, control, execute } = useOperation(
-    library.refetch,
-  );
   const input = usePanelEffects(panel);
   const partial =
     panel === "새 폴더" ||
@@ -236,10 +223,16 @@ export function useWorkspace(logout: () => Promise<void>) {
     panel === "파일 정보" ||
     multi ||
     trash;
-  const run = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep, true, partial);
-  const read = (job: (signal: AbortSignal) => Promise<unknown>, keep = false) =>
-    execute(close, job, keep, false);
+  const operation = useOperation(
+    library,
+    results.warning,
+    opened,
+    panel,
+    item,
+    partial,
+    close,
+  );
+  const { read, progress, notify } = operation;
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
   const { open, preview, display } = usePreview(needsKey, show, read, progress);
   function close() {
@@ -278,7 +271,11 @@ export function useWorkspace(logout: () => Promise<void>) {
       show("키 관리");
       return;
     }
-    void read((signal) => restore({ ...f, name: f.display }, signal, progress));
+    void read(
+      (signal) => restore({ ...f, name: f.display }, signal, progress),
+      false,
+      [f],
+    );
   }
   return {
     ...results,
@@ -296,10 +293,7 @@ export function useWorkspace(logout: () => Promise<void>) {
       ? results.folders.find((f) => f.id === editingId)
       : undefined,
     edit,
-    message,
-    notify,
-    busy,
-    progress,
+    ...operation,
     uploads,
     setUploads,
     preview,
@@ -307,7 +301,6 @@ export function useWorkspace(logout: () => Promise<void>) {
     setProtectFolders,
     stream,
     enableStream,
-    control,
     input,
     selected,
     mark,
@@ -316,8 +309,6 @@ export function useWorkspace(logout: () => Promise<void>) {
     close,
     nav,
     start,
-    run,
-    read,
     needsKey,
     save,
     open,

@@ -1,3 +1,4 @@
+import { folders, files } from "./index-rows.js";
 import { checkSecrets } from "./index-secrets.js";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,29 +26,9 @@ function heap() {
   window.gc();
   return Number(performance.memory.usedJSHeapSize);
 }
+const first = crypto.randomUUID();
+const second = crypto.randomUUID();
 const vaultId = crypto.randomUUID();
-const folders = Array.from({ length: 100 }, (_, i) => ({
-  id: crypto.randomUUID(),
-  parentId: null,
-  revision: 0,
-  trashed: false,
-  name: "group-" + i,
-}));
-const files = Array.from({ length: 20000 }, (_, i) => ({
-  id: crypto.randomUUID(),
-  version: crypto.randomUUID(),
-  folderId: i === 1 ? null : folders[i % 100].id,
-  name: "row-" + ((i * 7919) % 20000),
-  revision: 0,
-  mode: i % 10 ? "PLAIN" : "ENCRYPTED",
-  size: 1,
-  mime: "text/plain",
-  thumbnail: false,
-  modified: new Date(1800000000000 - i).toISOString(),
-  trashed: null,
-  playback: null,
-  favorite: false,
-}));
 const offsets = new Map(files.map((f, i) => [f.id, i + 1]));
 function browse(url) {
   if (url === "/api/directories") return Response.json(folders);
@@ -81,7 +62,7 @@ export async function check() {
   const key = await keys().generate(vaultId, "");
   await seed(key);
   const mock = installMock();
-  setCsrf("", "first");
+  setCsrf("", first);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -97,7 +78,12 @@ export async function check() {
   );
   await until(() => state?.data);
   state.setOpened(true);
-  await until(() => state.opened);
+  await until(
+    () =>
+      state.opened &&
+      state.data &&
+      state.folders.some((f) => f.name === "secret-folder"),
+  );
   await checkInitialFailure(() => state, mock);
   const base = heap();
   const start = performance.now();
@@ -108,10 +94,13 @@ export async function check() {
   assert(state.items.length === 1, "Background index replaced folder rows");
   assert(state.index.files.size === files.length, "Incomplete snapshot");
   checkSecrets(state, true);
+  const cached = client.getQueriesData({
+    queryKey: ["name-index", first, vaultId],
+  });
   assert(
-    !JSON.stringify(
-      client.getQueryData(["name-index", "first", vaultId]),
-    ).includes("secret-"),
+    cached.length === 1 &&
+      !!cached[0][1] &&
+      !JSON.stringify(cached).includes("secret-"),
     "Leaked to query cache",
   );
   const medianSearchSortMs = measureSearch(state.index);
@@ -119,7 +108,11 @@ export async function check() {
   await checkMutations(() => state);
   await checkCleanup(() => state, client, key, mock);
   root.unmount();
-  await until(() => !client.getQueryData(["name-index", "second", vaultId]));
+  await until(
+    () =>
+      !client.getQueriesData({ queryKey: ["name-index", second, vaultId] })
+        .length,
+  );
   client.clear();
   return { buildMs, bytes, medianSearchSortMs };
 }
@@ -128,6 +121,7 @@ export async function check() {
 async function checkMutations(read) {
   const file = files.at(-1);
   const mutate = async (change) => {
+    await until(() => read().data && !read().displayOnly && !read().busy);
     const old = read().index;
     await read().run(async () => {
       change();
@@ -149,7 +143,12 @@ async function checkMutations(read) {
   const lookup = () => read().index.files.get(file.id);
   const version = crypto.randomUUID();
   await mutate(() =>
-    Object.assign(file, { name: "renamed", folderId: null, version }),
+    Object.assign(file, {
+      name: "renamed",
+      folderId: null,
+      version,
+      revision: file.revision + 1,
+    }),
   );
   assert(
     lookup().version === version &&
@@ -158,6 +157,7 @@ async function checkMutations(read) {
     "Replace/move",
   );
   await mutate(() => {
+    file.revision++;
     file.trashed = file.modified;
   });
   assert(
@@ -166,6 +166,7 @@ async function checkMutations(read) {
     "Trash",
   );
   await mutate(() => {
+    file.revision++;
     file.trashed = null;
   });
   assert(read().index.search("renamed").items.length === 1, "Restore");
@@ -179,11 +180,10 @@ async function checkMutations(read) {
  * @param {ReturnType<typeof installMock>} mock
  */
 async function checkCleanup(read, client, key, mock) {
-  const cacheKey = ["name-index", "first", vaultId];
+  const released = () =>
+    !client.getQueriesData({ queryKey: ["name-index", first, vaultId] }).length;
   read().requestIndex(false);
-  await until(
-    () => read().index.status === "idle" && !client.getQueryData(cacheKey),
-  );
+  await until(() => read().index.status === "idle" && released());
   assert(read().opened, "Leaving index locked local browse");
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
@@ -194,7 +194,7 @@ async function checkCleanup(read, client, key, mock) {
   await until(
     () => !read().opened && read().index.status === "idle" && read().data,
   );
-  await until(() => gate.signal?.aborted && !client.getQueryData(cacheKey));
+  await until(() => gate.signal?.aborted && released());
   gate.release();
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
@@ -209,7 +209,8 @@ async function checkCleanup(read, client, key, mock) {
     () =>
       read().index.status === "idle" &&
       !read().opened &&
-      !client.getQueryData(cacheKey),
+      released() &&
+      read().data,
   );
   assert(
     !read().error && read().items.length === 1,
@@ -220,12 +221,12 @@ async function checkCleanup(read, client, key, mock) {
   read().setOpened(true);
   read().requestIndex(true);
   await until(() => read().opened && read().index.status === "complete");
-  setCsrf("", "second");
+  setCsrf("", second);
   read().query("force render");
   await until(() => read().index.status === "idle" && read().data);
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
-  assert(read().index.account === "second", "Account");
+  assert(read().index.account === second, "Account");
   checkSecrets(read(), false);
   await keys().unlock(new File([key], "test"), vaultId, undefined, "");
   read().setOpened(true);
@@ -233,7 +234,11 @@ async function checkCleanup(read, client, key, mock) {
   checkSecrets(read(), true);
   window.dispatchEvent(new Event("session-reset"));
   await until(() => !read().opened && read().index.status === "idle");
-  await until(() => !client.getQueryData(["name-index", "second", vaultId]));
+  await until(
+    () =>
+      !client.getQueriesData({ queryKey: ["name-index", second, vaultId] })
+        .length,
+  );
   read().requestIndex(true);
   await until(() => read().index.status === "complete");
   checkSecrets(read(), false);

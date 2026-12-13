@@ -314,6 +314,7 @@ function UploadButton({
                 data!.vaultId,
                 item,
                 resumable,
+                item ? () => state.guard([item], signal) : undefined,
               );
               saved();
               if (stream && f.type === "video/mp4") {

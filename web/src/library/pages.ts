@@ -1,6 +1,7 @@
 import { activeAccount } from "../api/http";
 import { browse } from "../api/generated/client";
 import { snapshotSchema, type Item } from "../api/schemas";
+import { MetadataConflict } from "../shared/highWater";
 
 type Cursor = Pick<Item, "modified" | "id">;
 export const nextCursor = (files: Item[]) =>
@@ -65,6 +66,27 @@ export async function loadIndex(vaultId: string, signal: AbortSignal) {
 }
 
 type Page = Awaited<ReturnType<typeof loadPage>>;
+function sameStamp(file: Item, other: Item) {
+  return (
+    file.revision === other.revision &&
+    file.version === other.version &&
+    file.mode === other.mode &&
+    file.metadataId === other.metadataId &&
+    file.metadataRevision === other.metadataRevision &&
+    file.name === other.name
+  );
+}
+
+// Allow identical cursor overlap. Never hide inconsistent copies in a Map.
+export function appendFiles(files: Map<string, Item>, rows: Item[]) {
+  for (const row of rows) {
+    const prior = files.get(row.id);
+    if (prior && !sameStamp(prior, row)) return false;
+    files.set(row.id, row);
+  }
+  return true;
+}
+
 function sameHead(a: Page, b: Page) {
   return (
     a.files.length === b.files.length &&
@@ -73,7 +95,7 @@ function sameHead(a: Page, b: Page) {
       return (
         file.id === other.id &&
         file.modified === other.modified &&
-        file.revision === other.revision
+        sameStamp(file, other)
       );
     }) &&
     a.folders.length === b.folders.length &&
@@ -86,7 +108,8 @@ function sameFolders(a: Page, b: Page) {
 }
 async function walk(head: Page, read: (cursor: Cursor) => Promise<Page>) {
   const folders = new Map(head.folders.map((f) => [f.id, f]));
-  const files = new Map(head.files.map((f) => [f.id, f]));
+  const files = new Map<string, Item>();
+  if (!appendFiles(files, head.files)) throw new MetadataConflict();
   const seen = new Set<string>();
   let cursor = nextCursor(head.files);
   while (cursor) {
@@ -94,7 +117,7 @@ async function walk(head: Page, read: (cursor: Cursor) => Promise<Page>) {
     if (seen.has(token)) throw Error("목록을 동기화할 수 없습니다.");
     seen.add(token);
     const page = await read(cursor);
-    for (const file of page.files) files.set(file.id, file);
+    if (!appendFiles(files, page.files)) throw new MetadataConflict();
     cursor = nextCursor(page.files);
   }
   return {

@@ -89,9 +89,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   const api = snapshotSchema.parse(
     await (await page.request.get(url + "/api/library")).json(),
   );
-  const original = api.files.find(
-    (f: { mode: string }) => f.mode === "ENCRYPTED",
-  );
+  const original = api.files.find((f) => f.mode === "ENCRYPTED");
   if (!original || !src) throw Error("Missing upload");
   expect(original.name).not.toContain("secret.txt");
   if (!process.env.E2E_CAPTURE) await verifyVaultSearch(page, api, original);
@@ -119,7 +117,8 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
     await verifyStreaming(page, process.env.E2E_VIDEO);
     await verifyVideoCover(page, process.env.E2E_VIDEO);
     await captureLegacy(page, url, pass, key.buffer);
-    if (!process.env.E2E_CAPTURE) await verifyHistory(page, click, content);
+    if (!process.env.E2E_CAPTURE)
+      await verifyHistory(page, click, content, original.id);
   }
 });
 async function verifyVideoCover(page: Page, video: string) {
@@ -253,7 +252,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
   }));
   const vaultId = crypto.randomUUID();
   await page.route("**/api/session", (route) =>
-    route.fulfill({ json: { username: "viewer", csrf: "mock" } }),
+    route.fulfill({ json: { username: "v", accountId: vaultId } }),
   );
   await page.route("**/api/directories", (route) =>
     route.fulfill({ json: [] }),

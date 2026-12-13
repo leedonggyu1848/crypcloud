@@ -20,7 +20,25 @@ export async function verifyRename(page: Page, initial: Item) {
     );
     return snapshot.files.find((f) => f.id === initial.id)!;
   };
+  // Hold a real pre-rename selection in a locked tab sharing IndexedDB.
+  // The guard must stop it locally before the API can return a conflict.
+  const other = await page.context().newPage();
+  const writes: string[] = [];
+  other.on("request", (request) => {
+    if (request.url().includes("/favorite?")) writes.push(request.method());
+  });
+  await other.goto(page.url());
+  await other
+    .getByRole("article")
+    .filter({ hasText: "4 MiB" })
+    .getByRole("button", { name: "암호화된 파일", exact: true })
+    .click();
   const changed = await rename("secret.txt", "label.txt");
+  await other.getByRole("button", { name: "즐겨찾기 추가" }).click();
+  await expect(other.getByRole("alert")).toContainText("변경을 중지");
+  expect(writes).toEqual([]);
+  await other.close();
+  expect(changed.revision).toBeGreaterThan(initial.revision);
   expect(changed.version).toBe(initial.version);
   expect(changed.metadataId).toBeTruthy();
   expect(changed.metadataId).not.toBe(initial.metadataId);

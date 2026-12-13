@@ -48,24 +48,28 @@ export function PurgeButton({
           )
         )
           return;
-        void run(async (signal) => {
-          try {
-            await purge(
-              {
-                files: files.map(ref),
-                folders: folders.map(ref),
-              },
-              { signal },
-            );
-          } catch {
-            throw Error(
-              "삭제 결과를 확인하세요. 변경된 항목은 다시 선택하고, 남은 객체 정리는 자동 재시도됩니다.",
-            );
-          } finally {
-            mark(new Set());
-            toggle(false);
-          }
-        });
+        void run(
+          async (signal) => {
+            try {
+              await purge(
+                {
+                  files: files.map(ref),
+                  folders: folders.map(ref),
+                },
+                { signal },
+              );
+            } catch {
+              throw Error(
+                "삭제 결과를 확인하세요. 변경된 항목은 다시 선택하고, 남은 객체 정리는 자동 재시도됩니다.",
+              );
+            } finally {
+              mark(new Set());
+              toggle(false);
+            }
+          },
+          false,
+          files,
+        );
       }}
     >
       {all ? "휴지통 비우기" : "영구 삭제"}
