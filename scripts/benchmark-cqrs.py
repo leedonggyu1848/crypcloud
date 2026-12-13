@@ -16,9 +16,8 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from verify_index import verify_index
+from library_latency import measure
 
-WARMUP = 10
-SAMPLES = 30
 
 FIXTURE = """
 CREATE EXTENSION pg_stat_statements;
@@ -87,52 +86,6 @@ class Client:
         self.headers["X-CSRF-TOKEN"] = json.loads(self.send("session"))["csrf"]
 
 
-def measure(sql, client):
-    sql(FIXTURE)
-    ids = sql("SELECT id FROM entry ORDER BY id LIMIT 500").splitlines()
-    folder = sql("SELECT id FROM folder ORDER BY id LIMIT 1")
-    for kind in ["browse", "move"]:
-        samples = []
-        for i in range(WARMUP + SAMPLES):
-            if i == WARMUP:
-                sql("SELECT pg_stat_statements_reset()")
-            path = "library"
-            body = None
-            if kind == "move":
-                path = "files/move" + ("" if i % 2 else "?folderId=" + folder)
-                body = json.dumps([{"id": x, "revision": i} for x in ids])
-            start = time.perf_counter()
-            data = client.send(path, body)
-            elapsed = (time.perf_counter() - start) * 1000
-            result = json.loads(data)
-            if kind == "browse":
-                if len(result["folders"]) != 3000 or len(result["files"]) != 200:
-                    raise ValueError("Incomplete page")
-            elif result != []:
-                raise ValueError("Move returned failed entries")
-            if i >= WARMUP:
-                samples.append(elapsed)
-        selects, updates = sql(
-            """
-          SELECT coalesce(sum(calls) FILTER (WHERE query ~* '^select '),0),
-            coalesce(sum(calls) FILTER (WHERE query ~* '^update "entry" '),0)
-          FROM pg_stat_statements WHERE query NOT LIKE '%pg_stat_statements%'
-        """
-        ).split("|")
-        print(
-            f"{kind} median={statistics.median(samples):.2f}ms p95={statistics.quantiles(samples,n=100,method='inclusive')[94]:.2f}ms "
-            f"selects/request={int(selects)/SAMPLES:.2f} entry_updates/request={int(updates)/SAMPLES:.2f}",
-            flush=True,
-        )
-    changed = sql(
-        f"SELECT count(*) FROM entry WHERE revision={SAMPLES+WARMUP} AND folder_id IS NULL"
-    )
-    if int(changed) != len(ids):
-        raise ValueError("Unexpected final revisions")
-
-    contention(sql, client)
-
-
 def contention(sql, client):
     workers = 8
     ids = sql("SELECT id FROM entry WHERE revision=0 ORDER BY id LIMIT 8").splitlines()
@@ -188,7 +141,7 @@ def contention(sql, client):
     )
 
 
-def run(jar, work, verify):
+def run(jar, work, verify, latency):
     print(jar, flush=True)
     password = secrets.token_hex(24)
     db = docker(
@@ -265,7 +218,9 @@ def run(jar, work, verify):
             client = Client(port)
             try:
                 client.login(password, server)
-                measure(sql, client)
+                sql(FIXTURE)
+                measure(sql, client, latency)
+                contention(sql, client)
                 if verify:
                     verify_index(sql, client, work, db)
             finally:
@@ -277,9 +232,14 @@ def run(jar, work, verify):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--latency",
+        action="store_true",
+        help="Warm up for 30 requests, measure 100 requests per path and report database time",
+    )
     parser.add_argument("--verify-index", action="store_true")
     parser.add_argument("jars", type=Path, nargs="+")
     args = parser.parse_args()
     for jar in args.jars:
         with tempfile.TemporaryDirectory() as work:
-            run(jar, work, args.verify_index)
+            run(jar, work, args.verify_index, args.latency)

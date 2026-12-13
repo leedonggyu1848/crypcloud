@@ -134,6 +134,7 @@ def verify_index(sql, client, work, db):
     overlapping_commits(
         db, sql, read, data["boundary"], [i for i in folders if i != folder]
     )
+    verify_revision_pairs(sql, client)
     if int(calls) > 35:
         raise ValueError("Unbounded purge statements")
 
@@ -172,3 +173,33 @@ def purge(sql, client, work):
     ):
         raise ValueError("Purge did not reclaim all objects and storage")
     return ids, calls
+
+
+def verify_revision_pairs(sql, client):
+    # Mixing versions must not allow a different row's revision to satisfy a match.
+    a, b, c, d = sql(
+        "SELECT id FROM entry WHERE revision = 0 ORDER BY id LIMIT 4"
+    ).splitlines()
+    sql(f"UPDATE entry SET revision=1 WHERE id IN ('{b}', '{c}')")
+    folder = sql("SELECT id FROM folder ORDER BY id LIMIT 1")
+    batch = [
+        {"id": a, "revision": 0},
+        {"id": b, "revision": 1},
+        {"id": c, "revision": 0},
+        {"id": d, "revision": 1},
+    ]
+    failures = json.loads(
+        client.send("files/move?folderId=" + folder, json.dumps(batch))
+    )
+    if failures != [c, d]:
+        raise ValueError("Batch move did not match revision pairs")
+    batch[0]["revision"] = 1
+    batch[1]["revision"] = 2
+    client.send("files/trash-batch?restore=false", json.dumps(batch), expected=409)
+    remaining = sql(
+        f"""SELECT count(*) FROM entry WHERE folder_id='{folder}' AND trashed IS NULL
+        AND ((id='{a}' AND revision=1) OR (id='{b}' AND revision=2))"""
+    )
+    if remaining != "2":
+        raise ValueError("Stale batch did not roll back")
+    print("mixed revision pairs and rollback passed", flush=True)
