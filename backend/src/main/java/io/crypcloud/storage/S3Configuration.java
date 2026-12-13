@@ -55,13 +55,39 @@ class S3Configuration {
             public void put(UUID id, byte[] bytes) {
                 client.putObject(
                         req -> req.bucket(bucket).key(key(id)).ifNoneMatch("*"),
-                        RequestBody.fromContentProvider(()->new java.io.ByteArrayInputStream(bytes),bytes.length,"application/octet-stream"));
+                        RequestBody.fromContentProvider(
+                                () -> new java.io.ByteArrayInputStream(bytes),
+                                bytes.length,
+                                "application/octet-stream"));
             }
 
             @Override
             public byte[] get(UUID id) {
                 return client.getObjectAsBytes(req -> req.bucket(bucket).key(key(id)))
                         .asByteArrayUnsafe();
+            }
+
+            @Override
+            public void deleteBatch(java.util.List<UUID> ids) {
+                var objects =
+                        ids.stream()
+                                .map(
+                                        id ->
+                                                software.amazon.awssdk.services.s3.model
+                                                        .ObjectIdentifier.builder()
+                                                        .key(key(id))
+                                                        .build())
+                                .toList();
+                var result =
+                        client.deleteObjects(
+                                request ->
+                                        request.bucket(bucket)
+                                                .delete(
+                                                        batch ->
+                                                                batch.objects(objects)
+                                                                        .quiet(true)));
+                if (result.hasErrors())
+                    throw new IllegalStateException("Object deletion incomplete");
             }
 
             @Override
