@@ -168,7 +168,30 @@ it("keeps decrypted metadata out of locked results and the query cache", async (
     data: source,
   });
   expect(append.files[0]).toBe(result.files[0]);
+  const previous = { ...result, data: source };
+  const fresh = await observeLibrary(
+    scope,
+    data({ ...row, favorite: true }),
+    signal,
+    previous,
+  );
+  expect(fresh.files[0]).toMatchObject({
+    favorite: true,
+    size: 5,
+    mime: "image/png",
+    storedSize: 65536,
+  });
   const closed = await observeLibrary(locked, source, signal);
   expect(closed.files[0]).toBe(row);
   expect(open).toHaveBeenCalledTimes(2);
+  for (const change of [
+    { size: 131072 },
+    { sealedInfo: "z".repeat(581) },
+    { version: uuid() },
+  ]) {
+    open.mockRejectedValueOnce(Error("wrong header"));
+    await expect(
+      observeLibrary(scope, data({ ...row, ...change }), signal, previous),
+    ).rejects.toThrow("wrong header");
+  }
 });

@@ -71,6 +71,10 @@ export async function observeLibrary(
   );
   const files: Item[] = data.files.slice();
   if (scope.opened) {
+    // useResolved limits previous to this account, vault and unlocked session.
+    const byVersion = new Map(
+      previous?.files.map((file) => [file.version, file]),
+    );
     for (let i = 0; i < files.length; i += 32) {
       signal.throwIfAborted();
       await Promise.all(
@@ -80,7 +84,12 @@ export async function observeLibrary(
             files[i + j] = previous.files[i + j]!;
             return;
           }
-          const info = await openInfo(file.version, file.size, file.sealedInfo);
+          const cached = byVersion.get(file.version);
+          const info =
+            cached?.sealedInfo === file.sealedInfo &&
+            cached.storedSize === file.size
+              ? { size: cached.size, mime: cached.mime }
+              : await openInfo(file.version, file.size, file.sealedInfo);
           files[i + j] = { ...file, storedSize: file.size, ...info };
         }),
       );
