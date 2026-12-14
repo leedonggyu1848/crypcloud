@@ -1,0 +1,209 @@
+import { createStore } from "zustand";
+import { useEffect, useLayoutEffect, useState } from "react";
+import type { Folder, Item } from "../../../api/schemas";
+import type { VideoOptions } from "../../../media/packageVideo";
+import type { UploadRow } from "./uploads";
+import { sendUploads } from "./sendUploads";
+
+export type Batch = {
+  uploads: UploadRow[];
+  plans?: Map<File, VideoOptions>;
+  folder: string;
+  protectFolders: boolean;
+  vaultId: string;
+  item?: Item;
+  guard: (items: Item[], signal: AbortSignal) => Promise<void>;
+};
+type Environment = {
+  folders: Folder[];
+  refetch: () => Promise<void>;
+};
+type Job = {
+  batch: Batch;
+  controller: AbortController;
+  progress: number;
+  state: "queued" | "running" | "failed";
+  error?: string;
+};
+type State = { jobs: Job[]; message: string; completed?: number };
+
+async function execute(
+  { batch, controller: { signal } }: Job,
+  folders: Folder[],
+  report: (n: number) => void,
+) {
+  let rows = batch.uploads;
+  let message = "";
+  let error = "";
+  try {
+    message = await sendUploads(batch, folders, signal, report, (result) => {
+      rows = result;
+    });
+  } catch (cause) {
+    error =
+      cause instanceof TypeError
+        ? "연결을 확인하고 다시 시도하세요."
+        : cause instanceof Error && cause.name !== "AbortError"
+          ? cause.message
+          : "업로드를 중단했습니다.";
+  }
+  return { rows, message, error };
+}
+
+function requiresUnlock({ uploads, protectFolders, item }: Batch) {
+  return (
+    protectFolders ||
+    item?.mode === "ENCRYPTED" ||
+    uploads.some((row) => row.secure || row.file.webkitRelativePath)
+  );
+}
+function createJobs() {
+  const store = createStore<State>(() => ({
+    jobs: [],
+    message: "",
+    completed: undefined,
+  }));
+
+  function update(controller: AbortController, patch?: Partial<Job>) {
+    store.setState(({ jobs }) => ({
+      jobs: patch
+        ? jobs.map((job) =>
+            job.controller === controller ? { ...job, ...patch } : job,
+          )
+        : jobs.filter((job) => job.controller !== controller),
+    }));
+  }
+  function contains(controller: AbortController) {
+    return store.getState().jobs.some((j) => j.controller === controller);
+  }
+  function onLock() {
+    for (const job of store.getState().jobs) {
+      if (requiresUnlock(job.batch)) {
+        job.controller.abort();
+        update(job.controller);
+      }
+    }
+    store.setState({ message: "" });
+  }
+  function reset() {
+    for (const job of store.getState().jobs) job.controller.abort();
+    store.setState({ jobs: [], message: "", completed: undefined });
+  }
+  function cancel(job: Job) {
+    job.controller.abort();
+    if (job.state !== "running") update(job.controller);
+  }
+  function finish(
+    { controller, batch }: Job,
+    { rows, error, message }: Awaited<ReturnType<typeof execute>>,
+  ) {
+    const { signal } = controller;
+    if (
+      error &&
+      !signal.aborted &&
+      rows.some((row) => row.status !== "저장 완료")
+    ) {
+      update(controller, {
+        batch: { ...batch, uploads: rows },
+        state: "failed",
+        error,
+      });
+    } else {
+      update(controller);
+      const result =
+        error || message || (signal.aborted ? "업로드를 취소했습니다." : "");
+      if (result) store.setState({ message: result });
+      else
+        store.setState({
+          completed: batch.uploads.filter((r) => r.status !== "저장 완료")
+            .length,
+        });
+    }
+  }
+  return { store, update, contains, onLock, reset, cancel, finish };
+}
+function createQueue(initial: Environment) {
+  let environment = initial;
+  const { store, update, contains, onLock, reset, cancel, finish } =
+    createJobs();
+  let active = false;
+  function submit(batch: Batch) {
+    const job: Job = {
+      batch,
+      controller: new AbortController(),
+      progress: 0,
+      state: "queued",
+    };
+    store.setState(({ jobs }) => ({
+      jobs: [...jobs, job],
+      message: "",
+      completed: undefined,
+    }));
+    void runNext();
+  }
+  async function runNext() {
+    if (active) return;
+    const job = store.getState().jobs.find((j) => j.state === "queued");
+    if (!job) return;
+    const { controller } = job;
+    active = true;
+    update(controller, { state: "running" });
+    try {
+      const { rows, message, error } = await execute(
+        job,
+        environment.folders,
+        (progress) => update(controller, { progress }),
+      );
+      if (!contains(controller)) return;
+      await environment.refetch().catch(() => {
+        store.setState({ message: "목록을 새로 고치지 못했습니다." });
+      });
+      if (!contains(controller)) return;
+      finish(job, { rows, error, message });
+    } finally {
+      active = false;
+      void runNext();
+    }
+  }
+  function retry(job: Job) {
+    if (job.state !== "failed" || !contains(job.controller)) return;
+    update(job.controller);
+    submit(job.batch);
+  }
+  return {
+    store,
+    submit,
+    cancel,
+    retry,
+    reset,
+    onLock,
+    configure: (next: Environment) => {
+      environment = next;
+    },
+  };
+}
+
+export type Queue = ReturnType<typeof createQueue>;
+export function useUploadQueue(
+  environment: Environment,
+  opened: boolean,
+  warning?: string,
+) {
+  const [queue] = useState(() => createQueue(environment));
+  useLayoutEffect(() => queue.configure(environment), [queue, environment]);
+  useEffect(() => {
+    if (warning) queue.reset();
+  }, [queue, warning]);
+  useEffect(() => {
+    window.addEventListener("session-reset", queue.reset);
+    return () => {
+      window.removeEventListener("session-reset", queue.reset);
+      queue.reset();
+    };
+  }, [queue]);
+  useEffect(() => {
+    if (opened) return queue.onLock;
+    return undefined;
+  }, [queue, opened]);
+  return queue;
+}

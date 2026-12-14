@@ -88,6 +88,7 @@ export function listProps(state: WorkspaceState) {
 export function sidebarProps(state: WorkspaceState) {
   return select(state, [
     "compact",
+    "uploadQueue",
     "filter",
     "nav",
     "folder",

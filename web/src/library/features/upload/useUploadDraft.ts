@@ -13,11 +13,10 @@ export const uploadFields = [
   "folder",
   "folders",
   "data",
-  "progress",
-  "nav",
+  "enqueue",
+  "close",
   "notify",
   "guard",
-  "run",
 ] as const;
 export type UploadContext = Fields<(typeof uploadFields)[number]>;
 export type UploadState = UploadContext & ReturnType<typeof useUploadDraft>;

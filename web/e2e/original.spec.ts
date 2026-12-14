@@ -187,7 +187,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await click("2개 업로드");
   const closed = () =>
     expect(page.getByRole("dialog")).toBeHidden({ timeout: 45000 });
-  await closed();
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden({ timeout: 45000 });
   await click("two.mp4");
   await click("재생");
   await expect(page.getByText("원본", { exact: true })).toBeVisible();

@@ -1117,3 +1117,29 @@ details[open] summary {
 .row .location {
   padding-left: 0;
 }
+
+.upload-status {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  max-height: 35dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 6px 12px;
+}
+
+.upload-status > div > .flex {
+  padding: 4px 0;
+}
+
+.upload-status .truncate {
+  flex: 1;
+}
+
+.upload-status progress {
+  width: min(22vw, 220px);
+}

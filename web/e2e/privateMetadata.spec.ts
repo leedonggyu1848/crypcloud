@@ -36,7 +36,7 @@ test("encrypted originals in one bucket hide metadata and restore exact bytes", 
   await click("업로드");
   await page.locator("input[type=file]").setInputFiles(files);
   await click("3개 업로드");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   expect(parts).toEqual(files.map(() => 65552));
   expect(requests).toHaveLength(3);
   for (const request of requests)

@@ -281,8 +281,8 @@ test("retry commits each original once and keeps plain protection", async ({
   await expect(modes.last()).toHaveValue("plain");
   await expect(page.getByText(/이어서 올릴 수 있습니다/)).toHaveCount(0);
   await page.unroute("**/api/uploads");
-  await click("1개 업로드");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await click("1개 다시 업로드");
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden();
   const snapshot = snapshotSchema.parse(
     await (await page.request.get(url + "/api/library")).json(),
   );

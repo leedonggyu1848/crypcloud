@@ -223,7 +223,7 @@ test("locked plain import asks for the key before any writes and resumes the sel
   await expect(p.locator(".upload-row select").first()).toHaveValue("plain");
   expect(writes).toEqual([]);
   await click(p, "2개 업로드");
-  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   await click(p, "parent");
   await expect(p.locator(".dirs")).toContainText("incoming");
   await expect(p.locator(".filename")).toHaveText("direct.txt");
