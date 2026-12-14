@@ -1,0 +1,22 @@
+.library [data-drop-over="true"] {
+  outline: 2px solid var(--mint);
+  background: var(--active);
+}
+
+.drag-ghost {
+  position: fixed;
+  left: -100vw;
+  top: 0;
+  border-radius: 8px;
+  background: var(--mint);
+  color: var(--bg);
+  padding: 8px 14px;
+  pointer-events: none;
+}
+
+.library > .notice[role="alert"] {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 35dvh;
+  overflow: auto;
+}

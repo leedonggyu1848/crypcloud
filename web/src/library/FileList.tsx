@@ -84,6 +84,7 @@ function Directories({
           return (
             <div
               key={f.id}
+              data-drop-folder={f.id}
               className={highlighted ? "context-selected" : undefined}
               {...menu.handlers({ kind: "folder", folder: f })}
             >
@@ -139,7 +140,7 @@ function Tile({
           {f.mode === "ENCRYPTED" ? (
             <Lock />
           ) : f.thumbnail && !trash ? (
-            <img alt="" src={api.getImageUrl(f.version)} loading="lazy" />
+            <img draggable={false} alt="" src={api.getImageUrl(f.version)} loading="lazy" />
           ) : (
             <Icon />
           )}
@@ -244,6 +245,7 @@ function FileRow({
   const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
     <motion.article
+      data-drag-file={f.id}
       className={rowClass(grid, highlighted)}
       whileHover={grid ? { y: -4 } : undefined}
       transition={{ duration: 0.22 }}

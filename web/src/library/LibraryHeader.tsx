@@ -142,11 +142,17 @@ export function LibraryHeader(state: HeaderState) {
     <>
       <Capacity {...state} />
       <div className="path">
-        <button onClick={() => nav("")}>내 저장소</button>
+        <button data-drop-folder="" onClick={() => nav("")}>
+          내 저장소
+        </button>
         {trail.map((f) => (
           <div className="flex" key={f.id}>
             <ChevronRight />
-            <button disabled={trash} onClick={() => nav(f.id)}>
+            <button
+              data-drop-folder={f.id}
+              disabled={trash}
+              onClick={() => nav(f.id)}
+            >
               {f.name}
             </button>
           </div>

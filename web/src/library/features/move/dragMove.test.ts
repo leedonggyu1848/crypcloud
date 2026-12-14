@@ -1,0 +1,127 @@
+import { test, expect, vi } from "vitest";
+import type { FileDragEnvironment } from "../../fileDrag";
+import { isInternalFileDrag, FILE_DRAG_TYPE } from "../../fileDrag";
+import type { View } from "../../library";
+import { moveFiles } from "../../../api/generated/client";
+import {
+  autoScrollStep,
+  canDropOnFolder,
+  performDragMove,
+  resolveDragBatch,
+} from "./dragMove";
+vi.mock("../../../api/generated/client", () => ({ moveFiles: vi.fn() }));
+function item(id: string): View {
+  return {
+    id,
+    display: id,
+    name: id,
+    version: id,
+    mode: "PLAIN",
+    folderId: "parent",
+    revision: 2,
+    size: 1,
+    mime: "text/plain",
+    favorite: false,
+    trashed: null,
+    thumbnail: false,
+    modified: "today",
+    playback: null,
+  };
+}
+const first = item("a"),
+  second = item("b");
+const items = [first, second];
+function environment(): FileDragEnvironment {
+  return {
+    items,
+    folder: "parent",
+    folders: [
+      {
+        id: "other",
+        name: "other",
+        parentId: null,
+        revision: 1,
+        trashed: false,
+      },
+    ],
+    selected: new Set(["a", "b"]),
+    opened: true,
+    panel: undefined,
+    trash: false,
+    busy: false,
+    warning: undefined,
+    error: null,
+    displayOnly: false,
+    data: {
+      vaultId: "vault",
+      keyCheck: null,
+      files: items,
+      folders: [],
+      limit: 100,
+      used: 2,
+    },
+    run: async (job) => {
+      await job(new AbortController().signal);
+    },
+    mark: vi.fn(),
+    toggle: vi.fn(),
+    notify: vi.fn(),
+  };
+}
+test("source uses the full visible selection or one unselected item", () => {
+  const selection = new Set(["a", "b"]);
+  expect(resolveDragBatch(first, items, selection)).toEqual({
+    ok: true,
+    batch: items,
+    fromSelection: true,
+  });
+  expect(resolveDragBatch(first, [first], selection)).toMatchObject({
+    ok: false,
+    hidden: 1,
+  });
+  expect(resolveDragBatch(second, items, new Set(["a"]))).toEqual({
+    ok: true,
+    batch: [second],
+    fromSelection: false,
+  });
+});
+test("a drag needs a mutable listing and a different existing folder", () => {
+  const env = environment();
+  expect(canDropOnFolder("", items, env)).toBe(true);
+  expect(canDropOnFolder("parent", items, env)).toBe(false);
+  expect(canDropOnFolder("missing", items, env)).toBe(false);
+  expect(canDropOnFolder("other", items, env)).toBe(true);
+  for (const patch of [
+    { trash: true },
+    { busy: true },
+    { displayOnly: true },
+    { data: undefined },
+  ]) {
+    expect(canDropOnFolder("other", items, { ...env, ...patch })).toBe(false);
+  }
+});
+test("preserves revisions and reports stale entries without retries", async () => {
+  const env = environment();
+  vi.mocked(moveFiles).mockResolvedValueOnce(["b"]);
+  await performDragMove(
+    env,
+    { ok: true, batch: items, fromSelection: true },
+    "other",
+  );
+  expect(moveFiles).toHaveBeenCalledOnce();
+  expect(vi.mocked(moveFiles).mock.calls[0]![0]).toEqual([
+    { id: "a", revision: 2 },
+    { id: "b", revision: 2 },
+  ]);
+  expect(env.mark).toHaveBeenCalledWith(new Set(["b"]));
+  expect(env.notify).toHaveBeenCalledWith(
+    expect.stringContaining("b (b) · 파일 변경 또는 삭제"),
+  );
+});
+test("OS files remain uploads, and scrolling is confined to viewport edges", () => {
+  expect(isInternalFileDrag({ types: ["Files"] })).toBe(false);
+  expect(isInternalFileDrag({ types: [FILE_DRAG_TYPE, "Files"] })).toBe(true);
+  expect(autoScrollStep(5, 800)).toBeLessThan(0);
+  expect(autoScrollStep(400, 800)).toBe(0);
+  expect(autoScrollStep(795, 800)).toBeGreaterThan(0);
+});

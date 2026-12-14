@@ -110,6 +110,7 @@ export function sidebarProps(state: WorkspaceState) {
     "setOpened",
     "mark",
     "query",
+    "notify",
     "close",
     "show",
     "control",
