@@ -27,7 +27,9 @@ async function uploadPlainFile(page: Page, name: string, body: string) {
   await openEmptyMenu(page);
   const choose = page.waitForEvent("filechooser");
   await menuItem(page, "파일 업로드").click();
-  await (await choose).setFiles({
+  await (
+    await choose
+  ).setFiles({
     name,
     mimeType: "text/plain",
     buffer: Buffer.from(body),
@@ -83,12 +85,16 @@ async function verifyFileActions(page: Page) {
   await page.keyboard.press("Escape");
 
   await fileRow.click({ button: "right" });
+  await page.evaluate(() =>
+    Reflect.deleteProperty(window, "showSaveFilePicker"),
+  );
   const download = page.waitForEvent("download");
   await menuItem(page, "다운로드").click();
   expect((await download).suggestedFilename()).toBe("alpha.txt");
 
   await fileRow.click({ button: "right" });
   await menuItem(page, "즐겨찾기 추가").click();
+  await expect(fileRow).toContainText("★");
   await fileRow.click({ button: "right" });
   await expect(menuItem(page, "즐겨찾기 해제")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -102,7 +108,9 @@ async function verifyFileActions(page: Page) {
   await menuItem(page, "이름 변경").click();
   await page.fill("[name=title]", "beta.txt");
   await button(page, "저장").click();
-  await expect(page.locator(".filename", { hasText: "beta.txt" })).toBeVisible();
+  await expect(
+    page.locator(".filename", { hasText: "beta.txt" }),
+  ).toBeVisible();
 }
 
 async function verifyFolderActions(page: Page) {
@@ -117,9 +125,13 @@ async function verifyFolderActions(page: Page) {
     button: "right",
   });
   await menuItem(page, "이동").click();
-  await page.getByLabel("대상 폴더").selectOption({ label: "내 저장소 / docs" });
+  await page
+    .getByLabel("대상 폴더")
+    .selectOption({ label: "내 저장소 / docs" });
   await button(page, "1개 이동").click();
-  await expect(page.locator(".filename", { hasText: "beta.txt" })).toHaveCount(0);
+  await expect(page.locator(".filename", { hasText: "beta.txt" })).toHaveCount(
+    0,
+  );
 
   await page.locator(".dirs > div", { hasText: "imported" }).click({
     button: "right",
