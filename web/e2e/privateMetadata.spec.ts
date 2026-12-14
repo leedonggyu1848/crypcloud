@@ -1,3 +1,4 @@
+import { observeUploads } from "./uploadBodies.ts";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -30,8 +31,9 @@ test("encrypted originals in one bucket hide metadata and restore exact bytes", 
   const parts: number[] = [];
   page.on("request", (r) => {
     if (r.url().endsWith("/api/uploads")) requests.push(r.postData()!);
-    if (r.method() === "PUT" && r.url().endsWith("/parts/0"))
-      parts.push(r.postDataBuffer()!.length);
+  });
+  await observeUploads(page, (url, body) => {
+    if (url.endsWith("/parts/0")) parts.push(body.length);
   });
   await click("업로드");
   await page.locator("input[type=file]").setInputFiles(files);

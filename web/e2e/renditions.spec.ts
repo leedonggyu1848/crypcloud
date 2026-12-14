@@ -98,16 +98,25 @@ test("a failed first encode leaves the second copy playable and removable", asyn
   const { click } = await setup(page);
   const path = info.outputPath("short.mp4");
   encodeFixture(path, 3);
-  let initializations = 0;
-  await page.route("**/api/uploads/*/parts/0", (route) =>
-    ++initializations === 2 ? route.abort() : route.continue(),
-  );
+  const initializations = new Set<string>();
+  let failures = 0;
+  await page.route("**/api/uploads/*/parts/0", (route) => {
+    const url = route.request().url();
+    initializations.add(url);
+    // Fail every attempt for the first copy, but allow the original and 720p.
+    if (url === [...initializations][1]) {
+      failures++;
+      return route.abort();
+    }
+    return route.continue();
+  });
   const cancel = page.waitForResponse(
     (r) =>
       r.request().method() === "DELETE" && r.url().includes("/api/uploads/"),
   );
   const { copies, source } = await upload(page, path, true);
   expect((await cancel).ok()).toBe(true);
+  expect(failures).toBe(3);
   await click("short.mp4");
   await click("재생");
   await expect
