@@ -6,7 +6,7 @@ import { binaryMime, openManifest } from "../vault/original";
 import type { Item } from "../api/schemas";
 import { download } from "../shared/binary";
 import { CHUNK, readPart } from "./parts";
-async function reader(item: Item, signal: AbortSignal) {
+export async function reader(item: Item, signal: AbortSignal) {
   const { version, mode } = item;
   const size = item.storedSize ?? item.size;
   const { manifest, digests } = await api.describe(version, { signal });
@@ -15,11 +15,12 @@ async function reader(item: Item, signal: AbortSignal) {
     throw Error("파일 정보를 확인할 수 없습니다.");
   return {
     mime: meta.mime,
+    size: meta.size,
     count: digests.length,
-    async read(i: number) {
+    async read(i: number, request = signal) {
       const salt =
         meta.ranges?.findLast((range) => range.first <= i)?.salt ?? meta.salt;
-      const data = await readPart({ version, mode, salt, digests }, i, signal);
+      const data = await readPart({ version, mode, salt, digests }, i, request);
       if (data.byteLength !== Math.min(CHUNK, size - i * CHUNK))
         throw Error("파일 길이 불일치");
       const end = Math.min(data.byteLength, meta.size - i * CHUNK);
@@ -50,9 +51,10 @@ export async function restore(
   signal: AbortSignal,
   progress: (n: number) => void,
   preview = false,
+  prepared?: Awaited<ReturnType<typeof reader>>,
 ) {
   if (preview) {
-    const source = await reader(item, signal);
+    const source = prepared ?? (await reader(item, signal));
     const mime = source.mime.toLowerCase();
     if (mime.startsWith("text/") || mime === "application/json") {
       const bytes = source.count ? await source.read(0) : new ArrayBuffer(0);

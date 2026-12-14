@@ -19,7 +19,8 @@ type VideoTarget = EventTarget &
     | "autoplay"
     | "play"
   >;
-type Reader = Pick<DashPlayback, "segment" | "visible" | "clear">;
+export type Reader = Pick<DashPlayback, "segment" | "clear"> &
+  Partial<Pick<DashPlayback, "visible">> & { maxForwardSegments?: number };
 
 function ahead(ranges: TimeRanges, now: number) {
   for (let i = 0; i < ranges.length; i++) {
@@ -33,6 +34,7 @@ function bufferWindow(
   plan: DashPlan,
   media: MediaSource,
   buffer: SourceBuffer,
+  maxForwardSegments = 20,
 ) {
   let next = 0;
   let oldest = 0;
@@ -47,7 +49,7 @@ function bufferWindow(
 
     return (
       forward + MAX_PART_BYTES <= 64 * 1024 * 1024 &&
-      next - current < 20 &&
+      next - current < maxForwardSegments &&
       start < now + 20
     );
   }
@@ -106,7 +108,7 @@ function schedule(
   { video, media, plan, reader, signal, fail, events }: Connection,
   buffer: SourceBuffer,
 ) {
-  const range = bufferWindow(plan, media, buffer);
+  const range = bufferWindow(plan, media, buffer, reader.maxForwardSegments);
   let generation = 0;
   let appended: DashSample | undefined;
   let pending: AbortController | undefined;
@@ -254,8 +256,10 @@ export function attachDash(
     fail(new PlaybackError("media", video.error));
   }
   async function check() {
+    const visible = reader.visible;
+    if (!visible) return;
     try {
-      if (!(await retryDashRead(signal, () => reader.visible(signal))))
+      if (!(await retryDashRead(signal, () => visible(signal))))
         return fail(new PlaybackError("missing-copy"));
     } catch (error) {
       return fail(error);
