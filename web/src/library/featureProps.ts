@@ -34,23 +34,28 @@ const publicKeys = [
   "resumePanel",
   "folder",
   "item",
+  "pick",
+  "dialogSection",
   "opened",
   "nav",
   "notify",
   "guard",
 ] as const;
-type PublicState = Pick<WorkspaceState, (typeof publicKeys)[number]>;
+export type PublicState = Pick<WorkspaceState, (typeof publicKeys)[number]>;
 const Context = createContext<PublicState | null>(null);
 export const FeatureProvider = Context.Provider;
 export function featureProps(state: WorkspaceState) {
   return select(state, publicKeys);
 }
-function useFields<K extends Field>(keys: readonly K[]) {
+export function usePublicState() {
   const source = useContext(Context);
   if (!source) throw Error("Missing workspace feature provider");
-  return select(source, keys);
+  return source;
 }
-type Field = keyof PublicState;
+function useFields<K extends Field>(keys: readonly K[]) {
+  return select(usePublicState(), keys);
+}
+export type Field = keyof PublicState;
 export type Fields<K extends Field> = Pick<PublicState, K>;
 export type FileAction<K extends Field> = { file: View; state: Fields<K> };
 export type HeaderAction<K extends Field> = { state: Fields<K> };

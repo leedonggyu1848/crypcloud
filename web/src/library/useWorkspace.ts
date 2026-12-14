@@ -10,6 +10,7 @@ import { filePanel, refreshOnFailure } from "./panels";
 import { usePreview } from "./usePreview";
 
 import { useLayout, type Panel, type View } from "./library";
+import type { DialogSection } from "./libraryActions";
 export function useWorkspace(logout: () => Promise<void>) {
   const layout = useLayout();
   const [folder, go] = useState(""),
@@ -90,12 +91,17 @@ export function useWorkspace(logout: () => Promise<void>) {
 export type WorkspaceState = ReturnType<typeof useWorkspace>;
 
 function useDialog() {
-  const [panel, show] = useState<Panel>(),
+  const [panel, setPanel] = useState<Panel>(),
+    [dialogSection, setDialogSection] = useState<DialogSection>(),
     [item, pick] = useState<View>(),
     [editingId, edit] = useState<string>();
   const [menu, setMenu] = useState<MenuVisit>();
   const [initialFiles, setInitialFiles] = useState<File[]>([]);
   const [resumePanel, resume] = useState<Panel>();
+  function show(next?: Panel, section?: DialogSection) {
+    setPanel(next);
+    setDialogSection(section);
+  }
   function reset() {
     setMenu(undefined);
     setInitialFiles([]);
@@ -119,6 +125,7 @@ function useDialog() {
   }
   return {
     panel,
+    dialogSection,
     show,
     item,
     pick,

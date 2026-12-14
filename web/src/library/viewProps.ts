@@ -49,6 +49,7 @@ export function dialogProps(state: WorkspaceState) {
     "progress",
     "notify",
     "panel",
+    "dialogSection",
     "needsKey",
     "open",
     "close",
@@ -88,6 +89,13 @@ export function listProps(state: WorkspaceState) {
     "items",
     "grid",
     "pick",
+    "open",
+    "hasNextPage",
+    "toggle",
+    "notify",
+    "needsKey",
+    "panel",
+    "folder",
   ]);
 }
 export function sidebarProps(state: WorkspaceState) {

@@ -1,6 +1,8 @@
+import { useEffect, useRef } from "react";
 import { Conversion, FolderOption } from "./FolderOptions";
 import { folderTargets } from "./folderTargets";
 import { folderChange, unknownName } from "./folderNames";
+import { trashFolder } from "./libraryActions";
 import type { WorkspaceState } from "./useWorkspace";
 import { Trash2 } from "lucide-react";
 import { keys } from "../vault/keys";
@@ -76,21 +78,15 @@ function saveChanges(
     nav(folder);
   });
 }
-function DeleteFolder({
-  dir,
-  run,
-  busy,
-}: Pick<WorkspaceState, "dir" | "run" | "busy">) {
+function DeleteFolder(state: Pick<WorkspaceState, "dir" | "run" | "busy">) {
+  const { dir, busy } = state;
   if (!dir) return null;
   return (
     <button
       title="폴더를 휴지통으로 이동"
       className="danger"
       disabled={busy}
-      onClick={() =>
-        window.confirm("이 폴더와 하위 항목을 모두 휴지통으로 이동할까요?") &&
-        run(() => api.deleteFolder(dir.id, { revision: dir.revision }))
-      }
+      onClick={() => trashFolder(dir, state)}
     >
       <Trash2 />
     </button>
@@ -112,10 +108,14 @@ export function Editor(
     | "progress"
     | "notify"
     | "panel"
+    | "dialogSection"
     | "needsKey"
   >,
 ) {
-  const { panel, dir, item, folder, folders, busy, needsKey } = state;
+  const { panel, dir, item, folder, folders, busy, needsKey, dialogSection } =
+    state;
+  const locationRef = useRef<HTMLSelectElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const { parent, locked, name, maxLength } = fieldsFor({
     dir,
     item,
@@ -124,6 +124,10 @@ export function Editor(
   });
 
   const isEdit = !!dir || panel === "file";
+  useEffect(() => {
+    if (dialogSection === "location") locationRef.current?.focus();
+    else if (dialogSection === "edit" && !locked) titleRef.current?.focus();
+  }, [dialogSection, locked]);
 
   return (
     <>
@@ -139,6 +143,7 @@ export function Editor(
           <label>
             이름
             <input
+              ref={titleRef}
               name="title"
               required
               maxLength={maxLength}
@@ -150,7 +155,11 @@ export function Editor(
           {isEdit && (
             <label>
               위치
-              <select name="location" defaultValue={parent}>
+              <select
+                ref={locationRef}
+                name="location"
+                defaultValue={parent}
+              >
                 <option value="">내 저장소</option>
                 {folderTargets(folders, dir).map((f) => (
                   <option key={f.id} value={f.id}>

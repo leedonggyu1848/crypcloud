@@ -1,56 +1,39 @@
 import { isVideoItem } from "../../usePreview";
 import {
-  restore,
   BLOB_LIMIT,
   canStreamSave,
   largeFileHelp,
 } from "../../../transfer/restore";
 import { Download } from "lucide-react";
 import { fileAction, type FileAction } from "../../featureProps";
-const downloadFields = [
-  "busy",
-  "needsKey",
-  "show",
-  "read",
-  "progress",
-] as const;
+import { downloadFields, downloadFile } from "./download";
 type DownloadProps = FileAction<(typeof downloadFields)[number]>;
 
 export const Tools = fileAction(
   downloadFields,
-  function Tools(props: DownloadProps) {
-    const { busy } = props.state;
+  function Tools({ file, state }: DownloadProps) {
+    const { busy } = state;
     return (
-      <button title="다운로드" disabled={busy} onClick={() => save(props)}>
+      <button
+        title="다운로드"
+        disabled={busy}
+        onClick={() => downloadFile(file, state)}
+      >
         <Download />
       </button>
     );
   },
 );
 
-function save({
-  file,
-  state: { needsKey, show, read, progress },
-}: DownloadProps) {
-  if (needsKey(file)) {
-    show("keys");
-    return;
-  }
-  void read(
-    (signal) => restore({ ...file, name: file.display }, signal, progress),
-    false,
-    [file],
-  );
-}
 export const Row = fileAction(
   downloadFields,
-  function Row(props: DownloadProps) {
+  function Row({ file, state }: DownloadProps) {
     return (
       <button
         title="다운로드"
         className="download"
-        disabled={props.state.busy}
-        onClick={() => save(props)}
+        disabled={state.busy}
+        onClick={() => downloadFile(file, state)}
       >
         <Download />
       </button>
@@ -87,7 +70,7 @@ export const Original = fileAction(
     const { busy } = state;
     if (needsStreamingBrowser(item.size)) return <small>{largeFileHelp}</small>;
     return (
-      <button disabled={busy} onClick={() => save({ file: item, state })}>
+      <button disabled={busy} onClick={() => downloadFile(item, state)}>
         <Download />
         원본 다운로드
       </button>

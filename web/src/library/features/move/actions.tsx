@@ -1,20 +1,16 @@
 import { headerAction } from "../../featureProps";
-import { panelId } from "./panel";
+import { moveSelectionInfo, openMoveDialog } from "./moveAction";
 export const Selection = headerAction(
   ["trash", "items", "selected", "busy", "show"],
   function Selection({ state }) {
     if (state.trash) return null;
-    const count = state.items.filter((file) =>
-      state.selected.has(file.id),
-    ).length;
-    const hidden = state.selected.size - count;
-    const disabled = state.busy || !count;
+    const { hidden, disabled } = moveSelectionInfo(state);
     return (
       <>
         <button
-          disabled={disabled || hidden > 0}
+          disabled={disabled}
           aria-describedby={hidden ? "move-hidden" : undefined}
-          onClick={() => state.show(panelId)}
+          onClick={() => openMoveDialog(state)}
         >
           파일 이동
         </button>
