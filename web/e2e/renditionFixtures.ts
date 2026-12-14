@@ -1,3 +1,4 @@
+import { verifyAacCopy } from "./audioPackets.ts";
 import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
@@ -183,7 +184,7 @@ export async function verifyTiming(
   source: string,
   { id, height }: { id: string; height: number },
   decrypt: ReturnType<typeof fixtureCipher>,
-  audio: boolean,
+  audio: Buffer | undefined,
 ) {
   const url = origin + "/api/versions/" + id;
   const scope = `rendition/${source}/${height}/${id}`;
@@ -220,8 +221,11 @@ export async function verifyTiming(
   }
   const init = await part(0);
   const offsets: number[] = [];
+  const fragments = [init];
   for (const i of [1, 2, 3]) {
-    const media = Buffer.concat([init, await part(i)]);
+    const segment = await part(i);
+    fragments.push(segment);
+    const media = Buffer.concat([init, segment]);
     const { streams, packets } = probeMedia(media);
     expect(streams.map((track) => track.codec_name)).toEqual(
       audio ? ["h264", "aac"] : ["h264"],
@@ -235,6 +239,7 @@ export async function verifyTiming(
     expect(Math.abs(offset)).toBeLessThan(1 / 30);
     offsets.push(offset);
   }
+  if (audio) verifyAacCopy(audio, fragments);
   return offsets;
 }
 

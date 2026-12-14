@@ -80,7 +80,7 @@ function serverPlans(input: VideoPlan): VideoOptions {
     h <= 360 ? 800000 : h <= 720 ? 2500000 : h <= 1080 ? 5000000 : 12000000;
   const estimate = (rate: number) => ({
     ...input,
-    bytes: Math.ceil((duration * (rate + (audio ? 128000 : 0))) / 8),
+    bytes: Math.ceil((duration * (rate + (input.audioBitrate ?? 0))) / 8),
   });
   return {
     base: estimate(bitrate),
@@ -120,7 +120,6 @@ export async function inspectOptions(
 export async function packageVideo(
   file: VideoInput,
   source: string,
-
   signal: AbortSignal,
   progress: (value: number) => void,
   plan: VideoPlan,

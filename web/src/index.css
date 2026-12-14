@@ -472,6 +472,7 @@ b {
 }
 
 .veil {
+  z-index: 10;
   position: fixed;
   inset: 0;
   background: #030712aa;
@@ -479,6 +480,7 @@ b {
 }
 
 .modal {
+  z-index: 11;
   position: fixed;
   top: 50%;
   left: 50%;
@@ -726,7 +728,40 @@ b {
 }
 
 /* stylelint-enable declaration-no-important */
+.box label:has(> input[type="checkbox"]:not([role="switch"])) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.box input[type="checkbox"]:not([role="switch"]) {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  padding: 0;
+  accent-color: var(--mint);
+  cursor: inherit;
+}
+
+.copy-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+
+.copy-switch details[open] {
+  flex-basis: 100%;
+}
+
 .box .stream {
+  cursor: pointer;
+  min-height: 38px;
+  font-weight: 600;
   display: flex;
   align-items: center;
   flex: 1;
@@ -949,8 +984,41 @@ details,
   gap: 10px;
 }
 
-.qualities {
+.copy-details,
+.qualities,
+.upload-row > small {
   grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.copy-details {
+  color: var(--muted);
+}
+
+.copy-details label {
+  color: var(--text);
+}
+
+.copy-estimate {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 12px;
+  background: var(--active);
+  border-radius: 10px;
+}
+
+.copy-estimate small {
+  width: 100%;
+}
+
+.copy-estimate b {
+  color: var(--mint);
+}
+
+.qualities {
   border: 0;
   padding: 0;
   margin: 0;
@@ -958,7 +1026,26 @@ details,
 }
 
 .qualities legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.qualities label {
+  border-bottom: 1px solid var(--line);
+}
+
+.qualities label:has(:disabled) {
   color: var(--muted);
+  cursor: default;
+}
+
+.qualities label small {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.qualities label:has(:checked) {
+  color: var(--mint);
 }
 
 .upload-row small {
@@ -1051,6 +1138,30 @@ details[open] summary {
   justify-content: start;
   border: none;
   margin-top: 4px;
+}
+
+.copy-options > small {
+  display: block;
+  margin: 6px 4px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.copy-options button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.copy-options button.create-copy {
+  justify-content: space-between;
+  background: var(--bg);
+  padding: 11px 10px;
+}
+
+.copy-options button.create-copy:hover:enabled {
+  color: var(--mint);
+  background: var(--active);
 }
 
 .danger {
