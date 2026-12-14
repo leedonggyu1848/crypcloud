@@ -53,10 +53,9 @@ export function openNewFolderDialog(
 
 export function openFilePreview(
   file: View,
-  state: Pick<WorkspaceState, "busy" | "pick" | "open">,
+  state: Pick<WorkspaceState, "busy" | "open">,
 ) {
   if (state.busy) return;
-  state.pick(file);
   state.open(file);
 }
 

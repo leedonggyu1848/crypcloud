@@ -1,3 +1,6 @@
+import { filePanel } from "./panels";
+import { isVideoItem } from "./usePreview";
+import { TEXT_LIMIT } from "../transfer/restore";
 import {
   Eye,
   FolderInput,
@@ -175,6 +178,17 @@ function trashMenuItems(
   ];
 }
 
+function canEdit(file: View, state: CoreMenuState) {
+  return (
+    !!filePanel &&
+    !state.busy &&
+    !state.needsKey(file) &&
+    file.size <= TEXT_LIMIT &&
+    !isVideoItem(file) &&
+    !/^image\/(png|webp|jpeg|avif|gif)$/i.test(file.mime)
+  );
+}
+
 function fileMenuItems(file: View, state: CoreMenuState): MenuItem[] {
   return [
     {
@@ -184,6 +198,14 @@ function fileMenuItems(file: View, state: CoreMenuState): MenuItem[] {
       disabled: state.busy,
       order: 10,
       run: () => openFilePreview(file, state),
+    },
+    {
+      id: "core:edit-content",
+      label: "편집",
+      icon: Pencil,
+      disabled: !canEdit(file, state),
+      order: 15,
+      run: () => state.open(file, false, true),
     },
     {
       id: "core:rename-file",
@@ -266,7 +288,10 @@ function selectionMenuItems(files: View[], state: CoreMenuState): MenuItem[] {
   ];
 }
 
-function builtInMenuItems(target: MenuTarget, state: CoreMenuState): MenuItem[] {
+function builtInMenuItems(
+  target: MenuTarget,
+  state: CoreMenuState,
+): MenuItem[] {
   if (target.kind === "empty") return emptyMenuItems(state);
   if (state.trash) return trashMenuItems(target, state);
   if (target.kind === "file") return fileMenuItems(target.file, state);

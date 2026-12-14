@@ -45,9 +45,7 @@ function makeFolder(id: string, overrides: Partial<Folder> = {}): Folder {
   };
 }
 
-function createHarness(
-  overrides: Partial<CoreMenuState & PublicState> = {},
-) {
+function createHarness(overrides: Partial<CoreMenuState & PublicState> = {}) {
   const f1 = makeFile("f1");
   const f2 = makeFile("f2", { favorite: true });
   const d1 = makeFolder("d1");
@@ -178,6 +176,7 @@ describe("context menu items by target", () => {
     const items = buildContextMenu({ kind: "file", file: f1 }, core, pub);
     expect(items.map((i) => i.label)).toEqual([
       "열기(미리보기)",
+      "편집",
       "다운로드",
       "이름 변경",
       "이동",
@@ -187,7 +186,7 @@ describe("context menu items by target", () => {
     ]);
 
     findItem(items, "열기(미리보기)").run();
-    expect(spies.pick).toHaveBeenCalledWith(f1);
+    expect(spies.pick).not.toHaveBeenCalled();
     expect(spies.open).toHaveBeenCalledWith(f1);
 
     findItem(items, "다운로드").run();
@@ -486,6 +485,7 @@ describe("selection resolution, positioning, extensibility and touch long-press"
     ]);
     expect(items.map((i) => i.label)).toEqual([
       "열기(미리보기)",
+      "편집",
       "편집",
       "이름 변경",
       "휴지통으로 이동",

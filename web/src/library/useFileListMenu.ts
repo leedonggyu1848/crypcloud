@@ -1,12 +1,12 @@
 import {
   useCallback,
   useRef,
-  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
   buildContextMenu,
+  entryKey,
   isEditableTarget,
   resolveContextTarget,
   type ContextEntry,
@@ -18,12 +18,21 @@ import type { listProps } from "./viewProps";
 
 type ListState = ReturnType<typeof listProps>;
 
-type OpenMenu = {
-  anchor: Point;
-  target: MenuTarget;
-  folder: string;
-  trash: boolean;
-};
+function currentMenu(state: ListState) {
+  const anchor = state.menu;
+  if (!anchor || state.panel) return null;
+  const key = anchor.key;
+  if (!key) return { anchor, target: { kind: "empty" } as const };
+  const folder = state.dirs.find((f) => "folder:" + f.id === key);
+  const file = state.items.find((f) => f.id === key);
+  const entry: ContextEntry | undefined = folder
+    ? { kind: "folder", folder }
+    : file
+      ? { kind: "file", file }
+      : undefined;
+  if (!entry) return null;
+  return { anchor, target: resolveContextTarget(entry, state).target };
+}
 
 function isContextShortcut(event: ReactKeyboardEvent) {
   return event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
@@ -47,17 +56,20 @@ function elementAnchor(element: Element): Point {
 
 export function useFileListMenu(state: ListState) {
   const publicState = usePublicState();
-  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const { setMenu } = state;
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const openEntry = useCallback(
     (entry: ContextEntry, anchor: Point, trigger?: HTMLElement | null) => {
-      const { target, nextSelection } = resolveContextTarget(entry, state);
+      const { nextSelection } = resolveContextTarget(entry, state);
       if (nextSelection) state.mark(nextSelection);
       returnFocusRef.current = trigger ?? null;
-      setMenu({ anchor, target, folder: state.folder, trash: state.trash });
+      setMenu({
+        ...anchor,
+        key: entry.kind === "empty" ? undefined : entryKey(entry),
+      });
     },
-    [state],
+    [state, setMenu],
   );
 
   const longPress = useLongPress<ContextEntry>((entry, point) => {
@@ -68,23 +80,19 @@ export function useFileListMenu(state: ListState) {
     openEntry(entry, point, active);
   });
 
-  const close = useCallback((restoreFocus = false) => {
-    setMenu(null);
-    if (restoreFocus) {
-      const target = returnFocusRef.current;
-      returnFocusRef.current = null;
-      target?.focus();
-    }
-  }, []);
+  const close = useCallback(
+    (restoreFocus = false) => {
+      setMenu(undefined);
+      if (restoreFocus) {
+        const target = returnFocusRef.current;
+        returnFocusRef.current = null;
+        target?.focus();
+      }
+    },
+    [setMenu],
+  );
 
-  const activeMenu =
-    menu &&
-    !state.panel &&
-    menu.folder === state.folder &&
-    menu.trash === state.trash
-      ? menu
-      : null;
-
+  const activeMenu = currentMenu(state);
   const items = activeMenu
     ? buildContextMenu(activeMenu.target, state, publicState)
     : [];
@@ -125,11 +133,15 @@ export function useFileListMenu(state: ListState) {
   }
 
   function isTargetFolder(id: string) {
-    return activeMenu?.target.kind === "folder" && activeMenu.target.folder.id === id;
+    return (
+      activeMenu?.target.kind === "folder" && activeMenu.target.folder.id === id
+    );
   }
 
   function isTargetFile(id: string) {
-    return activeMenu?.target.kind === "file" && activeMenu.target.file.id === id;
+    return (
+      activeMenu?.target.kind === "file" && activeMenu.target.file.id === id
+    );
   }
 
   return {

@@ -201,3 +201,21 @@ test("back leaves an active operation in place and honors a canceled leave", asy
   await expect(p.getByRole("dialog")).toHaveCount(0);
   await expect(p.locator(".path")).toContainText("Inner");
 });
+
+test("context menu traversal keeps the file list in place", async ({
+  page: p,
+}) => {
+  await mockLibrary(p);
+  await button(p, "note.txt").click({ button: "right" });
+  const menu = p.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await p.goBack();
+  await expect(menu).toHaveCount(0);
+  await expect(p.locator(".path")).toContainText("Inner");
+  await p.goForward();
+  await expect(menu).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await p.goBack();
+  await expect(p.locator(".path")).not.toContainText("Inner");
+});

@@ -44,6 +44,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   );
   const { notify } = operation;
   const { display, ...preview } = usePreview(dialog, operation, opened);
+  if (panel === "preview" && item && preview.needsKey(item)) reset();
   function close() {
     if (!mayLeave()) return;
     reset();
