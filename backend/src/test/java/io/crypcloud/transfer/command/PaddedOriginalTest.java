@@ -22,7 +22,6 @@ import org.springframework.security.test.context.support.WithMockUser;
 @AutoConfigureMockMvc
 class PaddedOriginalTest {
     @Autowired Library library;
-
     @Autowired Vaults vaults;
     @Autowired Transfers transfers;
     @Autowired UploadPublication publication;
@@ -92,23 +91,27 @@ class PaddedOriginalTest {
     @WithMockUser("invalid-buckets")
     void rejectInvalidPaddedBuckets() {
         vaults.registerKey("check");
-        for (int size : new int[] {0, 65537, 1048576 + 65536}) {
-            var begin =
-                    new Begin(
-                            null,
-                            null,
-                            0,
-                            Mode.ENCRYPTED,
-                            null,
-                            "application/octet-stream",
-                            (long) size);
-            var id = transfers.begin(begin).id();
-            if (size > 0) {
-                byte[] part = new byte[size + 16];
-                writer.upload(id, 0, part, ContentRules.digest(part));
-            }
-            assertThatThrownBy(() -> publication.commit(id, paddedManifest(), paddedName(id)))
-                    .isInstanceOf(Failure.class);
+        assertRejectedBucket(0);
+        assertRejectedBucket(65537);
+        assertRejectedBucket(1048576 + 65536);
+    }
+
+    private void assertRejectedBucket(int size) {
+        var begin =
+                new Begin(
+                        null,
+                        null,
+                        0,
+                        Mode.ENCRYPTED,
+                        null,
+                        "application/octet-stream",
+                        (long) size);
+        var id = transfers.begin(begin).id();
+        if (size > 0) {
+            byte[] part = new byte[size + 16];
+            writer.upload(id, 0, part, ContentRules.digest(part));
         }
+        assertThatThrownBy(() -> publication.commit(id, paddedManifest(), paddedName(id)))
+                .isInstanceOf(Failure.class);
     }
 }
