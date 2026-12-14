@@ -1,4 +1,3 @@
-import { UploadStatus } from "./features/upload";
 import { VideoPreferences, usePreferences } from "../media/preferences";
 import {
   sidebarProps,
@@ -63,7 +62,7 @@ function Sidebar({
               disabled={busy}
               title="관리 콘솔"
               onClick={() => {
-                if (state.uploadQueue.store.getState().jobs.length)
+                if (state.uploadQueue.hasJobs())
                   window.open("#admin", "_blank", "noopener");
                 else location.hash = "admin";
               }}
@@ -156,7 +155,7 @@ export default function Workspace({
               )}
               <LibraryHeader {...headerProps(state)} />
               {!panel && status}
-              <UploadStatus queue={state.uploadQueue} />
+              {state.uploadQueue.status}
               <FileList {...listProps(state)} />
               {state.data && !state.validating && state.hasNextPage && (
                 <button ref={state.more} onClick={() => state.fetchNextPage()}>
