@@ -30,7 +30,7 @@ java -Xmx512m -Dloader.path="${h2[0]}" -cp test.jar \
   org.springframework.boot.loader.launch.PropertiesLauncher >server.log 2>&1 &
 pid=$!
 for _ in {1..60}; do
-  port=$(sed -nE 's/.*Tomcat started on port ([0-9]+).*/\1/p' server.log | head -1)
+  port=$(sed -nE 's/.*"event":"server[.]started".*"port":([0-9]+).*/\1/p' server.log | head -1)
   if [[ -n "$port" ]] && curl -fs "http://127.0.0.1:$port/api/session" >/dev/null; then
     node "$probe" "$port" "$pid"
     exit 0

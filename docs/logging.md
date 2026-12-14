@@ -92,6 +92,7 @@ UTF-8 JSON 객체 하나를 한 줄에 쓴다. 최대 4 KiB다. 공통 필드와
 
 | 이벤트 | 발생 지점과 단위 | 허용하는 attrs |
 |---|---|---|
+| `server.started` | 내장 웹 서버가 포트를 연 시점. [미디어 검사](../scripts/media-check.sh)도 이 값으로 접속한다. | `port` |
 | `http.completed` | API 요청 종료마다 계측. 정적 파일과 지표 수집 제외 | `method`, `route`(등록된 경로 템플릿 또는 `unknown`), `status` |
 | `auth.result` | 로그인·가입·로그아웃·요청 제한 판정. 비밀번호 오류와 없는 계정은 같은 코드 | `action` |
 | `upload.published` | [UploadPublication](../backend/src/main/java/io/crypcloud/transfer/command/UploadPublication.java)에서 원본이 처음 활성화되고 커밋된 시점 | `kind`(new/replacement), `mode`(plain/encrypted) |

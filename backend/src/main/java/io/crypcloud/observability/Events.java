@@ -30,6 +30,16 @@ class Events {
         this.release = label(release);
     }
 
+    @org.springframework.context.event.EventListener
+    void started(
+            org.springframework.boot.web.servlet.context.ServletWebServerInitializedEvent event) {
+        emit(
+                "server.started",
+                Result.success(),
+                Map.of("port", event.getWebServer().getPort()),
+                null);
+    }
+
     private static String label(String value) {
         return value.matches("[a-zA-Z0-9_.-]{1,64}") ? value : "unknown";
     }
@@ -61,7 +71,12 @@ class Events {
     }
 
     void emit(String event, Result result, Map<String, ?> attrs, Long elapsed, String operation) {
-        String source = event.equals("web.failure") ? "web" : source();
+        String source =
+                switch (event) {
+                    case "web.failure" -> "web";
+                    case "server.started" -> "api";
+                    default -> source();
+                };
         var row = new LinkedHashMap<String, Object>();
         row.put("v", 1);
         row.put("ts", Instant.ofEpochMilli(System.currentTimeMillis()).toString());
