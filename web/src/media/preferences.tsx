@@ -33,6 +33,7 @@ export function usePreferences(account: string) {
       return defaults;
     }
   });
+  const [open, setOpen] = useState(false);
   const [temporary, warn] = useState(false);
   function update(patch: Partial<Preferences>) {
     const next = { ...value, ...patch };
@@ -46,20 +47,26 @@ export function usePreferences(account: string) {
   }
   return {
     value,
-    settings: settingsDialog({ value, update, temporary }),
+    open,
+    setOpen,
+    settings: settingsDialog({ value, update, temporary, open, setOpen }),
   };
 }
 function settingsDialog({
   value,
   update,
   temporary,
+  open,
+  setOpen,
 }: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
   value: Preferences;
   update: (patch: Partial<Preferences>) => void;
   temporary: boolean;
 }) {
   return (
-    <Dialog.Root>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger title="동영상 설정" aria-label="동영상 설정">
         <Settings />
       </Dialog.Trigger>

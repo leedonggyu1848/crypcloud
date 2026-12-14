@@ -1,5 +1,5 @@
 import { configureDiagnostics } from "./api/diagnostics";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout as endSession } from "./api/generated/client";
 import { request, setCsrf } from "./api/http";
@@ -9,18 +9,29 @@ import Access from "./Access";
 const Workspace = lazy(() => import("./library/Workspace"));
 const Admin = lazy(() => import("./admin/Admin"));
 
-const adminRoute = location.hash === "#admin";
-function navigate() {
-  if ((location.hash === "#admin") === adminRoute) return;
-  if (
-    document.querySelector(
-      '.workspace[aria-busy="true"], .upload-status[aria-busy="true"], .copy-jobs[aria-busy="true"]',
-    )
-  ) {
-    history.replaceState(null, "", location.pathname + location.search);
-    return;
-  }
-  location.reload();
+function useAdminRoute() {
+  const [adminRoute, setAdmin] = useState(location.hash === "#admin");
+  const [visited, setVisited] = useState(!adminRoute);
+  useEffect(() => {
+    function navigate() {
+      const next = location.hash === "#admin";
+      if (adminRoute === next) return;
+      if (
+        next &&
+        document.querySelector(
+          '.workspace[aria-busy="true"], .upload-status[aria-busy="true"], [role="dialog"]',
+        )
+      ) {
+        history.back();
+        return;
+      }
+      if (!next) setVisited(true);
+      setAdmin(next);
+    }
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, [adminRoute]);
+  return { adminRoute, visited };
 }
 
 const sessions =
@@ -49,6 +60,7 @@ function readSession(signal: AbortSignal) {
 }
 export default function App() {
   const client = useQueryClient();
+  const { adminRoute, visited } = useAdminRoute();
   const identity = useRef("");
   const session = useQuery<Session>({
     queryKey: ["session"],
@@ -82,12 +94,10 @@ export default function App() {
       }
     };
     window.addEventListener("expired", clear);
-    window.addEventListener("hashchange", navigate);
     window.addEventListener("signed-out", clear);
     sessions?.addEventListener("message", clear);
     return () => {
       window.removeEventListener("expired", clear);
-      window.removeEventListener("hashchange", navigate);
       window.removeEventListener("signed-out", clear);
       sessions?.removeEventListener("message", clear);
     };
@@ -97,17 +107,23 @@ export default function App() {
     const admin = session.data.admin;
     return (
       <Suspense fallback="불러오는 중…">
-        {adminRoute ? (
-          admin ? (
-            <Admin logout={logout} self={session.data.accountId} />
+        {visited && (
+          <div hidden={adminRoute}>
+            <Workspace admin={admin} logout={logout} />
+          </div>
+        )}
+        {adminRoute &&
+          (admin ? (
+            <Admin
+              logout={logout}
+              self={session.data.accountId}
+              returnToWorkspace={visited}
+            />
           ) : (
             <main className="login">
               <a href="/">관리 권한이 없습니다. 내 저장소로 이동</a>
             </main>
-          )
-        ) : (
-          <Workspace admin={admin} logout={logout} />
-        )}
+          ))}
       </Suspense>
     );
   }

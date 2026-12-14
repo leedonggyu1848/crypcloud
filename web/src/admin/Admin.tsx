@@ -13,8 +13,12 @@ import "./admin.css";
 const date = (back = 0) =>
   new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
 const period = (n: number) => ({ from: date(n - 1), to: date() });
-type Props = { self: string; logout: () => Promise<void> };
-export default function Admin({ self, logout }: Props) {
+type Props = {
+  returnToWorkspace: boolean;
+  self: string;
+  logout: () => Promise<void>;
+};
+export default function Admin({ self, logout, returnToWorkspace }: Props) {
   const [tab, select] = useState("개요");
   const [id, open] = useState("");
   const [range, change] = useState(period(7));
@@ -27,7 +31,7 @@ export default function Admin({ self, logout }: Props) {
     <main className="console">
       <div className="tools">
         <h1>CrypCloud · 관리 콘솔</h1>
-        <a href="/">내 저장소</a>
+        <ReturnLink visited={returnToWorkspace} />
         <button onClick={logout}>로그아웃</button>
       </div>
       <div className="tools">
@@ -232,5 +236,13 @@ function History() {
         </button>
       </div>
     </section>
+  );
+}
+
+function ReturnLink({ visited }: { visited: boolean }) {
+  return visited ? (
+    <button onClick={() => history.back()}>내 저장소</button>
+  ) : (
+    <a href="/">내 저장소</a>
   );
 }

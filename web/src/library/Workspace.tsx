@@ -1,3 +1,4 @@
+import { useWorkspaceHistory } from "./useWorkspaceHistory";
 import { VideoPreferences, usePreferences } from "../media/preferences";
 import {
   sidebarProps,
@@ -132,6 +133,7 @@ export default function Workspace({
     return () => window.removeEventListener("copy-job-finished", refresh);
   }, [refetch]);
   const prefs = usePreferences(state.account);
+  useWorkspaceHistory(state, prefs);
   const { compact, busy, trash, openFiles, error, panel } = state;
   const status = (
     <Status
