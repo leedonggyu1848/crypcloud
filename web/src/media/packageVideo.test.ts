@@ -112,3 +112,47 @@ test("abort while the next segment is prepared stops subsequent writes", async (
   expect(commit).not.toHaveBeenCalled();
   expect(cancel).toHaveBeenCalledExactlyOnceWith("copy");
 });
+
+test("a failed PUT stops the worker even if the next segment never arrives", async () => {
+  const blocked = gate();
+  next.mockImplementationOnce(async () => {
+    await blocked.promise;
+    return new ArrayBuffer(1);
+  });
+  vi.mocked(put).mockRejectedValueOnce(Error("upload failed"));
+  const { result, controller } = setup();
+  const rejected = vi.fn();
+  void result.catch(rejected);
+  try {
+    await vi.waitFor(() =>
+      expect(rejected).toHaveBeenCalledWith(Error("upload failed")),
+    );
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("copy");
+    expect(controller.signal.aborted).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+  } finally {
+    blocked.resolve();
+    await result.catch(() => {});
+  }
+});
+
+test("a segment failure aborts the outstanding PUT without waiting for a response", async () => {
+  const blocked = gate();
+  vi.mocked(put).mockReturnValueOnce(blocked.promise);
+  next.mockRejectedValueOnce(Error("segment failed"));
+  const { result, controller } = setup();
+  const rejected = vi.fn();
+  void result.catch(rejected);
+  try {
+    await vi.waitFor(() =>
+      expect(rejected).toHaveBeenCalledWith(Error("segment failed")),
+    );
+    expect(vi.mocked(put).mock.calls[0]![3].aborted).toBe(true);
+    expect(controller.signal.aborted).toBe(false);
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("copy");
+    expect(commit).not.toHaveBeenCalled();
+  } finally {
+    blocked.resolve();
+    await result.catch(() => {});
+  }
+});

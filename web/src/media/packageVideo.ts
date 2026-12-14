@@ -120,10 +120,16 @@ export async function inspectOptions(
   return { base, qualities };
 }
 
+function segmentSalt() {
+  return btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
+  );
+}
+
 export async function packageVideo(
   file: VideoInput,
   source: string,
-  signal: AbortSignal,
+  request: AbortSignal,
   progress: (value: number) => void,
   plan: VideoPlan,
   height?: Quality,
@@ -132,6 +138,8 @@ export async function packageVideo(
   const { profile } = plan;
   if (height && (profile?.maxHeight !== height || height > plan.sourceHeight))
     throw Error("화질 설정 오류");
+  const failure = new AbortController();
+  const signal = AbortSignal.any([request, failure.signal]);
   let ticket: string | undefined;
   try {
     await inWorker(file, signal, async (worker, input) => {
@@ -146,9 +154,7 @@ export async function packageVideo(
       ticket = id;
       const context = { id, source, height: height ?? (0 as const) };
       signal.throwIfAborted();
-      const salt = btoa(
-        String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
-      );
+      const salt = segmentSalt();
       let writing = Promise.resolve();
       const save = async (data: ArrayBuffer, index: number) => {
         signal.throwIfAborted();
@@ -168,25 +174,24 @@ export async function packageVideo(
           payload,
           signal,
           digest,
-        ).then(() => progress((index + 1) / count));
-        // Observe early rejection until the next save or final drain.
-        void writing.catch(() => {});
+        ).then(() =>
+          signal.aborted ? undefined : progress((index + 1) / count),
+        );
+        // The next worker result may never arrive after a failed write.
+        void writing.catch((error: unknown) => failure.abort(error));
       };
       let durations: number[];
-      try {
-        if (profile) {
-          durations = await worker.transcode(input, profile, proxy(save));
-        } else {
-          durations = remux!.durations;
-          await save(remux!.init, 0);
-          for (let i = 0; i < durations.length; i++) {
-            signal.throwIfAborted();
-            await save(await worker.next(i), i + 1);
-          }
+      if (profile) {
+        durations = await worker.transcode(input, profile, proxy(save));
+      } else {
+        durations = remux!.durations;
+        await save(remux!.init, 0);
+        for (let i = 0; i < durations.length; i++) {
+          signal.throwIfAborted();
+          await save(await worker.next(i), i + 1);
         }
-      } finally {
-        await writing;
       }
+      await writing;
       signal.throwIfAborted();
       if (durations.length + 1 !== count) throw Error("재생 구간 누락");
       const meta = JSON.stringify({ id, source, salt, durations, height });
@@ -197,6 +202,7 @@ export async function packageVideo(
       await api.commit(id, { manifest }, { signal });
     });
   } catch (e) {
+    failure.abort(e);
     if (ticket) await api.cancel(ticket).catch(() => {});
     throw e;
   }
