@@ -34,15 +34,24 @@ import {
   trashFolder,
   trashOrRestoreSelection,
 } from "./libraryActions";
-import type {
-  ContextEntry,
-  MenuContributor,
-  MenuItem,
-  MenuTarget,
+import {
+  clampMenuPosition,
+  isEditableTarget,
+  type ContextEntry,
+  type MenuContributor,
+  type MenuItem,
+  type MenuTarget,
 } from "./menuContract";
 import type { WorkspaceState } from "./useWorkspace";
 
-export type { ContextEntry, MenuContributor, MenuItem, MenuTarget };
+export {
+  clampMenuPosition,
+  isEditableTarget,
+  type ContextEntry,
+  type MenuContributor,
+  type MenuItem,
+  type MenuTarget,
+};
 
 export type CoreMenuState = Pick<
   WorkspaceState,
@@ -313,38 +322,5 @@ export function buildContextMenu(
   ];
   return items.toSorted(
     (a, b) => a.order - b.order || a.id.localeCompare(b.id),
-  );
-}
-
-export function clampMenuPosition(
-  anchor: { x: number; y: number },
-  menu: { width: number; height: number },
-  viewport: { width: number; height: number },
-  margin = 8,
-) {
-  const left =
-    anchor.x + menu.width + margin <= viewport.width
-      ? Math.max(margin, anchor.x)
-      : Math.max(
-          margin,
-          Math.min(anchor.x - menu.width, viewport.width - menu.width - margin),
-        );
-  const top =
-    anchor.y + menu.height + margin <= viewport.height
-      ? Math.max(margin, anchor.y)
-      : Math.max(
-          margin,
-          Math.min(
-            anchor.y - menu.height,
-            viewport.height - menu.height - margin,
-          ),
-        );
-  return { left, top };
-}
-
-export function isEditableTarget(target: EventTarget | null) {
-  if (!(target instanceof Element)) return false;
-  return !!target.closest(
-    'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], [contenteditable=""]',
   );
 }

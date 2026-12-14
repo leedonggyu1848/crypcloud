@@ -177,10 +177,8 @@ export function FileList(state: ListState) {
   const menu = useFileListMenu(state);
   const status = state.vaultSearch ? state.index.status : "idle";
   return (
-    <div
-      role="region"
+    <section
       aria-label="파일 목록"
-      tabIndex={0}
       className="file-list"
       onClickCapture={menu.onClickCapture}
       {...menu.handlers({ kind: "empty" })}
@@ -204,14 +202,32 @@ export function FileList(state: ListState) {
       </section>
       {menu.activeMenu && (
         <ContextMenu
+          key={menu.activeMenu.id}
           anchor={menu.activeMenu.anchor}
           items={menu.items}
           label={menu.label}
           onClose={menu.close}
         />
       )}
-    </div>
+    </section>
   );
+}
+
+function rowClass(grid: boolean, highlighted: boolean) {
+  return (grid ? "card" : "row") + (highlighted ? " context-selected" : "");
+}
+
+function selectFileEntry(f: View, state: ListState) {
+  if (state.multi) {
+    state.mark((current) => {
+      const next = new Set(current);
+      if (!next.delete(f.id)) next.add(f.id);
+      return next;
+    });
+    return;
+  }
+  state.pick(f);
+  state.show("file");
 }
 
 function FileRow({
@@ -223,23 +239,12 @@ function FileRow({
   state: ListState;
   menu: MenuBindings;
 }) {
-  const { trash, grid, busy, multi, selected, mark, pick, show } = state;
-  const highlighted = menu.isTargetFile(f.id) || (!multi && selected.has(f.id));
-  function select() {
-    if (multi) {
-      mark((current) => {
-        const next = new Set(current);
-        if (!next.delete(f.id)) next.add(f.id);
-        return next;
-      });
-      return;
-    }
-    pick(f);
-    show("file");
-  }
+  const { trash, grid, busy, multi, selected } = state;
+  const checked = selected.has(f.id);
+  const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
     <motion.article
-      className={(grid ? "card" : "row") + (highlighted ? " context-selected" : "")}
+      className={rowClass(grid, highlighted)}
       whileHover={grid ? { y: -4 } : undefined}
       transition={{ duration: 0.22 }}
       {...menu.handlers({ kind: "file", file: f })}
@@ -247,11 +252,11 @@ function FileRow({
       <div className="entry-name">
         <button
           disabled={busy || (trash && !multi)}
-          aria-pressed={multi ? selected.has(f.id) : undefined}
+          aria-pressed={multi ? checked : undefined}
           className="filename"
-          onClick={select}
+          onClick={() => selectFileEntry(f, state)}
         >
-          {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
+          {multi && (checked ? <SquareCheck /> : <Square />)}
           <Tile file={f} grid={grid} trash={trash} />{" "}
           <b>
             {fileBadges(f)}

@@ -67,7 +67,7 @@ test("JSON Lines keeps valid records and opens the malformed line in source", as
 test("JSON at the preview limit renders a window of rows and reaches the final value", async ({
   page,
 }) => {
-  const text = "[" + "0,".repeat(49998) + "123]";
+  const text = "[" + "0,".repeat(49997) + " " + "123]";
   expect(text).toHaveLength(100000);
   await preview(page, "large.json", text);
   const tree = page.locator(".json-tree");

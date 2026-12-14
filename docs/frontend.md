@@ -23,6 +23,7 @@
 |---|---|
 | [section.ts](../web/src/library/features/favorite/section.ts) | 사이드바 항목, 파일 필터 조건, 목록 배지. 메뉴 ID는 고유해야 한다. |
 | [actions.tsx](../web/src/library/features/download/actions.tsx) | [ActionSlot](../web/src/library/ActionSlot.tsx) 이름과 일치하는 컴포넌트를 내보내면 해당 위치에 표시된다. |
+| [menu.ts](../web/src/library/features/download/menu.ts) | [menuContributor](../web/src/library/menuContract.ts)를 기본 내보내기로 등록하면 파일 목록 컨텍스트 메뉴에 항목이 합쳐진다. |
 | [panel.ts](../web/src/library/features/move/panel.ts) | `feature:`로 시작하는 고유 ID와 제목, 본문 컴포넌트를 등록한다. 버튼에서 `state.show(id)`로 연다. |
 | [uploadQueue.ts](../web/src/library/features/upload/uploadQueue.ts) | 파일 탐색 화면에서 사용할 전송 대기열과 진행 표시를 등록한다. 이 모듈을 제외해도 폴더 탐색이 가능하다. |
 | [listing.tsx](../web/src/library/features/search/listing.tsx) | 기본 폴더 탐색에 검색창과 필터·정렬을 추가한다. |
@@ -42,6 +43,41 @@
 ‘편집’을 누르면 [CodeMirror 편집기](../web/src/library/text/TextEditor.tsx)와 해당 형식의 문법을 동적으로 읽는다. Markdown은 읽기 전용 미리보기와 같은 렌더러를 사용한다. 데이터 형식의 문법 오류는 경고만 표시한다. 편집 내용은 탭 메모리에만 두며, 변경이 있으면 화면을 떠날 때 `workspace-leave` 이벤트로 취소할 수 있다. 탭 종료에는 `beforeunload` 경고를 쓴다. 키를 잠그거나 세션을 초기화하면 편집 상태를 버린다.
 
 저장 버튼과 Ctrl/Cmd+S는 [저장 함수](../web/src/library/text/save.ts)를 호출한다. 원래 BOM, 줄바꿈(LF 또는 CRLF), 마지막 줄바꿈 유무를 복원하고 CP949로 표현할 수 없는 글자는 UTF-8 변환 동의를 받는다. 인코딩 후에도 100,000바이트를 넘길 수 없다. 편집한 파일 한 개를 기존 업로드 대기열에 넣고 게시 결과를 기다린다. 오류가 나면 대기열의 재시도 목록에 평문 사본을 남기지 않고 편집기에서 다시 시도한다. 충돌 처리 기준은 [업무 규칙](domain.md)을 따른다.
+## 컨텍스트 메뉴에 동작 추가
+
+파일 목록 컨텍스트 메뉴는 [contextMenu.ts](../web/src/library/contextMenu.ts)가 기본 동작과 각 기능의 `menu.ts`를 합쳐 `order` 오름차순으로 구성한다. 기본 버튼과 메뉴가 같은 실행 경로를 쓰도록 공통 동작은 기본 기능은 [libraryActions.ts](../web/src/library/libraryActions.ts)에, 확장 기능은 각 기능 디렉터리 안의 별도 모듈(예: `features/favorite/favoriteAction.ts`)에 둔다. `actions.tsx`는 [ActionSlot](../web/src/library/ActionSlot.tsx) 슬롯 이름만 내보내야 하므로 공유 함수는 `actions.tsx` 바깥에 둔다.
+
+새 기능에서 컨텍스트 메뉴 항목을 추가하려면 기능 디렉터리에 `menu.ts`를 만들고 [menuContributor](../web/src/library/menuContract.ts)를 기본 내보내기(`export default`)로 등록한다.
+
+```ts
+import { Pencil } from "lucide-react";
+import { menuContributor } from "../../menuContract";
+
+export default menuContributor(
+  ["busy", "trash", "pick", "show"],
+  (target, state) => {
+    if (state.trash || target.kind !== "file") return [];
+    return [
+      {
+        id: "feature:example:edit",
+        label: "편집",
+        icon: Pencil,
+        disabled: state.busy,
+        order: 15,
+        run: () => {
+          state.pick(target.file);
+          state.show("feature:example");
+        },
+      },
+    ];
+  },
+);
+```
+
+- `target.kind`는 `"empty"`, `"file"`, `"folder"`, `"selection"` 네 가지다. 휴지통 여부는 `state.trash`로 구분한다.
+- 실행할 수 없는 상태(진행 중, 권한·키 잠금, 휴지통, 숨겨진 선택 항목 등)에서는 항목을 숨기지 않고 `disabled: true`로 표시한다.
+- 첫 번째 인자 배열에 선언한 [featureProps.ts](../web/src/library/featureProps.ts) 필드만 런타임에 전달된다. 새 필드가 필요하면 `publicKeys`에 추가하고 `useWorkspace`를 직접 가져오지 않는다.
+- 기본 메뉴 항목은 10 단위 `order`(예: 열기 `10`, 다운로드 `20`, 이름 변경 `30`, 이동 `40`, 즐겨찾기 `50`, 버전 기록 `60`, 휴지통 이동 `70`)를 쓰므로, 중간 번호를 지정하면 원하는 위치에 끼워 넣을 수 있다.
 
 ## 목록에서 검색까지
 

@@ -39,3 +39,28 @@ export function menuContributor<K extends Field>(
     },
   };
 }
+
+export function clampMenuPosition(
+  anchor: { x: number; y: number },
+  menu: { width: number; height: number },
+  viewport: { width: number; height: number },
+  margin = 8,
+) {
+  const fit = (pos: number, size: number, limit: number) =>
+    pos + size + margin <= limit
+      ? Math.max(margin, pos)
+      : Math.max(margin, Math.min(pos - size, limit - size - margin));
+  return {
+    left: fit(anchor.x, menu.width, viewport.width),
+    top: fit(anchor.y, menu.height, viewport.height),
+  };
+}
+
+export function isEditableTarget(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest(
+      'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], [contenteditable=""]',
+    )
+  );
+}

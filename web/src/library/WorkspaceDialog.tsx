@@ -190,6 +190,10 @@ export function WorkspaceDialog({
   );
 }
 
+function fileActionKey(state: DialogState) {
+  return `${state.item?.id ?? ""}:${state.dialogSection ?? ""}`;
+}
+
 function PanelActions(state: DialogState) {
   const { panel, dir } = state;
 
@@ -203,10 +207,7 @@ function PanelActions(state: DialogState) {
           (state.resumePanel ?? panel) === id && <Content key={id} />,
       )}
       {panel === "file" ? (
-        <FileActions
-          key={`${state.item?.id ?? ""}:${state.dialogSection ?? ""}`}
-          {...state}
-        />
+        <FileActions key={fileActionKey(state)} {...state} />
       ) : (
         <Editor
           key={JSON.stringify([

@@ -127,7 +127,8 @@ export function useFileListMenu(state: ListState) {
   }
 
   function onClickCapture(event: ReactMouseEvent<HTMLElement>) {
-    if (!longPress.consumeSuppressedClick()) return;
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    if (!event.detail || !longPress.consumeSuppressedClick()) return;
     event.preventDefault();
     event.stopPropagation();
   }

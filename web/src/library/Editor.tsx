@@ -93,6 +93,19 @@ function DeleteFolder(state: Pick<WorkspaceState, "dir" | "run" | "busy">) {
   );
 }
 
+function useEditorFocus(
+  dialogSection: WorkspaceState["dialogSection"],
+  locked: boolean,
+) {
+  const titleRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (dialogSection === "location") locationRef.current?.focus();
+    else if (dialogSection === "edit" && !locked) titleRef.current?.focus();
+  }, [dialogSection, locked]);
+  return { titleRef, locationRef };
+}
+
 export function Editor(
   state: Pick<
     WorkspaceState,
@@ -114,20 +127,15 @@ export function Editor(
 ) {
   const { panel, dir, item, folder, folders, busy, needsKey, dialogSection } =
     state;
-  const locationRef = useRef<HTMLSelectElement>(null);
-  const titleRef = useRef<HTMLInputElement>(null);
   const { parent, locked, name, maxLength } = fieldsFor({
     dir,
     item,
     folder,
     needsKey,
   });
+  const { titleRef, locationRef } = useEditorFocus(dialogSection, locked);
 
   const isEdit = !!dir || panel === "file";
-  useEffect(() => {
-    if (dialogSection === "location") locationRef.current?.focus();
-    else if (dialogSection === "edit" && !locked) titleRef.current?.focus();
-  }, [dialogSection, locked]);
 
   return (
     <>

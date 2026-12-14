@@ -194,7 +194,7 @@ describe("context menu items by target", () => {
     expect(restoreSpy).toHaveBeenCalledWith(
       expect.objectContaining({ id: f1.id, name: f1.display }),
       expect.any(AbortSignal),
-      spies.progress,
+      expect.any(Function),
     );
 
     findItem(items, "이름 변경").run();
@@ -259,7 +259,7 @@ describe("context menu items by target", () => {
     findItem(items, "휴지통으로 이동").run();
     expect(deleteSpy).toHaveBeenCalledWith(d1.id, { revision: d1.revision });
 
-    const lockedFolder = makeFolder("locked", { nameState: "locked" });
+    const lockedFolder = makeFolder("locked", { nameState: "pending" });
     const lockedItems = buildContextMenu(
       { kind: "folder", folder: lockedFolder },
       core,

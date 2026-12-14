@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -26,6 +25,7 @@ export function createLongPressController<T>(
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active: { pointerId: number; start: Point; payload: T } | undefined;
+  let held: number | undefined;
   let suppressUntil = 0;
 
   function cancel() {
@@ -36,14 +36,20 @@ export function createLongPressController<T>(
     active = undefined;
   }
 
+  function clearSuppression() {
+    held = undefined;
+    suppressUntil = 0;
+  }
+
   function start(pointerId: number, point: Point, payload: T) {
     cancel();
+    clearSuppression();
     active = { pointerId, start: point, payload };
     timer = setTimeout(() => {
       const current = active;
       cancel();
       if (!current) return;
-      suppressUntil = Date.now() + SUPPRESS_CLICK_MS;
+      held = current.pointerId;
       onTrigger(current.payload, current.start);
     }, delay);
   }
@@ -55,16 +61,20 @@ export function createLongPressController<T>(
 
   function end(pointerId: number) {
     if (active?.pointerId === pointerId) cancel();
+    if (held === pointerId) {
+      held = undefined;
+      suppressUntil = Date.now() + SUPPRESS_CLICK_MS;
+    }
   }
 
   function consumeSuppressedClick() {
-    if (Date.now() > suppressUntil) return false;
-    suppressUntil = 0;
+    if (!recentlyTriggered()) return false;
+    clearSuppression();
     return true;
   }
 
   function recentlyTriggered() {
-    return Date.now() <= suppressUntil;
+    return held !== undefined || Date.now() < suppressUntil;
   }
 
   return {
@@ -72,21 +82,20 @@ export function createLongPressController<T>(
     move,
     end,
     cancel,
+    update(trigger: typeof onTrigger) {
+      onTrigger = trigger;
+    },
+    clearSuppression,
     consumeSuppressedClick,
     recentlyTriggered,
   };
 }
 
 export function useLongPress<T>(onTrigger: (payload: T, point: Point) => void) {
-  const triggerRef = useRef(onTrigger);
+  const [controller] = useState(() => createLongPressController(onTrigger));
   useEffect(() => {
-    triggerRef.current = onTrigger;
-  }, [onTrigger]);
-  const [controller] = useState(() =>
-    createLongPressController<T>((payload, point) =>
-      triggerRef.current(payload, point),
-    ),
-  );
+    controller.update(onTrigger);
+  }, [controller, onTrigger]);
 
   useEffect(() => {
     const cancel = () => controller.cancel();
@@ -100,7 +109,16 @@ export function useLongPress<T>(onTrigger: (payload: T, point: Point) => void) {
   function bind(payload: T) {
     return {
       onPointerDown(event: ReactPointerEvent) {
-        if (event.pointerType !== "touch" || !event.isPrimary) return;
+        if (
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target)
+        )
+          return;
+        if (!event.isPrimary) return;
+        if (event.pointerType !== "touch") {
+          controller.clearSuppression();
+          return;
+        }
         if (isEditableTarget(event.target)) return;
         event.stopPropagation();
         controller.start(

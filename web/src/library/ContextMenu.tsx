@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { clampMenuPosition, type MenuItem } from "./contextMenu";
@@ -44,6 +45,58 @@ function moveFocus(
   buttons[next]?.focus();
 }
 
+function useMenuDismiss(
+  menuRef: RefObject<HTMLDivElement | null>,
+  onClose: (restoreFocus?: boolean) => void,
+) {
+  useEffect(() => {
+    const inside = (target: EventTarget | null) =>
+      target instanceof Node && !!menuRef.current?.contains(target);
+    const onPointerDown = (event: PointerEvent) => {
+      if (!inside(event.target)) onClose(false);
+    };
+    const onScroll = (event: Event) => {
+      if (!inside(event.target)) onClose(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose(true);
+    };
+    const onResize = () => onClose(false);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    document.addEventListener("keydown", onEscape);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("keydown", onEscape);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [menuRef, onClose]);
+}
+
+function handleMenuKey(
+  event: ReactKeyboardEvent<HTMLDivElement>,
+  menu: HTMLDivElement | null,
+  onClose: (restoreFocus?: boolean) => void,
+) {
+  const moves: Record<string, "next" | "prev" | "first" | "last"> = {
+    ArrowDown: "next",
+    ArrowUp: "prev",
+    Home: "first",
+    End: "last",
+  };
+  const direction = moves[event.key];
+  if (direction) {
+    event.preventDefault();
+    moveFocus(menu, direction);
+  } else if (event.key === "Tab") {
+    onClose(false);
+  }
+}
+
 export function ContextMenu({
   anchor,
   items,
@@ -72,66 +125,15 @@ export function ContextMenu({
         { width: window.innerWidth, height: window.innerHeight },
       ),
     );
-  }, [anchor, items]);
+  }, [anchor]);
 
   useEffect(() => {
     const first = enabledMenuItems(menuRef.current)[0];
     if (first) first.focus();
     else menuRef.current?.focus();
-  }, [anchor]);
+  }, []);
 
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        menuRef.current?.contains(event.target)
-      )
-        return;
-      onClose(false);
-    };
-    const onScroll = (event: Event) => {
-      if (
-        event.target instanceof Node &&
-        menuRef.current?.contains(event.target)
-      )
-        return;
-      onClose(false);
-    };
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose(true);
-    };
-    const onResize = () => onClose(false);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    document.addEventListener("keydown", onEscape);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("scroll", onScroll, true);
-      document.removeEventListener("keydown", onEscape);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [onClose]);
-
-  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      moveFocus(menuRef.current, "next");
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      moveFocus(menuRef.current, "prev");
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      moveFocus(menuRef.current, "first");
-    } else if (event.key === "End") {
-      event.preventDefault();
-      moveFocus(menuRef.current, "last");
-    } else if (event.key === "Tab") {
-      onClose(false);
-    }
-  }
+  useMenuDismiss(menuRef, onClose);
 
   return createPortal(
     <div
@@ -141,7 +143,7 @@ export function ContextMenu({
       tabIndex={-1}
       className="context-menu"
       style={{ left: position.left, top: position.top }}
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => handleMenuKey(event, menuRef.current, onClose)}
       onContextMenu={(event) => event.preventDefault()}
     >
       {items.map((item) => {
