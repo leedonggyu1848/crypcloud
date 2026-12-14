@@ -1,3 +1,4 @@
+import { report } from "../api/diagnostics";
 import { VideoPreferences, preferredQuality } from "./preferences";
 import { openOriginal } from "./nativeStream";
 import { useContext, useCallback, useEffect, useState, useMemo } from "react";
@@ -59,6 +60,9 @@ export default function Player({
 }) {
   const state = usePlayback(file, initial, dash, createStream);
   const { view, problem, failed } = state;
+  useEffect(() => {
+    if (failed) report("PLAYBACK");
+  }, [failed]);
   const controls = <Controls {...state} dash={dash} />;
   if (failed)
     return (

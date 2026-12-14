@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class TransferTest {
     @Autowired MockMvc mvc;
+    @Autowired io.micrometer.core.instrument.MeterRegistry meters;
     @Autowired ObjectMapper json;
     private final String owner = UUID.randomUUID().toString();
     private final byte[] picture =
@@ -60,6 +61,8 @@ class TransferTest {
 
     @Test
     void plainBytesAndThumbnailsRequireCurrentOwnerAndActiveVersion() throws Exception {
+        var published = meters.counter("upload.terminal", "result", "published");
+        double baseline = published.count();
         var ticket = start("PLAIN", 3);
         String id = ticket.get("id").asText();
         byte[] bytes = {1, 2, 3};
@@ -77,6 +80,7 @@ class TransferTest {
         mvc.perform(get(version).with(user(owner))).andExpect(status().isNotFound());
         finish(id, 200);
         finish(id, 200);
+        org.assertj.core.api.Assertions.assertThat(published.count()).isEqualTo(baseline + 1);
         mvc.perform(
                         put(version + "/thumbnail")
                                 .with(user(owner))

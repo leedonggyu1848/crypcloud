@@ -10,7 +10,8 @@ export function setCsrf(value: string, id = "") {
 export class ApiError extends Error {
   status: number;
   readonly retry: number;
-  constructor(status: number, retry = 0) {
+  readonly requestId?: string;
+  constructor(status: number, retry = 0, id?: string) {
     super(
       (
         {
@@ -22,6 +23,10 @@ export class ApiError extends Error {
         } as Record<number, string>
       )[status] || "요청을 완료할 수 없습니다.",
     );
+    if (id && /^[0-9a-f]{32}$/.test(id)) {
+      this.requestId = id;
+      if (status >= 500) this.message += " 요청 번호 " + id;
+    }
     this.status = status;
     this.retry = retry;
   }
@@ -38,9 +43,13 @@ export async function send(url: string, options: RequestInit = {}) {
     cache: "no-store",
   });
   if (!res.ok) {
-    if (res.status === 401 && url !== "/api/login")
+    if (res.status === 401 && url !== "/api/login" && url !== "/api/telemetry")
       window.dispatchEvent(new Event("expired"));
-    throw new ApiError(res.status, Number(res.headers.get("Retry-After")));
+    throw new ApiError(
+      res.status,
+      Number(res.headers.get("Retry-After")),
+      res.headers.get("X-Request-Id") ?? undefined,
+    );
   }
   return res;
 }

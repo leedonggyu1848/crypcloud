@@ -5,6 +5,7 @@ import static io.crypcloud.domain.Failure.require;
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.LibraryEvent;
 import io.crypcloud.library.LibraryEvents;
+import io.crypcloud.observability.Context;
 import io.crypcloud.transfer.domain.ContentRules;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.domain.Part;
@@ -71,6 +72,7 @@ class PartWriter {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void upload(UUID id, int index, byte[] data, String sha) {
         var source = reader.owned(id);
+        Context.operation(source.operationId());
         require(source.openAt(Instant.now()));
         require(index >= 0 && index < source.count());
         if (source.sourceId() != null) {

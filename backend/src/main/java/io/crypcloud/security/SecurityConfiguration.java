@@ -5,6 +5,7 @@ import io.crypcloud.account.Identity;
 import io.crypcloud.account.command.AccountCommands;
 import io.crypcloud.account.command.Activity;
 import io.crypcloud.account.query.Accounts;
+import io.crypcloud.observability.Telemetry;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,9 +48,10 @@ class SecurityConfiguration {
             AccountCommands commands,
             Accounts accounts,
             Attempts attempts,
-            Activity activity)
+            Activity activity,
+            Telemetry telemetry)
             throws Exception {
-        filters(http, accounts, attempts, activity);
+        filters(http, accounts, attempts, activity, telemetry);
         return http.authorizeHttpRequests(
                         auth ->
                                 auth.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR)
@@ -116,7 +118,11 @@ class SecurityConfiguration {
     }
 
     private void filters(
-            HttpSecurity http, Accounts accounts, Attempts attempts, Activity activity) {
+            HttpSecurity http,
+            Accounts accounts,
+            Attempts attempts,
+            Activity activity,
+            Telemetry telemetry) {
         http.addFilterBefore(
                         new SessionGuard(accounts),
                         org.springframework.security.web.csrf.CsrfFilter.class)
@@ -124,7 +130,7 @@ class SecurityConfiguration {
                         new LoginLimit(attempts),
                         org.springframework.security.web.csrf.CsrfFilter.class);
         http.addFilterAfter(
-                new StorageActivity(activity),
+                new StorageActivity(activity, telemetry),
                 org.springframework.security.web.access.intercept.AuthorizationFilter.class);
     }
 }

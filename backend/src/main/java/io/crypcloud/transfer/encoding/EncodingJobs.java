@@ -6,6 +6,8 @@ import io.crypcloud.access.UserAccess;
 import io.crypcloud.account.Identity;
 import io.crypcloud.account.query.Accounts;
 import io.crypcloud.domain.Failure;
+import io.crypcloud.observability.Context;
+import io.crypcloud.observability.Telemetry;
 import io.crypcloud.transfer.command.ServerEncoder;
 import io.crypcloud.transfer.query.ContentReader;
 import io.crypcloud.vault.CurrentOwner;
@@ -46,8 +48,12 @@ public class EncodingJobs {
     private final ContentReader content;
     private final ServerEncoder encoder;
     private final Accounts accounts;
+    private final Telemetry telemetry;
 
-    EncodingJobs(ContentReader content, ServerEncoder encoder, Accounts accounts) {
+    EncodingJobs(
+            ContentReader content, ServerEncoder encoder, Accounts accounts, Telemetry telemetry) {
+        this.telemetry = telemetry;
+        telemetry.queue(() -> pool.getQueue().size());
         this.content = content;
         this.encoder = encoder;
         this.accounts = accounts;
@@ -72,9 +78,13 @@ public class EncodingJobs {
         var identity = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         require(identity instanceof Identity);
         var job = new Job(id, owner, () -> accounts.current((Identity) identity));
+        Context.operation(job.operation);
         try {
-            pool.execute(
-                    new DelegatingSecurityContextRunnable(() -> run(job, List.copyOf(heights))));
+            pool.submit(
+                    new DelegatingSecurityContextRunnable(
+                            () ->
+                                    Context.worker(
+                                            job.operation, () -> run(job, List.copyOf(heights)))));
         } catch (RejectedExecutionException busy) {
             var conflict = new Failure(Failure.Reason.CONFLICT);
             conflict.initCause(busy);
@@ -86,12 +96,21 @@ public class EncodingJobs {
 
     private void run(Job job, List<Integer> heights) {
 
+        long start = System.nanoTime();
         try {
             if (job.cancelled) return;
 
             encoder.encode(job, heights, i -> content.read(job.source, i));
         } finally {
             job.finish(heights.size());
+            var result = job.status();
+            telemetry.encoding(
+                    result.state(),
+                    job.renditionFailure,
+                    heights.size(),
+                    result.completed().size(),
+                    start - job.created,
+                    System.nanoTime() - start);
         }
     }
 
@@ -107,14 +126,27 @@ public class EncodingJobs {
         var job = jobs.get(id);
         if (job == null || !job.owner.equals(CurrentOwner.id()) || !job.source.equals(source))
             throw Failure.missing();
+        Context.operation(job.operation);
         return job;
     }
 
     public static final class Job {
+        private final UUID operation = UUID.randomUUID();
+        private final long created = System.nanoTime();
         public final UUID id = UUID.randomUUID();
         public final UUID source;
         final String owner;
         private volatile boolean cancelled;
+        private boolean renditionFailure;
+
+        public void failure(boolean rendition) {
+            renditionFailure = rendition;
+        }
+
+        public void cancel() {
+            cancelled = true;
+        }
+
         private volatile Instant expires = Instant.MAX;
         private String state = "queued";
         private double progress;

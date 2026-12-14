@@ -4,9 +4,9 @@ import static io.crypcloud.domain.Failure.require;
 
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.DisplayName;
-import io.crypcloud.library.LibraryEvent;
-import io.crypcloud.library.LibraryEvents;
 import io.crypcloud.library.command.publication.LibraryWrites;
+import io.crypcloud.observability.Context;
+import io.crypcloud.observability.Telemetry;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.persistence.Parts;
 import io.crypcloud.vault.Mode;
@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @UserAccess
 class UploadPublication {
-    private final LibraryEvents events;
+    private final UploadEvents events;
     private final Vaults vaults;
     private final LibraryWrites library;
     private final Parts parts;
@@ -31,7 +31,7 @@ class UploadPublication {
     private final TransactionTemplate tx;
 
     UploadPublication(
-            LibraryEvents events,
+            UploadEvents events,
             Vaults vaults,
             LibraryWrites library,
             Parts parts,
@@ -59,6 +59,7 @@ class UploadPublication {
     private boolean publish(UUID id, String manifest, String encryptedName) {
         vaults.lock();
         var o = reader.locked(id);
+        Context.operation(o.operationId());
         if (o.active()) {
             require(o.manifest().equals(manifest));
             require(encryptedName == null || encryptedName.equals(o.name()));
@@ -76,10 +77,7 @@ class UploadPublication {
             }
         } else if (!publishOriginal(o, manifest, encryptedName)) return false;
         o.activate(manifest);
-        if (o.sourceId() != null)
-            events.collect(
-                    LibraryEvent.file(
-                            o.ownerId(), LibraryEvent.Kind.PLAYBACK_PUBLISHED, o.entryId()));
+        if (o.sourceId() != null) events.playback(o);
         return true;
     }
 
@@ -104,10 +102,12 @@ class UploadPublication {
         var name = encryptedName == null ? o.name() : encryptedName;
         var result = library.publish(o.entryId(), o.expected(), o.id(), o.mode(), name);
         if (!result.applied()) {
+            events.finish(o, Telemetry.Terminal.CONFLICT, false);
             o.cancel(Instant.now());
             return false;
         }
         o.publishedName(name);
+        events.finish(o, Telemetry.Terminal.PUBLISHED, result.previous() != null);
         if (result.previous() != null) history.retireCurrent(result.previous());
         return true;
     }

@@ -110,6 +110,23 @@ export interface Purge {
   folders: Revision[];
 }
 
+export type ReportSite = typeof ReportSite[keyof typeof ReportSite];
+
+
+export const ReportSite = {
+  RENDER: 'RENDER',
+  PROMISE: 'PROMISE',
+  SCRIPT: 'SCRIPT',
+  WORKER: 'WORKER',
+  VERIFY_PART: 'VERIFY_PART',
+  PLAYBACK: 'PLAYBACK',
+} as const;
+
+export interface Report {
+  site?: ReportSite;
+  v?: number;
+}
+
 export interface Signup {
   loginId?: string;
   password?: string;
@@ -179,6 +196,7 @@ export interface Session {
   accountId?: string;
   admin?: boolean;
   csrf?: string;
+  diagnostics?: boolean;
   signup?: boolean;
   username?: string;
 }
@@ -749,6 +767,25 @@ export const purge = async (purgeBody: Purge, options?: Parameters<typeof reques
   {
     ...options,
     ...jsonRequestOptions('POST', purgeBody, options?.headers)
+  }
+);}
+
+
+
+export const getReportFailureUrl = () => {
+
+
+
+
+  return `/api/telemetry`
+}
+
+export const reportFailure = async (report: Report, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getReportFailureUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', report, options?.headers)
   }
 );}
 

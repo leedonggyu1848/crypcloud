@@ -1,3 +1,4 @@
+import { consentToDiagnostics, diagnosticsEnabled } from "../api/diagnostics";
 import { createContext, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Settings, X } from "lucide-react";
@@ -115,11 +116,26 @@ function settingsDialog({
             모바일 연결을 감지할 수 없으면 기본 설정을 사용합니다. 선택한 사본이
             없으면 원본을 재생합니다.
           </small>
+          {diagnosticsChoice()}
           {temporary && (
             <p role="alert">설정을 저장할 수 없어 이번 세션에만 적용합니다.</p>
           )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+function diagnosticsChoice() {
+  if (!diagnosticsEnabled()) return null;
+  return (
+    <label>
+      <input
+        type="checkbox"
+        defaultChecked={consentToDiagnostics()}
+        onChange={(e) => consentToDiagnostics(e.target.checked)}
+      />{" "}
+      이 탭을 새로고침하거나 로그아웃할 때까지 앱 오류 위치 코드만 서버에 보내기
+    </label>
   );
 }

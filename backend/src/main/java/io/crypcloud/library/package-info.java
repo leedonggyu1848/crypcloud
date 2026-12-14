@@ -1,6 +1,7 @@
 @org.springframework.modulith.ApplicationModule(
         allowedDependencies = {
             "access",
+            "observability",
             "vault",
             "vault :: command",
             "account :: command",

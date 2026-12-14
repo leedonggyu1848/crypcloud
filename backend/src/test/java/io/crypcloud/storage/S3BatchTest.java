@@ -44,7 +44,11 @@ class S3BatchTest {
                         .withProperty("AWS_ACCESS_KEY_ID", "test")
                         .withProperty("AWS_SECRET_ACCESS_KEY", "test");
         try (var client = config.s3("http://127.0.0.1:" + server.getAddress().getPort(), env)) {
-            var store = config.store(client, "test-bucket");
+            var store =
+                    config.store(
+                            client,
+                            "test-bucket",
+                            org.mockito.Mockito.mock(io.crypcloud.observability.Telemetry.class));
             var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
             byte[] data = {1, 2, 3};
             store.put(ids.getFirst(), data);

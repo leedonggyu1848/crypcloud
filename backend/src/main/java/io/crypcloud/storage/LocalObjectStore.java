@@ -6,16 +6,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
-@Component
-@ConditionalOnProperty(name = "cloud.storage", havingValue = "local")
 final class LocalObjectStore implements ObjectStore {
     private final Path root;
 
-    LocalObjectStore(@Value("${cloud.directory}") Path root) throws IOException {
+    LocalObjectStore(Path root) throws IOException {
         this.root = Files.createDirectories(root);
     }
 

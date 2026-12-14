@@ -1,0 +1,47 @@
+services:
+  app:
+    environment:
+      SPRING_PROFILES_INCLUDE: monitoring
+      METRICS_ENABLED: "true"
+      METRICS_BIND: 0.0.0.0
+    volumes:
+      - events:/app/events
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=90d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - metrics:/prometheus
+  loki:
+    image: grafana/loki:3.7.0
+    command: ["-config.file=/etc/loki/crypcloud.yml"]
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/crypcloud.yml:ro
+      - logs:/loki
+  alloy:
+    image: grafana/alloy:v1.20.1
+    depends_on: [app, loki]
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - events:/events:ro
+      - positions:/var/lib/alloy/data
+  grafana:
+    image: grafana/grafana:12.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboard.json:/etc/crypcloud/dashboard.json:ro
+      - dashboards:/var/lib/grafana
+volumes:
+  events:
+  metrics:
+  logs:
+  positions:
+  dashboards:

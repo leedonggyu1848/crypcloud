@@ -21,16 +21,26 @@ class SessionController {
     private final Attempts attempts;
     private final boolean enabled;
 
+    private final boolean diagnostics;
+
     SessionController(
             AccountCommands accounts,
             Attempts attempts,
-            @Value("${cloud.signup:false}") boolean enabled) {
+            @Value("${cloud.signup:false}") boolean enabled,
+            @Value("${WEB_DIAGNOSTICS:false}") boolean diagnostics) {
+        this.diagnostics = diagnostics;
         this.accounts = accounts;
         this.attempts = attempts;
         this.enabled = enabled;
     }
 
-    record Session(String username, UUID accountId, boolean admin, boolean signup, String csrf) {}
+    record Session(
+            String username,
+            UUID accountId,
+            boolean admin,
+            boolean signup,
+            boolean diagnostics,
+            String csrf) {}
 
     @GetMapping("/api/session")
     Session current(
@@ -41,6 +51,7 @@ class SessionController {
                 user == null ? null : user.id,
                 user != null && user.admin,
                 enabled,
+                diagnostics,
                 token.getToken());
     }
 
