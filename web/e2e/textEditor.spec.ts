@@ -107,3 +107,35 @@ test("partial text previews cannot be edited", async ({ page }) => {
   await expect(page.getByText(/바이트까지 편집할 수 있습니다/)).toBeVisible();
   await expect(button(page, "편집")).toHaveCount(0);
 });
+
+test("context menu edits guard browser history and failed previews leave no replacement target", async ({
+  page,
+}) => {
+  await open(page, Buffer.from("start"));
+  await button(page, "닫기").click();
+  const file = button(page, "note.txt");
+  await file.click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await file.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "편집", exact: true }).click();
+  await page.getByLabel("파일 내용").press("End");
+  await page.keyboard.insertText(" unsaved");
+  page.once("dialog", (d) => d.dismiss());
+  await page.goBack();
+  await expect(page.getByLabel("파일 내용")).toContainText("unsaved");
+  page.once("dialog", (d) => d.accept());
+  await button(page, "닫기").click();
+  await page.route("**/parts/0", (route) => route.fulfill({ status: 404 }));
+  await file.click({ button: "right" });
+  await page.getByRole("menuitem", { name: /열기/ }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "항목을 찾을 수 없습니다",
+  );
+  await button(page, "새 폴더").click();
+  await page.fill("[name=title]", "archive");
+  await button(page, "만들기").click();
+  await expect(page.locator(".dirs")).toContainText("archive");
+  await expect(file).toBeVisible();
+});

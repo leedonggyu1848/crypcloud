@@ -5,6 +5,7 @@ export default defineConfig(({ mode }) => {
   const { API_ORIGIN, PORT } = loadEnv(mode, "..", ["API_ORIGIN", "PORT"]);
   return {
     plugins: [react(), tailwindcss()],
+    worker: { format: "es" },
     server: {
       proxy: { "/api": API_ORIGIN || `http://127.0.0.1:${PORT || 8080}` },
     },
