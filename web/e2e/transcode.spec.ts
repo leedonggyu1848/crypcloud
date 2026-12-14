@@ -66,7 +66,7 @@ async function verifyEncrypted(
   await select(p, path);
   await expect(p.getByText(advice)).toBeVisible();
   await click(p, "1개 업로드");
-  await expect(p.getByRole("dialog")).toHaveCount(0, { timeout: 30000 });
+  await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const { files } = await library(p);
   expect(files).toHaveLength(1);
   const item = files[0]!;
@@ -165,7 +165,7 @@ test("unsupported MPEG-4 Visual and compatible AVC/AAC", async ({
   await p.locator("input[type=file]").setInputFiles(good);
   await expect(p.getByText(/재인코딩 없음/)).toBeVisible();
   await click(p, "1개 업로드");
-  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   expect((await library(p)).files[0]?.playback).toBeTruthy();
   await p.getByText("compatible.mp4", { exact: true }).first().click();
   await click(p, "재생");
@@ -213,7 +213,7 @@ test("long silent WebM has aligned keyframes at beginning, midpoint and end", as
   await p.locator("select").last().selectOption("plain");
   await expect(p.getByText(/무음.*H.264/)).toBeVisible();
   await click(p, "1개 업로드");
-  await expect(p.getByRole("dialog")).toHaveCount(0, { timeout: 90000 });
+  await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const { files } = await library(p);
   const copy = files[0]?.playback;
   expect(copy).toBeTruthy();
@@ -252,7 +252,7 @@ test("AVC and AAC fragment timestamps stay within one frame", async ({
   await p.locator("select").last().selectOption("plain");
   await expect(p.getByText(/vp9.*aac.*H.264.*변환/)).toBeVisible();
   await click(p, "1개 업로드");
-  await expect(p.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
+  await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const copy = (await library(p)).files[0]?.playback;
   expect(copy).toBeTruthy();
   const part = async (i: number) =>

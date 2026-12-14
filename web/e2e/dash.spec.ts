@@ -22,7 +22,7 @@ async function upload(page: Page) {
   await page.locator("input[type=file]").setInputFiles(process.env.E2E_VIDEO!);
   await page.getByRole("switch").check();
   await click("1개 업로드");
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   async function open() {
     await page.getByText("video.mp4", { exact: true }).first().click();
     await click("MPEG-DASH");

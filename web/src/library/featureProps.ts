@@ -18,6 +18,7 @@ const publicKeys = [
   "progress",
   "trash",
   "openFiles",
+  "enqueue",
   "data",
   "items",
   "dirs",

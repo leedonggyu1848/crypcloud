@@ -1,3 +1,4 @@
+import { useUploadQueue } from "./features/upload";
 import { useState } from "react";
 import { useOperation } from "./useOperation";
 import { useListing } from "./listing";
@@ -24,20 +25,18 @@ export function useWorkspace(logout: () => Promise<void>) {
     clearSelection: () => mark(new Set()),
   });
   const { opened, resetFilters, trash, query } = results;
-  const partial =
-    panel === "newFolder" ||
-    panel === "folder" ||
-    refreshOnFailure(panel) ||
-    panel === "file" ||
-    multi ||
-    trash;
+  const uploadQueue = useUploadQueue(
+    { folders: results.folders, refetch: library.refetch },
+    opened,
+    results.warning,
+  );
   const operation = useOperation(
     library,
     results.warning,
     opened,
     panel,
     item,
-    partial,
+    mayPartiallyChange(panel, multi, trash),
     close,
   );
   const { read, progress, notify } = operation;
@@ -70,6 +69,8 @@ export function useWorkspace(logout: () => Promise<void>) {
       ? results.folders.find((f) => f.id === editingId)
       : undefined,
     ...operation,
+    uploadQueue,
+    enqueue: uploadQueue.submit,
     preview,
     selected,
     mark,
@@ -129,4 +130,19 @@ function useDialog() {
     requestKeys,
     resumeAfterUnlock,
   };
+}
+
+function mayPartiallyChange(
+  panel: Panel | undefined,
+  multi: boolean,
+  trash: boolean,
+) {
+  return (
+    panel === "newFolder" ||
+    panel === "folder" ||
+    refreshOnFailure(panel) ||
+    panel === "file" ||
+    multi ||
+    trash
+  );
 }

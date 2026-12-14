@@ -37,7 +37,7 @@ test("discovery outage uses only an independently verified original", async ({
   await page.locator("input[type=file]").setInputFiles(process.env.E2E_VIDEO!);
   await page.getByRole("switch").check();
   await click("1개 업로드");
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20000 });
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const item = snapshotSchema.parse(
     await (
       await page.request.get(process.env.E2E_ORIGIN + "/api/library")

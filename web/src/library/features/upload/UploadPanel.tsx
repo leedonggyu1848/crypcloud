@@ -1,4 +1,3 @@
-import { sendUploads } from "./sendUploads";
 import { FilePlus, FolderOpen, KeyRound, Upload, Info } from "lucide-react";
 import { hasDuplicate } from "../../duplicates";
 import { useEffect, useState, useMemo } from "react";
@@ -189,7 +188,13 @@ function UploadForm(state: UploadState) {
             {problem?.unlock ? "키 잠금 해제" : "키 설정"}
           </button>
         ) : (
-          <UploadButton plans={plans} state={state} count={pending.length} />
+          <>
+            <small>
+              업로드 중에도 파일을 탐색할 수 있습니다. 전송이 끝날 때까지 이
+              탭을 열어 두세요.
+            </small>
+            <UploadButton plans={plans} state={state} count={pending.length} />
+          </>
         ))}
     </>
   );
@@ -204,18 +209,31 @@ function UploadButton({
   state: UploadState;
   count: number;
 }) {
-  const { busy, item, data, run, stream } = state;
+  const { busy, item, data, enqueue, stream } = state;
   return (
     <button
       disabled={busy || !data || (stream && !plans)}
       className="primary"
-      onClick={() =>
-        (!item ||
-          window.confirm(
+      onClick={() => {
+        if (!data) return;
+        if (
+          item &&
+          !window.confirm(
             "원본을 교체할까요? 보호 방식이 같으면 현재 이름을 유지하고, 바뀌면 새 원본의 이름을 사용합니다. 이전 원본은 24시간 보관되며 이미 받은 사본은 그대로 남습니다.",
-          )) &&
-        run((signal) => sendUploads(state, plans, signal))
-      }
+          )
+        )
+          return;
+        enqueue({
+          uploads: state.uploads,
+          folder: state.folder,
+          protectFolders: state.protectFolders,
+          item,
+          vaultId: data.vaultId,
+          guard: state.guard,
+          plans,
+        });
+        state.close();
+      }}
     >
       <Upload />
       {item ? "교체" : count + "개 업로드"}

@@ -101,6 +101,7 @@ async function prepareTrash(page: Page) {
   for (const select of await page.locator(".upload-row select").all())
     await select.selectOption("plain");
   await press("3개 업로드");
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden();
 }
 test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   test.setTimeout(60000);

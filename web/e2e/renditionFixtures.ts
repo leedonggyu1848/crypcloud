@@ -85,7 +85,7 @@ export async function upload(page: Page, path: string, failed = false) {
   }
   await expect(page.getByText(/1080p/)).toHaveCount(0);
   await page.getByRole("button", { name: "1개 업로드" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 90000 });
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   await expect(page.getByRole("alert")).toContainText(
     failed ? "360p 실패 · 720p 완료" : "360p 완료 · 720p 완료",
   );

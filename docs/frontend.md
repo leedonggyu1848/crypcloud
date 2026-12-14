@@ -26,7 +26,7 @@
 | [panel.ts](../web/src/library/features/move/panel.ts) | `feature:`로 시작하는 고유 ID와 제목, 본문 컴포넌트를 등록한다. 버튼에서 `state.show(id)`로 연다. |
 | [listing.tsx](../web/src/library/features/search/listing.tsx) | 기본 폴더 탐색에 검색창과 필터·정렬을 추가한다. |
 
-목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](../web/src/library/useListing.ts)을 사용한다. 업로드 대기 목록은 [업로드 패널](../web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. 패널을 닫으면 대기 목록을 해제한다.
+목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](../web/src/library/useListing.ts)을 사용한다. 전송을 시작하기 전까지 업로드 설정은 [업로드 패널](../web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. 업로드를 시작하면 [작업 대기열](../web/src/library/features/upload/queue.ts)에 파일과 목적지, 보호 방식, 영상 설정을 넘기고 패널을 닫는다. 대기열은 파일 탐색 화면에서 유지하고 [진행 표시](../web/src/library/features/upload/UploadStatus.tsx)만 전송 진행률을 구독한다. 목록을 갱신할 때 현재 경로와 검색어, 열려 있는 대화상자를 유지한다.
 
 `web`에서 `node scripts/check-optional.mts`를 실행하면 임시 복사본에서 모든 기능 모듈을 제외하고 타입 검사와 프로덕션 빌드를 수행한다. Chrome에서 모의 API로 폴더 진입과 루트 복귀를 확인한다. CI에서도 이 검사를 실행한다.
 

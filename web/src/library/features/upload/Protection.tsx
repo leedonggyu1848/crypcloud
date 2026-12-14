@@ -121,7 +121,13 @@ type ProtectionProps = {
     >,
   ) => void;
 };
-function ProtectionRow({ row, busy, options, offer, change }: ProtectionProps) {
+export function ProtectionRow({
+  row,
+  busy,
+  options,
+  offer,
+  change,
+}: ProtectionProps) {
   const {
     file: f,
     secure,

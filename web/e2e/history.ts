@@ -36,6 +36,7 @@ export async function verifyHistory(
   await page.locator(".upload-row select").selectOption("plain");
   page.once("dialog", (d) => d.accept());
   await click("교체");
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden();
   await expect(
     page.getByRole("button", { name: "changed.txt", exact: true }),
   ).toBeVisible();

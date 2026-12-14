@@ -3,25 +3,19 @@ import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
 import { generateCopies, selectedPlans } from "./generateCopies";
 import { folderResolver } from "../../folders";
-import type { UploadState } from "./useUploadDraft";
-import type { VideoOptions } from "../../../media/packageVideo";
+import type { Batch } from "./queue";
+import type { Folder } from "../../../api/schemas";
+import type { UploadRow } from "./uploads";
 
 export async function sendUploads(
-  state: UploadState,
-  plans: Map<File, VideoOptions> | undefined,
+  state: Batch,
+  folders: Folder[],
   signal: AbortSignal,
+  progress: (n: number) => void,
+  setUploads: (rows: UploadRow[]) => void,
 ) {
-  const {
-    setUploads,
-    uploads,
-    folder,
-    folders,
-    progress,
-    data,
-    item,
-    nav,
-    notify,
-  } = state;
+  const { uploads, folder, plans, item } = state;
+  if (item) await state.guard([item], signal);
   let failed = false;
   const results: string[] = [];
   const resolve = folderResolver(folder, folders, state.protectFolders);
@@ -41,7 +35,7 @@ export async function sendUploads(
         secure,
         signal,
         (n) => report(copy ? n / 2 : n),
-        data!.vaultId,
+        state.vaultId,
         item,
         resumable,
         item ? () => state.guard([item], signal) : undefined,
@@ -68,8 +62,8 @@ export async function sendUploads(
       );
     },
   );
-  nav(folder);
-  if (results.length) notify("원본 저장 완료 · " + results.join(" / "));
-  else if (failed)
-    notify("원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.");
+
+  if (results.length) return "원본 저장 완료 · " + results.join(" / ");
+  if (failed) return "원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.";
+  return "";
 }

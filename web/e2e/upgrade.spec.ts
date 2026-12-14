@@ -105,6 +105,7 @@ async function verifyLegacyRestore(page: Page, origin: string, renamed: Item) {
   });
   page.once("dialog", (dialog) => dialog.accept());
   await click("교체");
+  await expect(page.getByLabel("업로드 진행률")).toBeHidden();
   const replacement = await currentFile();
   expect(replacement.revision).toBeGreaterThan(renamed.revision);
   expect(replacement.version).not.toBe(renamed.version);
