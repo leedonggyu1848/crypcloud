@@ -45,7 +45,6 @@ export type TextContentProps = {
 };
 
 type BoundaryProps = {
-  resetKey: string;
   fallback: ReactNode;
   children: ReactNode;
 };
@@ -61,28 +60,29 @@ class PreviewBoundary extends Component<BoundaryProps, BoundaryState> {
     return { failed: true };
   }
 
-  override componentDidUpdate(prevProps: BoundaryProps) {
-    if (this.state.failed && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ failed: false });
-    }
-  }
-
   override render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
 }
 
 export function TextContent({ text, format, truncated }: TextContentProps) {
-  const plain = <div className="text-preview plain-preview"><pre>{text}</pre></div>;
+  const plain = (
+    <div className="text-preview plain-preview">
+      <pre>{text}</pre>
+    </div>
+  );
   const resetKey = `${format ?? ""}\0${text.length}\0${text.slice(0, 64)}`;
 
   if (!format || (format !== "md" && !CODE_FORMATS.has(format))) return plain;
   const Source = JSON_FORMATS.has(format) ? JsonPreview : CodePreview;
   return (
-    <PreviewBoundary resetKey={resetKey} fallback={plain}>
+    <PreviewBoundary key={resetKey} fallback={plain}>
       <Suspense fallback={plain}>
-        {format === "md" ? <MarkdownPreview text={text} truncated={truncated} /> :
-          <Source text={text} format={format} truncated={truncated} />}
+        {format === "md" ? (
+          <MarkdownPreview text={text} truncated={truncated} />
+        ) : (
+          <Source text={text} format={format} truncated={truncated} />
+        )}
       </Suspense>
     </PreviewBoundary>
   );

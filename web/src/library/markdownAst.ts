@@ -2,8 +2,7 @@ import type {
   Definition,
   FootnoteDefinition,
   Heading,
-  Node,
-  Parent,
+  Nodes,
   Root,
 } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -32,13 +31,13 @@ export type ParsedMarkdown = {
   footnoteNumbers: Map<string, number>;
 };
 
-export function plainNodeText(node: Node): string {
+export function plainNodeText(node: Nodes): string {
   if ("value" in node && typeof node.value === "string") {
     return node.type === "html" ? "" : node.value;
   }
   if ("alt" in node && typeof node.alt === "string") return node.alt;
-  if ("children" in node && Array.isArray(node.children)) {
-    return (node as Parent).children.map(plainNodeText).join("");
+  if ("children" in node) {
+    return node.children.map(plainNodeText).join("");
   }
   return "";
 }
@@ -49,40 +48,36 @@ type Collector = {
   slugCounts: Map<string, number>;
   definitions: Map<string, Definition>;
   footnoteDefs: Map<string, FootnoteDefinition>;
-  footnoteOrder: string[];
+  footnoteOrder: Set<string>;
 };
 
 function registerHeading(node: Heading, state: Collector) {
   const text = plainNodeText(node).trim();
   const base = slugifyHeading(text);
-  const count = (state.slugCounts.get(base) ?? 0) + 1;
+  let count = state.slugCounts.get(base) ?? 1;
+  let id = base;
+  while (state.slugCounts.has(id)) id = `${base}-${++count}`;
   state.slugCounts.set(base, count);
-  const id = count === 1 ? base : `${base}-${count}`;
+  if (id !== base) state.slugCounts.set(id, 1);
   state.headingIds.set(node, id);
   state.headings.push({ id, depth: node.depth, text: text || id });
 }
 
-function recordFootnoteRef(identifier: string, state: Collector) {
-  const key = identifier.toLowerCase();
-  if (!state.footnoteOrder.includes(key)) state.footnoteOrder.push(key);
-}
-
-function visitNode(node: Node, state: Collector) {
-  if (node.type === "heading") registerHeading(node as Heading, state);
+function visitNode(node: Nodes, state: Collector) {
+  if (node.type === "heading") registerHeading(node, state);
   else if (node.type === "definition") {
-    const def = node as Definition;
+    const def = node;
     const key = def.identifier.toLowerCase();
     if (!state.definitions.has(key)) state.definitions.set(key, def);
   } else if (node.type === "footnoteDefinition") {
-    const def = node as FootnoteDefinition;
+    const def = node;
     const key = def.identifier.toLowerCase();
     if (!state.footnoteDefs.has(key)) state.footnoteDefs.set(key, def);
   } else if (node.type === "footnoteReference") {
-    const ref = node as { identifier: string };
-    recordFootnoteRef(ref.identifier, state);
+    state.footnoteOrder.add(node.identifier.toLowerCase());
   }
-  if ("children" in node && Array.isArray(node.children)) {
-    for (const child of (node as Parent).children) visitNode(child, state);
+  if ("children" in node) {
+    for (const child of node.children) visitNode(child, state);
   }
 }
 
@@ -117,7 +112,7 @@ export function parseMarkdown(text: string): ParsedMarkdown {
     slugCounts: new Map(),
     definitions: new Map(),
     footnoteDefs: new Map(),
-    footnoteOrder: [],
+    footnoteOrder: new Set(),
   };
   visitNode(tree, state);
   const { footnotes, footnoteNumbers } = buildFootnotes(state);

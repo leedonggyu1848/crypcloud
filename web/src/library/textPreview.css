@@ -92,6 +92,10 @@
   --gutter: 3.9em;
 }
 
+.modal .code-view[data-digits="6"] {
+  --gutter: 5.3em;
+}
+
 .modal .code-view[data-digits="5"] {
   --gutter: 4.6em;
 }
@@ -472,7 +476,7 @@
 }
 
 .tok-keyword,
-.tok-controlKeyword,
+[class~="tok-controlKeyword"],
 .tok-modifier {
   color: var(--tok-keyword);
 }
@@ -490,20 +494,20 @@
   color: var(--tok-number);
 }
 
-.tok-typeName,
-.tok-className,
+[class~="tok-typeName"],
+[class~="tok-className"],
 .tok-namespace,
-.tok-macroName {
+[class~="tok-macroName"] {
   color: var(--tok-type);
 }
 
-.tok-propertyName,
-.tok-attributeName,
-.tok-labelName {
+[class~="tok-propertyName"],
+[class~="tok-attributeName"],
+[class~="tok-labelName"] {
   color: var(--tok-property);
 }
 
-.tok-variableName {
+[class~="tok-variableName"] {
   color: var(--tok-variable);
 }
 
@@ -512,7 +516,7 @@
 }
 
 .tok-operator,
-.tok-tagName {
+[class~="tok-tagName"] {
   color: var(--tok-operator);
 }
 

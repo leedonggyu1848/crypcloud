@@ -39,9 +39,10 @@ function raceWithTimeout(
   work: Promise<HighlightResult>,
   fallbackText: string,
 ): Promise<HighlightResult> {
+  const startedBy = rawWorker;
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
-      resetWorker();
+      if (rawWorker === startedBy) resetWorker();
       resolve({
         lines: splitPlainLines(fallbackText),
         highlighted: false,
@@ -51,7 +52,7 @@ function raceWithTimeout(
     work
       .then((result) => {
         clearTimeout(timer);
-        resolve(result);
+        return resolve(result);
       })
       .catch(() => {
         clearTimeout(timer);
@@ -78,8 +79,7 @@ export async function highlightAsync(
   }
   const worker = getWorker();
   if (!worker) {
-    const { highlightText } = await import("./highlight");
-    return highlightText(normalized, format);
+    return { lines: splitPlainLines(normalized), highlighted: false };
   }
   return raceWithTimeout(worker.highlight(normalized, format), normalized);
 }

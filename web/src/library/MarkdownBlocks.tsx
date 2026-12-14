@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import type {
-  BlockContent,
-  Code,
-  DefinitionContent,
+  RootContent,
   Heading,
   List,
   ListItem,
@@ -13,8 +11,6 @@ import type {
 import type { FootnoteEntry } from "./markdownAst";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { MarkdownInline, type MarkdownRenderContext } from "./MarkdownInline";
-
-type MarkdownChild = BlockContent | DefinitionContent;
 
 function HeadingNode({
   node,
@@ -129,7 +125,7 @@ function BlockNode({
   node,
   ctx,
 }: {
-  node: MarkdownChild;
+  node: RootContent;
   ctx: MarkdownRenderContext;
 }): ReactNode {
   if (node.type === "heading") return <HeadingNode node={node} ctx={ctx} />;
@@ -149,12 +145,7 @@ function BlockNode({
   }
   if (node.type === "list") return <ListNode node={node} ctx={ctx} />;
   if (node.type === "code") {
-    return (
-      <MarkdownCodeBlock
-        code={(node as Code).value}
-        lang={(node as Code).lang}
-      />
-    );
+    return <MarkdownCodeBlock code={node.value} lang={node.lang} />;
   }
   if (node.type === "thematicBreak") return <hr />;
   if (node.type === "table") return <TableNode node={node} ctx={ctx} />;
@@ -166,7 +157,7 @@ export function MarkdownBlocks({
   nodes,
   ctx,
 }: {
-  nodes: MarkdownChild[];
+  nodes: RootContent[];
   ctx: MarkdownRenderContext;
 }) {
   return (

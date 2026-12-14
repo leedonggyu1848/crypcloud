@@ -14,7 +14,6 @@ export type ImageTarget =
   | { kind: "blocked" };
 
 const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
-const ALLOWED_IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
 const SAFE_DATA_IMAGE =
   /^data:image\/(png|jpeg|jpg|gif|webp|avif)(?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*;base64,[A-Za-z0-9+/=\s]+$/i;
 
@@ -74,7 +73,7 @@ export function classifyLinkUrl(raw: string | null | undefined): LinkTarget {
 
 /**
  * Classifies a Markdown image URL. Safe raster `data:` URIs within
- * `DATA_IMAGE_LIMIT` render inline; `http:`/`https:` URLs are deferred behind
+ * `DATA_IMAGE_LIMIT` render inline; `https:` URLs are deferred behind
  * explicit user consent; SVG data URIs, relative paths, and unsafe schemes are
  * blocked.
  */
@@ -87,7 +86,12 @@ export function classifyImageUrl(raw: string | null | undefined): ImageTarget {
     return { kind: "data", src: cleaned };
   }
   const parsed = parseUrl(cleaned);
-  if (!parsed || !ALLOWED_IMAGE_PROTOCOLS.has(parsed.protocol)) {
+  if (
+    !parsed ||
+    parsed.protocol !== "https:" ||
+    parsed.username ||
+    parsed.password
+  ) {
     return { kind: "blocked" };
   }
   return { kind: "external", src: parsed.href, host: parsed.host };

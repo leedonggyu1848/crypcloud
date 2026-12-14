@@ -24,6 +24,7 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
     let cancelled = false;
     void highlightAsync(code, format).then((result) => {
       if (!cancelled) setState({ key: requestKey, lines: result.lines });
+      return result;
     });
     return () => {
       cancelled = true;

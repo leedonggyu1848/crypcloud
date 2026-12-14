@@ -1,9 +1,10 @@
+import type { StreamLanguage } from "@codemirror/language";
 import type { Parser } from "@lezer/common";
 
 type ParserLoader = () => Promise<Parser>;
 
 const loadLegacy = <T extends string>(
-  loader: () => Promise<Record<T, Parameters<typeof import("@codemirror/language").StreamLanguage.define>[0]>>,
+  loader: () => Promise<Record<T, Parameters<typeof StreamLanguage.define>[0]>>,
   exportName: T,
 ): ParserLoader => {
   return async () => {
@@ -17,20 +18,20 @@ const loadLegacy = <T extends string>(
 
 const PARSER_LOADERS: Record<string, ParserLoader> = {
   js: () =>
-    import("@codemirror/lang-javascript").then((m) =>
-      m.javascript().language.parser,
+    import("@codemirror/lang-javascript").then(
+      (m) => m.javascript().language.parser,
     ),
   jsx: () =>
-    import("@codemirror/lang-javascript").then((m) =>
-      m.javascript({ jsx: true }).language.parser,
+    import("@codemirror/lang-javascript").then(
+      (m) => m.javascript({ jsx: true }).language.parser,
     ),
   ts: () =>
-    import("@codemirror/lang-javascript").then((m) =>
-      m.javascript({ typescript: true }).language.parser,
+    import("@codemirror/lang-javascript").then(
+      (m) => m.javascript({ typescript: true }).language.parser,
     ),
   tsx: () =>
-    import("@codemirror/lang-javascript").then((m) =>
-      m.javascript({ typescript: true, jsx: true }).language.parser,
+    import("@codemirror/lang-javascript").then(
+      (m) => m.javascript({ typescript: true, jsx: true }).language.parser,
     ),
   py: () =>
     import("@codemirror/lang-python").then((m) => m.python().language.parser),
@@ -55,12 +56,12 @@ const PARSER_LOADERS: Record<string, ParserLoader> = {
   jsonl: () =>
     import("@codemirror/lang-json").then((m) => m.json().language.parser),
   jsonc: () =>
-    import("@codemirror/lang-javascript").then((m) =>
-      m.javascript().language.parser,
+    import("@codemirror/lang-javascript").then(
+      (m) => m.javascript().language.parser,
     ),
   json5: () =>
-    import("@codemirror/lang-javascript").then((m) =>
-      m.javascript().language.parser,
+    import("@codemirror/lang-javascript").then(
+      (m) => m.javascript().language.parser,
     ),
   yaml: () =>
     import("@codemirror/lang-yaml").then((m) => m.yaml().language.parser),
@@ -76,8 +77,8 @@ const PARSER_LOADERS: Record<string, ParserLoader> = {
   xml: () =>
     import("@codemirror/lang-xml").then((m) => m.xml().language.parser),
   md: () =>
-    import("@codemirror/lang-markdown").then((m) =>
-      m.markdown().language.parser,
+    import("@codemirror/lang-markdown").then(
+      (m) => m.markdown().language.parser,
     ),
   diff: loadLegacy(() => import("@codemirror/legacy-modes/mode/diff"), "diff"),
 };

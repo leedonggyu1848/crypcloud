@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type {
   FootnoteReference,
   ImageReference,
@@ -24,7 +24,6 @@ function MarkdownImage({
   alt: string;
   title?: string | null;
 }) {
-  const [loaded, setLoaded] = useState(false);
   const target = classifyImageUrl(url);
 
   if (target.kind === "data") {
@@ -38,24 +37,20 @@ function MarkdownImage({
     );
   }
   if (target.kind === "external") {
-    if (loaded) {
-      return (
-        <img
-          className="md-image"
-          src={target.src}
-          alt={alt}
-          title={title ?? undefined}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-        />
-      );
-    }
     return (
       <span className="md-image-placeholder">
         <span>
           외부 이미지 ({target.host}){alt ? `: ${alt}` : ""}
         </span>
-        <button type="button" onClick={() => setLoaded(true)}>
+        <small>새 탭에서 열면 외부 서버에 IP 주소가 전달됩니다.</small>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            window.open(target.src, "_blank", "noopener,noreferrer");
+          }}
+        >
           이미지 불러오기
         </button>
       </span>
@@ -179,11 +174,23 @@ function renderFormattedInline(
 ): ReactNode | undefined {
   if (node.type === "text") return node.value;
   if (node.type === "strong")
-    return <strong><MarkdownInline nodes={node.children} ctx={ctx} /></strong>;
+    return (
+      <strong>
+        <MarkdownInline nodes={node.children} ctx={ctx} />
+      </strong>
+    );
   if (node.type === "emphasis")
-    return <em><MarkdownInline nodes={node.children} ctx={ctx} /></em>;
+    return (
+      <em>
+        <MarkdownInline nodes={node.children} ctx={ctx} />
+      </em>
+    );
   if (node.type === "delete")
-    return <del><MarkdownInline nodes={node.children} ctx={ctx} /></del>;
+    return (
+      <del>
+        <MarkdownInline nodes={node.children} ctx={ctx} />
+      </del>
+    );
   if (node.type === "inlineCode")
     return <code className="md-inline-code">{node.value}</code>;
   if (node.type === "break") return <br />;
