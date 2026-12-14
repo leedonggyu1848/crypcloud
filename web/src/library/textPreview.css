@@ -1,0 +1,610 @@
+.modal:has(.text-preview) {
+  width: min(92vw, 960px);
+}
+
+.text-preview {
+  --tok-comment: light-dark(#6a737d, #8b949e);
+  --tok-keyword: light-dark(#b91c1c, #ff8b82);
+  --tok-string: light-dark(#0f766e, #7ee787);
+  --tok-number: light-dark(#1d4ed8, #79c0ff);
+  --tok-type: light-dark(#7c3aed, #d2a8ff);
+  --tok-property: light-dark(#0369a1, #79c0ff);
+  --tok-variable: light-dark(#1f2937, #e6edf3);
+  --tok-definition: light-dark(#6d28d9, #d2a8ff);
+  --tok-operator: light-dark(#b45309, #ffa657);
+  --tok-meta: light-dark(#6b7280, #a5d6ff);
+  --tok-inserted: light-dark(#15803d, #7ee787);
+  --tok-inserted-bg: light-dark(#dcfce7, #123322);
+  --tok-deleted: light-dark(#b91c1c, #ffa198);
+  --tok-deleted-bg: light-dark(#fee2e2, #3b171b);
+  --tok-col-0: light-dark(#0369a1, #79c0ff);
+  --tok-col-1: light-dark(#0f766e, #68e5bf);
+  --tok-col-2: light-dark(#b45309, #ffd095);
+  --tok-col-3: light-dark(#7c3aed, #d2a8ff);
+  --tok-col-4: light-dark(#be123c, #ff9bb3);
+  --tok-col-5: light-dark(#3f6212, #a5e87a);
+  --tok-log-error: light-dark(#b91c1c, #ff7b72);
+  --tok-log-warn: light-dark(#b45309, #f2cc60);
+  --tok-log-info: light-dark(#0369a1, #79c0ff);
+  --tok-log-debug: light-dark(#6b7280, #8b949e);
+
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.text-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.text-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--active);
+  color: var(--mint);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.text-preview-modes {
+  display: flex;
+  gap: 6px;
+}
+
+.text-preview-bar button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.text-preview-notice {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.modal .code-view {
+  --gutter: 3.2em;
+
+  margin: 0;
+  padding: 12px 14px 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  max-height: 65dvh;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+
+.modal .code-view[data-digits="4"] {
+  --gutter: 3.9em;
+}
+
+.modal .code-view[data-digits="5"] {
+  --gutter: 4.6em;
+}
+
+.modal .code-view.code-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-view code {
+  display: inline-block;
+  min-width: 100%;
+}
+
+.code-view.code-wrap code {
+  display: block;
+}
+
+.code-line {
+  display: block;
+  position: relative;
+  padding-left: calc(var(--gutter) + 1em);
+  min-height: 1.55em;
+}
+
+.code-line::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: var(--gutter);
+  padding-right: 0.7em;
+  text-align: right;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+  user-select: none;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.markdown-preview .code-preview .text-preview-bar {
+  justify-content: flex-end;
+}
+
+.markdown-preview .code-preview .text-preview-badge {
+  display: none;
+}
+
+.md-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-height: 68dvh;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.md-toc {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.md-toc-title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.md-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.md-toc li[data-level="1"] {
+  padding-left: 12px;
+}
+
+.md-toc li[data-level="2"] {
+  padding-left: 24px;
+}
+
+.md-toc li[data-level="3"] {
+  padding-left: 36px;
+}
+
+.md-toc li[data-level="4"] {
+  padding-left: 48px;
+}
+
+.md-toc button {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  padding: 4px 6px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+  white-space: normal;
+}
+
+.md-toc button:hover {
+  color: var(--mint);
+  background: var(--active);
+}
+
+.md-body {
+  min-width: 0;
+  color: var(--text);
+  line-height: 1.7;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.md-body :is(h1, h2, h3, h4, h5, h6) {
+  display: block;
+  margin: 10px 0 2px;
+  font-weight: 650;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+
+.md-body h1 {
+  font-size: 1.6em;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.md-body h2 {
+  font-size: 1.35em;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.md-body h3 {
+  font-size: 1.15em;
+}
+
+.md-body p {
+  margin: 0;
+  color: var(--text);
+}
+
+.md-body a {
+  color: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.md-anchor-link {
+  display: inline;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: normal;
+}
+
+.md-anchor-link:hover {
+  background: none;
+}
+
+.md-link-disabled {
+  color: var(--muted);
+}
+
+.md-body blockquote {
+  margin: 0;
+  padding: 6px 14px;
+  border-left: 3px solid var(--mint);
+  background: var(--bg);
+  border-radius: 0 8px 8px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.md-body :is(ul, ol) {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 4px;
+}
+
+.md-body ul {
+  list-style: disc;
+}
+
+.md-body ol {
+  list-style: decimal;
+}
+
+.md-task-item {
+  list-style: none;
+  margin-left: -22px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.md-body .md-task-box {
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+  padding: 0;
+  flex: none;
+  accent-color: var(--mint);
+}
+
+.md-task-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.md-body hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 6px 0;
+}
+
+.md-inline-code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.md-code-block {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.md-code-lang {
+  display: block;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.modal .md-pre {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 45dvh;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre;
+  word-break: normal;
+}
+
+.md-code-line {
+  display: block;
+  min-height: 1.55em;
+}
+
+.md-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.md-body :is(th, td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  text-align: left;
+}
+
+.md-body :is(th, td):last-child {
+  border-right: 0;
+}
+
+.md-body tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.md-body thead th {
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.md-body .md-align-left {
+  text-align: left;
+}
+
+.md-body .md-align-center {
+  text-align: center;
+}
+
+.md-body .md-align-right {
+  text-align: right;
+}
+
+.modal .md-image {
+  width: auto;
+  max-width: 100%;
+  max-height: 55dvh;
+  border-radius: 8px;
+}
+
+.md-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.md-image-placeholder button {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.md-image-blocked {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.md-fn-ref,
+.md-fn-back {
+  display: inline;
+  border: 0;
+  padding: 0 3px;
+  background: none;
+  color: var(--mint);
+  font-size: 12px;
+}
+
+.md-fn-ref:hover,
+.md-fn-back:hover {
+  background: var(--active);
+}
+
+.md-footnotes {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.md-fn-body {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Syntax token colors (Lezer classHighlighter + custom CSV/TSV/log tokens) */
+.tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.tok-keyword,
+.tok-controlKeyword,
+.tok-modifier {
+  color: var(--tok-keyword);
+}
+
+.tok-string,
+.tok-string2,
+.tok-regexp {
+  color: var(--tok-string);
+}
+
+.tok-number,
+.tok-bool,
+.tok-atom,
+.tok-null {
+  color: var(--tok-number);
+}
+
+.tok-typeName,
+.tok-className,
+.tok-namespace,
+.tok-macroName {
+  color: var(--tok-type);
+}
+
+.tok-propertyName,
+.tok-attributeName,
+.tok-labelName {
+  color: var(--tok-property);
+}
+
+.tok-variableName {
+  color: var(--tok-variable);
+}
+
+.tok-definition {
+  color: var(--tok-definition);
+}
+
+.tok-operator,
+.tok-tagName {
+  color: var(--tok-operator);
+}
+
+.tok-meta,
+.tok-heading {
+  color: var(--tok-meta);
+}
+
+.tok-heading {
+  font-weight: 650;
+}
+
+.tok-strong {
+  font-weight: 700;
+}
+
+.tok-emphasis {
+  font-style: italic;
+}
+
+.tok-link,
+.tok-url {
+  color: var(--mint);
+}
+
+.tok-inserted {
+  color: var(--tok-inserted);
+  background: var(--tok-inserted-bg);
+}
+
+.tok-deleted {
+  color: var(--tok-deleted);
+  background: var(--tok-deleted-bg);
+}
+
+.tok-invalid {
+  text-decoration: wavy underline var(--tok-deleted);
+}
+
+.tok-col-0 {
+  color: var(--tok-col-0);
+}
+
+.tok-col-1 {
+  color: var(--tok-col-1);
+}
+
+.tok-col-2 {
+  color: var(--tok-col-2);
+}
+
+.tok-col-3 {
+  color: var(--tok-col-3);
+}
+
+.tok-col-4 {
+  color: var(--tok-col-4);
+}
+
+.tok-col-5 {
+  color: var(--tok-col-5);
+}
+
+.tok-log-error {
+  color: var(--tok-log-error);
+  font-weight: 700;
+}
+
+.tok-log-warn {
+  color: var(--tok-log-warn);
+  font-weight: 650;
+}
+
+.tok-log-info {
+  color: var(--tok-log-info);
+  font-weight: 600;
+}
+
+.tok-log-debug {
+  color: var(--tok-log-debug);
+}
+
+@media (width >= 760px) {
+  .md-layout:has(.md-toc) {
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .md-toc {
+    position: sticky;
+    top: 0;
+    max-height: 64dvh;
+    overflow: auto;
+  }
+}
