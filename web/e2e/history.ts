@@ -127,7 +127,8 @@ async function raceTabs(page: Page) {
     const name = loser === page ? "secret.txt" : "암호화된 파일";
     await loser
       .getByRole("article")
-      .filter({ hasText: "4 MiB" })
+      .filter({ hasText: name === "secret.txt" ? "4 MiB" : "크기 잠김" })
+      .first()
       .getByRole("button", { name, exact: true })
       .click();
     await loser.getByText("이전 버전", { exact: true }).click();

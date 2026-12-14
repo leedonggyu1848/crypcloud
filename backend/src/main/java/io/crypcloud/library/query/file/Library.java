@@ -38,6 +38,7 @@ public class Library {
             Mode mode,
             long size,
             String mime,
+            String sealedInfo,
             boolean thumbnail,
             OffsetDateTime modified,
             OffsetDateTime trashed,

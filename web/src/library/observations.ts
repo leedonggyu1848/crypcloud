@@ -2,6 +2,7 @@ import { activeAccount } from "../api/http";
 import type { Item, Library } from "../api/schemas";
 import { sha } from "../shared/binary";
 import { highWater, MetadataConflict } from "../shared/highWater";
+import { openInfo } from "../vault/original";
 import { openNames } from "./names";
 
 export type Scope = { account: string; vaultId: string; opened: boolean };
@@ -51,6 +52,7 @@ export async function observeLibrary(
   previous?: {
     data: Pick<Library, "vaultId" | "files">;
     names: Map<string, string>;
+    files: Item[];
   },
 ) {
   if (scope.vaultId !== data.vaultId) throw new MetadataConflict();
@@ -67,8 +69,25 @@ export async function observeLibrary(
   const received = data.files.filter(
     (file, i) => file !== previous?.data.files[i],
   );
+  const files: Item[] = data.files.slice();
+  if (scope.opened) {
+    for (let i = 0; i < files.length; i += 32) {
+      signal.throwIfAborted();
+      await Promise.all(
+        files.slice(i, i + 32).map(async (file, j) => {
+          if (file.mode !== "ENCRYPTED" || file.sealedInfo == null) return;
+          if (file === previous?.data.files[i + j]) {
+            files[i + j] = previous.files[i + j]!;
+            return;
+          }
+          const info = await openInfo(file.version, file.size, file.sealedInfo);
+          files[i + j] = { ...file, storedSize: file.size, ...info };
+        }),
+      );
+    }
+  }
   await compare(scope, received, "observe", signal);
-  return result;
+  return { ...result, files };
 }
 
 export function requireFiles(scope: Scope, files: Item[], signal: AbortSignal) {

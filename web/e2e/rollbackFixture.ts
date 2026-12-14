@@ -45,6 +45,7 @@ function fileRoutes(server: Server, original: Item) {
         .parse(request.postDataJSON()).name;
       return route.fulfill({ json: { id: version, entryId: id } });
     }
+    if (path === "/api/uploads/" + version + "/parts/0") return ok();
     if (path.endsWith("/commit")) {
       const { encryptedName } = z
         .object({ encryptedName: z.string().optional() })

@@ -30,7 +30,7 @@ export async function verifyRename(page: Page, initial: Item) {
   await other.goto(page.url());
   await other
     .getByRole("article")
-    .filter({ hasText: "4 MiB" })
+    .filter({ hasText: "크기 잠김" })
     .getByRole("button", { name: "암호화된 파일", exact: true })
     .click();
   const changed = await rename("secret.txt", "label.txt");
@@ -43,7 +43,7 @@ export async function verifyRename(page: Page, initial: Item) {
   expect(changed.metadataId).toBeTruthy();
   expect(changed.metadataId).not.toBe(initial.metadataId);
   expect(changed.metadataRevision).toBe((initial.metadataRevision ?? 0) + 1);
-  expect(changed.name).toMatch(/^d1\./);
+  expect(changed.name).toMatch(/^d2\./);
   expect(changed.name).not.toContain("label.txt");
   await page.evaluate(() =>
     Reflect.deleteProperty(window, "showSaveFilePicker"),

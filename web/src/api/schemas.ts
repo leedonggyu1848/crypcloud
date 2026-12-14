@@ -21,6 +21,7 @@ const item = z
     mode: z.enum(["PLAIN", "ENCRYPTED"]),
     size: count,
     mime: z.string(),
+    sealedInfo: z.string().nullable().optional(),
     thumbnail: z.boolean(),
     modified: z.string(),
     trashed: z.string().nullable(),
@@ -46,7 +47,7 @@ export const snapshotSchema = z.object({
   files: z.array(item),
 });
 export type Library = z.infer<typeof snapshotSchema>;
-export type Item = z.infer<typeof item>;
+export type Item = z.infer<typeof item> & { storedSize?: number };
 export type Folder = z.infer<typeof folder> & {
   nameState?: "opened" | "pending" | "failed";
 };

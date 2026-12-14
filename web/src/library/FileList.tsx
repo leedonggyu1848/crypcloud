@@ -14,7 +14,7 @@ import {
   Ellipsis,
 } from "lucide-react";
 import { category, fileBadges } from "./sections";
-import { size, type View } from "./library";
+import { fileSize, type View } from "./library";
 import * as api from "../api/generated/client";
 type ListState = ReturnType<typeof listProps>;
 function TrashFolder({
@@ -217,7 +217,7 @@ function FileRow({ f, state }: { f: View; state: ListState }) {
         </button>
         <Location parent={f.folderId} state={state} />
       </div>
-      <small>{size(f.size)}</small>
+      <small>{fileSize(f)}</small>
       {!grid && (
         <small className="date">
           {new Date(f.modified).toLocaleDateString("ko")}

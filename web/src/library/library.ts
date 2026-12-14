@@ -8,6 +8,12 @@ export const useLayout = create<{ compact: boolean; grid: boolean }>(() => ({
   compact: false,
   grid: false,
 }));
+export function infoLocked(file: Item) {
+  return file.sealedInfo != null && file.storedSize === undefined;
+}
+export function fileSize(file: Item) {
+  return infoLocked(file) ? "크기 잠김" : size(file.size);
+}
 export function size(bytes: number) {
   const scale = Math.min(
     4,

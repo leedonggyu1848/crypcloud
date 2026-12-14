@@ -47,7 +47,8 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   const original = api.files.find((f) => f.mode === "ENCRYPTED");
   if (!original || !src) throw Error("Missing upload");
   expect(original.name).not.toContain("secret.txt");
-  if (!process.env.E2E_CAPTURE) await verifyVaultSearch(page, api, original);
+  if (!process.env.E2E_CAPTURE)
+    await verifyVaultSearch(page, api, original, content.length);
   for (const path of [src, "/api/versions/" + original.version + "/parts/0"]) {
     expect((await request.get(url + path)).status()).toBe(401);
     expect((await page.request.get(url + path)).status()).toBe(200);

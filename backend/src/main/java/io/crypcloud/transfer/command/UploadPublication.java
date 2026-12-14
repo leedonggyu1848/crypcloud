@@ -74,7 +74,7 @@ class UploadPublication {
                 o.cancel(Instant.now());
                 return false;
             }
-        } else if (!publishOriginal(o, encryptedName)) return false;
+        } else if (!publishOriginal(o, manifest, encryptedName)) return false;
         o.activate(manifest);
         if (o.sourceId() != null)
             events.collect(
@@ -83,10 +83,21 @@ class UploadPublication {
         return true;
     }
 
-    private boolean publishOriginal(Original o, String encryptedName) {
-        if (o.mode() == Mode.ENCRYPTED && encryptedName != null) {
+    private static void validateEncrypted(Original o, String manifest, String encryptedName) {
+        if (manifest.startsWith("m2.")) {
+            long bytes = o.sizeBytes();
+            long unit = bytes <= 1048576 ? 65536 : 1048576;
+            require(bytes > 0 && bytes % unit == 0);
+            require(manifest.length() > 585 && manifest.charAt(584) == '.');
+            require(DisplayName.valid(encryptedName, "u2." + o.id() + "."));
+        } else if (encryptedName != null) {
             require(DisplayName.valid(encryptedName, "u1." + o.id() + "."));
-        } else {
+        }
+    }
+
+    private boolean publishOriginal(Original o, String manifest, String encryptedName) {
+        if (o.mode() == Mode.ENCRYPTED) validateEncrypted(o, manifest, encryptedName);
+        if (o.mode() != Mode.ENCRYPTED || encryptedName == null) {
             // V8 uploads may already have a sealed name from begin.
             require(encryptedName == null && !o.name().isBlank());
         }

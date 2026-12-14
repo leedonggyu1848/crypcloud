@@ -141,3 +141,34 @@ it("checks newly fetched rows but does not re-observe cached cursor pages", asyn
     observeLibrary(scope, data({ ...file }, second), signal, previous),
   ).rejects.toThrow(MetadataConflict);
 });
+
+it("keeps decrypted metadata out of locked results and the query cache", async () => {
+  const row = {
+    ...file,
+    sealedInfo: "x".repeat(581),
+    size: 65536,
+    mime: "application/octet-stream",
+  };
+  const source = data(row);
+  const header = JSON.stringify({
+    padding: 1,
+    size: 5,
+    mime: "image/png",
+  }).padEnd(384);
+  open.mockResolvedValueOnce("a").mockResolvedValueOnce(header);
+  const result = await observeLibrary(scope, source, signal);
+  expect(result.files[0]).toMatchObject({
+    size: 5,
+    storedSize: 65536,
+    mime: "image/png",
+  });
+  expect(row.size).toBe(65536);
+  const append = await observeLibrary(scope, data(row), signal, {
+    ...result,
+    data: source,
+  });
+  expect(append.files[0]).toBe(result.files[0]);
+  const closed = await observeLibrary(locked, source, signal);
+  expect(closed.files[0]).toBe(row);
+  expect(open).toHaveBeenCalledTimes(2);
+});

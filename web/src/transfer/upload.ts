@@ -1,3 +1,5 @@
+import { paddedSize, packName } from "../vault/padding";
+import { binaryMime, sealManifest, uploadInfo } from "../vault/original";
 import { pipeline } from "./pipeline";
 import { transfer } from "comlink";
 import * as api from "../api/generated/client";
@@ -18,9 +20,10 @@ export async function upload(
   onResumable?: () => void,
   beforeCommit?: () => Promise<void>,
 ) {
+  if (secure) packName(file.name);
   return withCheckpoint(
     file,
-    [vaultId, folderId, secure, replace?.id, replace?.revision],
+    [vaultId, folderId, secure ? "m2" : false, replace?.id, replace?.revision],
     signal,
     CHUNK,
     sha,
@@ -112,7 +115,7 @@ async function sendFile(
   beforeCommit?: () => Promise<void>,
 ) {
   const mode = secure ? "ENCRYPTED" : "PLAIN";
-  const mime = uploadMime(file);
+  const { mime, size } = uploadInfo(file, secure);
   const previous = checkpoint
     ? await recover(checkpoint, signal, vaultId)
     : undefined;
@@ -122,14 +125,9 @@ async function sendFile(
   }
   const ticket =
     previous ??
-    (await beginUpload(
-      file,
-      { folderId, mode, mime, size: file.size },
-      signal,
-      replace,
-    ));
+    (await beginUpload(file, { folderId, mode, mime, size }, signal, replace));
   const { version, entryId } = ticket;
-  const count = Math.ceil(file.size / CHUNK);
+  const count = Math.ceil(size / CHUNK);
   const { salt, first, ranges, persist } = plan(
     signal,
     previous,
@@ -150,17 +148,16 @@ async function sendFile(
       progress,
       persist,
     });
-    const text = JSON.stringify({
-      version,
-      mode,
-      mime,
-      size: file.size,
-      salt,
-      ranges,
-    });
     const body = secure
-      ? await sealUpload(entryId, version, file.name, text)
-      : { manifest: text };
+      ? await sealUpload(
+          entryId,
+          version,
+          file,
+          JSON.stringify({ salt, ranges }),
+        )
+      : {
+          manifest: JSON.stringify({ version, mode, mime, size, salt, ranges }),
+        };
     await beforeCommit?.();
     signal.throwIfAborted();
     stage = "commit";
@@ -176,13 +173,18 @@ async function sendFile(
 async function sealUpload(
   entryId: string | undefined,
   version: string,
-  name: string,
+  file: File,
   text: string,
 ) {
   if (!entryId) throw Error("파일 ID 없음");
   return {
-    manifest: await keys().seal("manifest/" + version, text),
-    encryptedName: await keys().sealDisplay(entryId, version, name),
+    manifest: await sealManifest(
+      version,
+      file.size,
+      file.type || binaryMime,
+      text,
+    ),
+    encryptedName: await keys().sealDisplay(entryId, version, file.name),
   };
 }
 
@@ -245,7 +247,7 @@ async function sendParts({
       const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
       const digest = await sha(raw);
       const bytes = secure
-        ? await keys().part("encrypt", version, salt, i, transfer(raw, [raw]))
+        ? await encryptPart(version, salt, i, raw, file.size)
         : raw;
       return { bytes, digest };
     },
@@ -262,6 +264,15 @@ async function sendParts({
   );
 }
 
-function uploadMime(file: File) {
-  return file.type || "application/octet-stream";
+function encryptPart(
+  version: string,
+  salt: string,
+  i: number,
+  raw: ArrayBuffer,
+  size: number,
+) {
+  const length = Math.min(CHUNK, paddedSize(size) - i * CHUNK);
+  const data = raw.byteLength === length ? raw : new ArrayBuffer(length);
+  if (data !== raw) new Uint8Array(data).set(new Uint8Array(raw));
+  return keys().part("encrypt", version, salt, i, transfer(data, [data]));
 }

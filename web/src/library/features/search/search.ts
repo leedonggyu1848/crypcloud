@@ -1,3 +1,4 @@
+import { infoLocked } from "../../library";
 import type { Item } from "../../../api/schemas";
 import { category, kinds } from "../../sections";
 
@@ -35,13 +36,15 @@ export const criteria = [
     id: "min",
     label: "최소 크기 (B)",
     input: "number",
-    compile: (value) => (file) => file.size >= Number(value),
+    compile: (value) => (file) =>
+      !infoLocked(file) && file.size >= Number(value),
   },
   {
     id: "max",
     label: "최대 크기 (B)",
     input: "number",
-    compile: (value) => (file) => file.size <= Number(value),
+    compile: (value) => (file) =>
+      !infoLocked(file) && file.size <= Number(value),
   },
   {
     id: "since",

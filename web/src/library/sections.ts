@@ -1,4 +1,5 @@
 import {
+  Lock,
   Folder,
   Film,
   Image,
@@ -37,6 +38,8 @@ const mediaKinds = [
   { id: "image", title: "이미지", icon: Image, prefix: "image/" },
 ];
 export function category(file: Item) {
+  if (file.sealedInfo && file.storedSize === undefined)
+    return { id: "locked", title: "잠김", icon: Lock };
   return (
     mediaKinds.find((kind) => file.mime.startsWith(kind.prefix)) ?? documentKind
   );

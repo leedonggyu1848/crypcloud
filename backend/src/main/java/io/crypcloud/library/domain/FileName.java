@@ -10,7 +10,8 @@ public record FileName(String value) {
     }
 
     public static FileName renamed(String value, Mode mode) {
-        if (mode == Mode.ENCRYPTED) Failure.require(DisplayName.valid(value, "d1."));
+        if (mode == Mode.ENCRYPTED)
+            Failure.require(DisplayName.valid(value, "d1.") || DisplayName.valid(value, "d2."));
         return new FileName(value);
     }
 }
