@@ -44,7 +44,7 @@ java -jar backend/build/libs/crypcloud.jar
 
 ## 검증 경로
 
-[CI](.github/workflows/ci.yml)는 웹과 서버 빌드, API 재생성, 브라우저 통합 및 이전 버전 호환성, 인프라 설정을 검사한다. [서버 검증](docs/backend.md), [웹 검증](docs/frontend.md), [미디어 검증](docs/media.md)에 개별 실행 방법을 정리했다.
+[CI](docs/ci.md)는 웹과 서버 빌드, API 재생성, 브라우저 통합 및 이전 버전 호환성, 인프라 설정을 검사한다. [서버 검증](docs/backend.md), [웹 검증](docs/frontend.md), [미디어 검증](docs/media.md)에 개별 실행 방법을 정리했다.
 
 ### CI 통합 테스트 재실행
 
