@@ -55,7 +55,7 @@ async function apiFailure(
   throw new PlaybackError("network", error);
 }
 
-async function checked<T>(
+export async function checked<T>(
   signal: AbortSignal,
   visible: Visibility | undefined,
   job: () => Promise<T>,
@@ -111,24 +111,41 @@ async function authenticated<T>(job: () => Promise<T>) {
   }
 }
 
+function bufferCapacity(current: number, length: number, expected: number) {
+  return !current && Number.isSafeInteger(expected) && expected >= length
+    ? expected
+    : Math.min(MAX_PART_BYTES, Math.max(length, current * 2));
+}
+
 async function bounded(response: Response, signal: AbortSignal) {
   const reader = response.body?.getReader();
   if (!reader) throw new PlaybackError("integrity");
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let bytes = new Uint8Array(0);
   let length = 0;
   try {
-    if (Number(response.headers.get("Content-Length")) > MAX_PART_BYTES)
-      throw new PlaybackError("limit");
+    const expected = Number(response.headers.get("Content-Length"));
+    if (expected > MAX_PART_BYTES) throw new PlaybackError("limit");
     for (;;) {
       const { done, value } = await reader.read();
       signal.throwIfAborted();
       if (done) break;
       length += value.byteLength;
       if (length > MAX_PART_BYTES) throw new PlaybackError("limit");
-      chunks.push(value);
+      if (length > bytes.length) {
+        const capacity = bufferCapacity(bytes.length, length, expected);
+        const grown = new Uint8Array(capacity);
+        grown.set(bytes);
+        bytes = grown;
+      }
+      bytes.set(value, length - value.byteLength);
     }
     if (!length) throw new PlaybackError("integrity");
-    return { end: performance.now(), body: new Blob(chunks) };
+    return {
+      end: performance.now(),
+      bytes:
+        length === bytes.length ? bytes.buffer : bytes.buffer.slice(0, length),
+      length,
+    };
   } finally {
     await reader.cancel().catch(() => {});
   }
@@ -248,8 +265,7 @@ export async function loadRendition(
       const response = await send(getPartUrl(copy.id, index), {
         signal: abort,
       });
-      const { end, body } = await bounded(response, abort);
-      const bytes = await body.arrayBuffer();
+      const { end, bytes, length } = await bounded(response, abort);
       if ((await sha(bytes)) !== expected) throw new PlaybackError("integrity");
       abort.throwIfAborted();
       const data = encrypted
@@ -268,7 +284,7 @@ export async function loadRendition(
         generation: measurement.generation,
         id: copy.id,
         index,
-        bytes: body.size,
+        bytes: length,
         elapsedMs: end - start,
       });
       abort.throwIfAborted();

@@ -68,10 +68,27 @@ test("discovery outage uses only an independently verified original", async ({
   }
   expect(originalReads).toBe(0);
   await page.route(listing, (route) => route.fulfill({ status: 503 }));
+  // A native Blob fallback can also decode this small fixture. Check which
+  // source actually reached the player.
+  await page.evaluate(() => {
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (source) => {
+      const url = create(source);
+      if (source instanceof MediaSource)
+        document.documentElement.dataset.mediaSource = url;
+      return url;
+    };
+  });
   await open();
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
     .toBe(180);
+  expect(
+    await player.evaluate(
+      (video: HTMLVideoElement) =>
+        video.src === document.documentElement.dataset.mediaSource,
+    ),
+  ).toBe(true);
   expect(originalReads).toBe(1);
   await page.keyboard.press("Escape");
   await page.route("**" + path + "/parts/0", (route) =>

@@ -48,7 +48,7 @@ export function Preview(state: Pick<WorkspaceState, "item" | "preview">) {
     ) : preview.text != null ? (
       <TextPreview text={preview.text} truncated={preview.truncated} />
     ) : preview.mime.startsWith("video/") ? (
-      <Video key={preview.url} source={preview.url!} onFailure={onFailure} />
+      <Video key={preview.url} source={preview.video!} onFailure={onFailure} />
     ) : (
       <img alt={item?.display} src={preview.url} />
     ))

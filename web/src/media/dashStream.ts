@@ -1,5 +1,5 @@
 import { buildDash } from "./dash";
-import { attachDash } from "./dashBuffer";
+import { attachDash, type Reader } from "./dashBuffer";
 import { retryDashRead } from "./dashRead";
 import type { Stream, StreamEvents as DashEvents } from "./stream";
 import { MAX_PART_BYTES, PlaybackError, type Playback } from "./playback";
@@ -15,7 +15,7 @@ export type DashPlayback = Pick<
 };
 
 async function read(
-  playback: DashPlayback,
+  playback: Reader,
   index: number,
   signal: AbortSignal,
   options?: Observation,
@@ -155,8 +155,8 @@ export async function dashStream(
   return choose?.(selectedId, events);
 }
 
-function streamFor(
-  playback: DashPlayback,
+export function streamFor(
+  playback: Reader,
   plan: DashPlan,
   signal: AbortSignal,
   events?: DashEvents,
@@ -174,7 +174,8 @@ function streamFor(
       plan,
       {
         segment,
-        visible: (s) => playback.visible(s),
+        visible: playback.visible,
+        maxForwardSegments: playback.maxForwardSegments,
         clear: () => playback.clear(),
       },
       signal,

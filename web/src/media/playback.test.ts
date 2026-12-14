@@ -290,3 +290,20 @@ test("cancelling a recheck cannot refresh choices or report a missing copy", asy
   expect(refresh).not.toHaveBeenCalled();
   expect(stream.cachedBytes).toBe(0);
 });
+
+test.each(["1", "3", "10", null])(
+  "streamed bytes are verified at actual length with Content-Length %s",
+  async (size) => {
+    const stream = await loadRendition(item, copy, signal);
+    const body = new ReadableStream({
+      start(controller) {
+        for (const value of data) controller.enqueue(Uint8Array.of(value));
+        controller.close();
+      },
+    });
+    fetcher.mockResolvedValueOnce(
+      new Response(body, { headers: size ? { "Content-Length": size } : {} }),
+    );
+    expect(new Uint8Array(await stream.segment(1, signal))).toEqual(data);
+  },
+);
