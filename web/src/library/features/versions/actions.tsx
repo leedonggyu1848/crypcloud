@@ -4,7 +4,7 @@ import { z } from "zod";
 import { activeAccount, ApiError } from "../../../api/http";
 import { versions, restoreVersion } from "../../../api/generated/client";
 import { fileAction } from "../../featureProps";
-import { size, type View } from "../../library";
+import { fileSize, size, type View } from "../../library";
 const schema = z.array(
   z.object({
     id: z.uuid(),
@@ -14,8 +14,11 @@ const schema = z.array(
     expires: z.string(),
   }),
 );
-function describe(v: Pick<View, "size" | "mode">) {
-  return size(v.size) + " · " + (v.mode === "PLAIN" ? "일반" : "암호화");
+function describe(v: View | z.infer<typeof schema>[number]) {
+  if (v.mode === "PLAIN") return size(v.size) + " · 일반";
+  return (
+    "암호화 · " + ("display" in v ? fileSize(v) : "저장 크기 " + size(v.size))
+  );
 }
 const date = (time: string) => new Date(time).toLocaleString("ko");
 

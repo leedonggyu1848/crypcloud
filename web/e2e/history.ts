@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { snapshotSchema } from "../src/api/schemas.ts";
@@ -63,9 +64,11 @@ export async function verifyHistory(
     const download = page.waitForEvent("download");
     await click("다운로드");
     const bytes = await readFile(await (await download).path());
-    expect(
-      bytes.equals(next === "secret.txt" ? original : Buffer.from(content)),
-    ).toBe(true);
+    const expected = next === "secret.txt" ? original : Buffer.from(content);
+    expect(bytes.length).toBe(expected.length);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+      createHash("sha256").update(expected).digest("hex"),
+    );
     await click(next);
     await click("미리보기");
     await expect(page.locator("pre")).toContainText(content);
@@ -127,7 +130,8 @@ async function raceTabs(page: Page) {
     const name = loser === page ? "secret.txt" : "암호화된 파일";
     await loser
       .getByRole("article")
-      .filter({ hasText: "4 MiB" })
+      .filter({ hasText: name === "secret.txt" ? "4 MiB" : "크기 잠김" })
+      .first()
       .getByRole("button", { name, exact: true })
       .click();
     await loser.getByText("이전 버전", { exact: true }).click();

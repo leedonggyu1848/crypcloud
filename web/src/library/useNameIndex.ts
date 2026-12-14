@@ -9,7 +9,11 @@ import { MetadataConflict } from "../shared/highWater";
 import { ZodError } from "zod";
 import type { useLibrary } from "./useLibrary";
 
-const empty = { names: new Map<string, string>(), failed: new Set<string>() };
+const empty = {
+  files: [] as Library["files"],
+  names: new Map<string, string>(),
+  failed: new Set<string>(),
+};
 type NameSource = Pick<Library, "vaultId" | "files" | "folders">;
 type Resolved<T extends NameSource = Library> = typeof empty & {
   data: T;
@@ -157,7 +161,12 @@ function useSnapshot(
   const complete = useMemo(() => {
     if (!requested || !snapshot || !display || pending) return undefined;
     const { names, failed } = resolved ?? empty;
-    return nameIndex(account, { ...snapshot, folders: display }, names, failed);
+    return nameIndex(
+      account,
+      { ...snapshot, files: resolved!.files, folders: display },
+      names,
+      failed,
+    );
   }, [requested, account, snapshot, resolved, display, pending]);
   const index = useMemo(() => {
     if (!requested) return { status: "idle" } as const;
@@ -251,8 +260,11 @@ function useCheckedPage(
     opened,
   );
   const checked = useMemo(
-    () => (data && display ? { ...data, folders: display } : undefined),
-    [data, display],
+    () =>
+      data && display
+        ? { ...data, files: current!.files, folders: display }
+        : undefined,
+    [data, display, current],
   );
   const validating = source.data !== data;
   const displayOnly =

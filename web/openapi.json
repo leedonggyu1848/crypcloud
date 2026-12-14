@@ -1958,6 +1958,9 @@
             "type": "integer",
             "format": "int64"
           },
+          "sealedInfo": {
+            "type": "string"
+          },
           "size": {
             "type": "integer",
             "format": "int64"

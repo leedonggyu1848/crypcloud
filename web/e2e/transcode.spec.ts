@@ -76,7 +76,7 @@ async function verifyEncrypted(
   expect(item.playback).not.toBe(item.version);
   await verifyDigests(p, item, uploads);
   expect(uploads.get("/api/uploads/" + item.version + "/parts/0")?.length).toBe(
-    original.length + 16,
+    item.size + 16,
   );
   expect(uploads.size).toBe(5);
   expect(leaks).toEqual([]);
@@ -123,7 +123,10 @@ async function verifyDigests(
     expect(description.ok()).toBe(true);
     const { digests } = z
       .object({
-        manifest: z.string().regex(/^[A-Za-z0-9+/]{43}=\.[A-Za-z0-9+/]+=*$/),
+        manifest:
+          id === item.version
+            ? z.string().startsWith("m2." + item.sealedInfo + ".")
+            : z.string().regex(/^[A-Za-z0-9+/]{43}=\.[A-Za-z0-9+/]+=*$/),
         digests: z.array(z.string()).length(count),
       })
       .parse(await description.json());

@@ -27,7 +27,7 @@ export async function verifyResumedUpload(
   await chooser.setInputFiles(key);
   await expect(page.locator('[title="키 잠금"]')).toBeVisible();
   await click("업로드");
-  const content = Buffer.alloc(4194320, 0x61);
+  const content = Buffer.alloc(4194305, 0x61);
   content.write("original content");
   const picture = await page.screenshot();
   let firstParts = 0;

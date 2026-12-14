@@ -21,7 +21,7 @@ import {
 import * as api from "../api/generated/client";
 import KeyPanel from "../vault/KeyPanel";
 
-import { size } from "./library";
+import { fileSize } from "./library";
 
 import { Preview } from "./Preview";
 type DialogState = ReturnType<typeof dialogProps>;
@@ -52,7 +52,7 @@ function FileActions(state: DialogState) {
         <div>
           <strong>{item.display}</strong>
           <div className="flex">
-            <small>{size(item.size)}</small>
+            <small>{fileSize(item)}</small>
             <ProtectionIcon mode={item.mode} />
           </div>
         </div>

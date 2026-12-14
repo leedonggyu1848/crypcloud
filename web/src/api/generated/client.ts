@@ -197,6 +197,7 @@ export interface Item {
   name?: string;
   playback?: string;
   revision?: number;
+  sealedInfo?: string;
   size?: number;
   thumbnail?: boolean;
   trashed?: string;

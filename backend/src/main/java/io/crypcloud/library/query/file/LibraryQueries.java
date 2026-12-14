@@ -84,6 +84,7 @@ public class LibraryQueries {
                                         o.MODE,
                                         o.SIZE_BYTES,
                                         o.MIME,
+                                        o.MANIFEST,
                                         o.THUMBNAIL_BYTES,
                                         o.STATE)
                                 .from(o)
@@ -114,6 +115,10 @@ public class LibraryQueries {
                         o.MODE.convertFrom(Mode.class, Mode::valueOf),
                         o.SIZE_BYTES,
                         o.MIME,
+                        // m2. followed by a sealed 384-byte header (salt, separator, ciphertext).
+                        DSL.when(
+                                o.MODE.eq(Mode.ENCRYPTED.name()).and(o.MANIFEST.startsWith("m2.")),
+                                DSL.substring(o.MANIFEST, 4, 581)),
                         o.THUMBNAIL_BYTES.gt(0),
                         page.field(ENTRY.MODIFIED),
                         page.field(ENTRY.TRASHED),

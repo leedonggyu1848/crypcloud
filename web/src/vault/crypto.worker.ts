@@ -1,5 +1,6 @@
 import { renditionScopes, type RenditionContext } from "./rendition";
 import { keySchema } from "../api/schemas";
+import { packName, unpackName } from "./padding";
 import { expose, transfer } from "comlink";
 
 const subtle = crypto.subtle;
@@ -192,8 +193,9 @@ const worker = {
     return encode(salt) + "." + encode(new Uint8Array(ciphertext));
   },
   async open(scope: string, value: string) {
-    const [salt, ciphertext] = value.split(".");
-    if (!salt || !ciphertext) throw Error("잘못된 암호문");
+    const [salt, ciphertext, extra] = value.split(".");
+    if (!salt || !ciphertext || extra !== undefined)
+      throw Error("잘못된 암호문");
     const result = await crypt(
       "decrypt",
       scope,
@@ -204,7 +206,7 @@ const worker = {
     return new TextDecoder().decode(result);
   },
   async sealDisplay(file: string, source: number | string, name: string) {
-    const scope = displayScope(file, source);
+    const scope = "2/" + displayScope(file, source);
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ciphertext = await crypt(
@@ -212,9 +214,9 @@ const worker = {
       scope,
       await derive(scope, salt),
       iv,
-      utf8.encode(name).buffer,
+      packName(name),
     );
-    const prefix = typeof source === "number" ? "d1" : "u1." + source;
+    const prefix = typeof source === "number" ? "d2" : "u2." + source;
     return [
       prefix,
       encode(salt),
@@ -224,12 +226,14 @@ const worker = {
   },
   async openDisplay(file: string, revision: number, value: string) {
     const fields = value.split(".");
-    const format = fields.shift();
-    const source = format === "u1" ? fields.shift() : revision;
+    const format = fields.shift()!;
+    if (!/^[ud][12]$/.test(format)) throw Error("잘못된 표시 정보");
+    const padded = format.endsWith("2");
+    const source = format.startsWith("u") ? fields.shift() : revision;
     const [salt, iv, ciphertext] = fields;
     if (!source || fields.length !== 3 || !salt || !iv || !ciphertext)
       throw Error("잘못된 표시 정보");
-    const scope = displayScope(file, source);
+    const scope = (padded ? "2/" : "") + displayScope(file, source);
     const bytes = await crypt(
       "decrypt",
       scope,
@@ -237,7 +241,7 @@ const worker = {
       decode(iv),
       decode(ciphertext).buffer,
     );
-    return new TextDecoder().decode(bytes);
+    return padded ? unpackName(bytes) : new TextDecoder().decode(bytes);
   },
   async part(
     action: "encrypt" | "decrypt",

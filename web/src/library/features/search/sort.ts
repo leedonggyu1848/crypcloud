@@ -1,5 +1,5 @@
 import { nameKey } from "../../names";
-import type { View } from "../../library";
+import { infoLocked, type View } from "../../library";
 
 export type Sort = { field: "modified" | "size" | "name"; ascending: boolean };
 const collator = new Intl.Collator("ko", { numeric: true });
@@ -16,7 +16,7 @@ export function sortFiles(
   names: Record<string, string>,
 ) {
   const key = (file: View) => {
-    if (field === "size") return file.size;
+    if (field === "size") return infoLocked(file) ? undefined : file.size;
     if (field === "modified") return modified(file.modified);
     return file.mode === "PLAIN" || Object.hasOwn(names, nameKey(file))
       ? file.display

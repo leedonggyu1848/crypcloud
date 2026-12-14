@@ -2,7 +2,7 @@ import type { Item } from "../api/schemas";
 import { keys } from "../vault/keys";
 
 function scoped(name: string) {
-  return name.startsWith("d1.") || name.startsWith("u1.");
+  return /^[du][12]\./.test(name);
 }
 
 export function nameKey(file: Item) {

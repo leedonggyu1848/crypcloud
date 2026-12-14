@@ -1,26 +1,17 @@
 /// <reference types="@types/wicg-file-system-access" />
 import { pipeline } from "./pipeline";
 import * as api from "../api/generated/client";
-import { keys } from "../vault/keys";
-import { manifestSchema, type Item } from "../api/schemas";
+
+import { binaryMime, openManifest } from "../vault/original";
+import type { Item } from "../api/schemas";
 import { download } from "../shared/binary";
 import { CHUNK, readPart } from "./parts";
 async function reader(item: Item, signal: AbortSignal) {
-  const { version, size, mode } = item;
+  const { version, mode } = item;
+  const size = item.storedSize ?? item.size;
   const { manifest, digests } = await api.describe(version, { signal });
-  const meta = manifestSchema.parse(
-    JSON.parse(
-      mode === "ENCRYPTED"
-        ? await keys().open("manifest/" + version, manifest!)
-        : manifest!,
-    ),
-  );
-  if (
-    meta.version !== version ||
-    meta.size !== size ||
-    meta.mode !== mode ||
-    digests?.length !== Math.ceil(size / CHUNK)
-  )
+  const meta = await openManifest(item, manifest!);
+  if (digests?.length !== Math.ceil(size / CHUNK))
     throw Error("파일 정보를 확인할 수 없습니다.");
   return {
     mime: meta.mime,
@@ -31,7 +22,11 @@ async function reader(item: Item, signal: AbortSignal) {
       const data = await readPart({ version, mode, salt, digests }, i, signal);
       if (data.byteLength !== Math.min(CHUNK, size - i * CHUNK))
         throw Error("파일 길이 불일치");
-      return data;
+      const end = Math.min(data.byteLength, meta.size - i * CHUNK);
+      if (end === data.byteLength) return data;
+      if (end < 0 || new Uint8Array(data, end).some(Boolean))
+        throw Error("잘못된 파일 패딩");
+      return data.slice(0, end);
     },
   };
 }
@@ -101,7 +96,13 @@ async function collect(
     else {
       const blob = new Blob(parts, { type: source.mime });
       if (preview) return blob;
-      download(blob, item.name);
+      // Chrome can append a MIME-derived extension to an extensionless name.
+      download(
+        item.sealedInfo && !item.name.includes(".")
+          ? blob.slice(0, blob.size, binaryMime)
+          : blob,
+        item.name,
+      );
     }
   } catch (e) {
     await stream?.abort().catch(() => {});

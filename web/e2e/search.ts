@@ -73,6 +73,7 @@ export async function verifyVaultSearch(
   page: Page,
   snapshot: Library,
   initial: Item,
+  originalBytes: number,
 ) {
   const encrypted = await verifyRename(page, initial);
   const { route, requests } = await mockPages(page, snapshot, encrypted);
@@ -94,8 +95,8 @@ export async function verifyVaultSearch(
   await page.getByRole("button", { name: "파일 필터" }).click();
   await page.getByRole("combobox", { name: "유형" }).selectOption("document");
   await page.getByRole("combobox", { name: "보호" }).selectOption("ENCRYPTED");
-  await page.getByLabel("최소 크기 (B)").fill(String(encrypted.size));
-  await page.getByLabel("최대 크기 (B)").fill(String(encrypted.size));
+  await page.getByLabel("최소 크기 (B)").fill(String(originalBytes));
+  await page.getByLabel("최대 크기 (B)").fill(String(originalBytes));
   await page.getByLabel("수정 시작일").fill("2000-01-01");
   await page.getByLabel("수정 종료일").fill("2099-12-31");
   await expect(path).toBeVisible();

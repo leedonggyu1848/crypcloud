@@ -5,6 +5,9 @@ import type { WorkspaceState } from "./useWorkspace";
 import { Trash2 } from "lucide-react";
 import { keys } from "../vault/keys";
 import * as api from "../api/generated/client";
+function titleLimit(item: WorkspaceState["item"]) {
+  return item?.mode === "ENCRYPTED" ? undefined : 255;
+}
 function fieldsFor({
   dir,
   item,
@@ -13,6 +16,7 @@ function fieldsFor({
 }: Pick<WorkspaceState, "dir" | "item" | "folder" | "needsKey">) {
   const parent = dir ? dir.parentId : item ? item.folderId : folder;
   return {
+    maxLength: titleLimit(item),
     parent: parent ?? "",
     locked: item ? needsKey(item) : !!dir && unknownName(dir),
     name: item?.display || dir?.name || "",
@@ -112,7 +116,12 @@ export function Editor(
   >,
 ) {
   const { panel, dir, item, folder, folders, busy, needsKey } = state;
-  const { parent, locked, name } = fieldsFor({ dir, item, folder, needsKey });
+  const { parent, locked, name, maxLength } = fieldsFor({
+    dir,
+    item,
+    folder,
+    needsKey,
+  });
 
   const isEdit = !!dir || panel === "file";
 
@@ -132,7 +141,7 @@ export function Editor(
             <input
               name="title"
               required
-              maxLength={255}
+              maxLength={maxLength}
               disabled={locked}
               defaultValue={name}
             />
