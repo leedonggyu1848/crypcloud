@@ -1164,6 +1164,36 @@ details[open] summary {
   background: var(--active);
 }
 
+.copy-options label.create-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 6px;
+  font-size: 13px;
+}
+
+.copy-jobs {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.copy-job {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.copy-job .flex {
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.copy-job progress {
+  flex: 1;
+}
+
 .danger {
   color: #ffaca6;
 }

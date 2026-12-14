@@ -10,6 +10,14 @@ import { stat } from "node:fs/promises";
 import { setup, encodeFixture } from "./renditionFixtures.ts";
 
 test.use({ channel: "chrome" });
+async function generateSelected(page: Page) {
+  await page.getByRole("button", { name: "선택한 1개 화질 생성" }).click();
+  await page.getByTitle("닫기", { exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.locator(".copy-job")).toContainText("완료", {
+    timeout: 45000,
+  });
+}
 test("large originals stream without copies and encrypted copies can be added later", async ({
   page,
 }, info) => {
@@ -50,8 +58,8 @@ test("large originals stream without copies and encrypted copies can be added la
   await click("secure.mp4");
   await page.getByText("더보기", { exact: true }).click();
   await click("사본 추가 생성");
-  await page.getByRole("button", { name: /기본 MP4 생성/ }).click();
-  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 45000 });
+  await page.getByRole("checkbox", { name: /기본 MP4/ }).check();
+  await generateSelected(page);
   await click("secure.mp4");
   await click("재생");
   await ready();
@@ -196,8 +204,8 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await click("one.mp4");
   await page.getByText("더보기", { exact: true }).click();
   await click("사본 추가 생성");
-  await page.getByRole("button", { name: /360p 생성/ }).click();
-  await closed();
+  await page.getByRole("checkbox", { name: /360p/ }).check();
+  await generateSelected(page);
   await click("one.mp4");
   await click("재생");
   await expect(page.getByText("현재 360p")).toBeVisible();
@@ -256,9 +264,11 @@ test("encrypted AAC copy controls fit a narrow dialog and stay usable after uplo
   await click("audio.mp4");
   await page.getByText("더보기", { exact: true }).click();
   await click("사본 추가 생성");
-  const create = page.getByRole("button", { name: /720p 생성/ });
+  const create = page.getByRole("checkbox", { name: /720p/ });
   await expect(create).toBeEnabled({ timeout: 20000 });
   expect(await fits()).toBe(true);
-  await create.click();
-  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 30000 });
+  await create.check();
+  await generateSelected(page);
+  await page.getByTitle("키 잠금").click();
+  await expect(page.locator(".copy-job")).toHaveCount(0);
 });

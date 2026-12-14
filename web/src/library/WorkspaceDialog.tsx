@@ -101,7 +101,6 @@ function FileActions(state: DialogState) {
             busy={busy}
             run={run}
             read={state.read}
-            progress={state.progress}
           />
         )}
         <button

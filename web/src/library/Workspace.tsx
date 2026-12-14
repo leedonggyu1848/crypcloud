@@ -16,6 +16,8 @@ import { useLayout } from "./library";
 import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
+import { CopyJobStatus } from "./CopyJobStatus";
+import { useEffect } from "react";
 function Sidebar({
   admin,
   settings,
@@ -121,6 +123,14 @@ export default function Workspace({
   logout: () => Promise<void>;
 }) {
   const state = useWorkspace(logout);
+  const { refetch } = state;
+  useEffect(() => {
+    const refresh = () => {
+      void refetch();
+    };
+    window.addEventListener("copy-job-finished", refresh);
+    return () => window.removeEventListener("copy-job-finished", refresh);
+  }, [refetch]);
   const prefs = usePreferences(state.account);
   const { compact, busy, trash, openFiles, error, panel } = state;
   const status = (
@@ -156,6 +166,7 @@ export default function Workspace({
               <LibraryHeader {...headerProps(state)} />
               {!panel && status}
               {state.uploadQueue.status}
+              <CopyJobStatus opened={state.opened} />
               <FileList {...listProps(state)} />
               {state.data && !state.validating && state.hasNextPage && (
                 <button ref={state.more} onClick={() => state.fetchNextPage()}>

@@ -1,4 +1,5 @@
 import { serverEncoding } from "../media/serverEncoding";
+import { startCopyJob, useCopyJobs } from "./copyJobs";
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
@@ -10,32 +11,42 @@ import {
   packageVideo,
   type VideoOptions,
 } from "../media/packageVideo";
-import { size } from "./library";
+import { size, type View } from "./library";
 import type { WorkspaceState } from "./useWorkspace";
 
-type Props = Pick<WorkspaceState, "busy" | "run" | "read" | "progress"> & {
-  item: Item;
+type Props = Pick<WorkspaceState, "busy" | "run" | "read"> & {
+  item: View;
   locked: boolean;
 };
-export function CopyActions({
-  locked,
-  item,
-  busy,
-  run,
-  read,
-  progress,
-}: Props) {
+export function CopyActions({ locked, item, busy, run, read }: Props) {
   const [copies, setCopies] = useState<Copy[]>();
   const [failed, fail] = useState(false);
+  const jobs = useCopyJobs((state) => state.jobs);
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void listRenditions(item, signal)
-      .then(setCopies)
-      .catch(() => {
-        if (!signal.aborted) fail(true);
-      });
-    return () => controller.abort();
+    let controller: AbortController | undefined;
+    const refresh = (event?: Event) => {
+      if (event instanceof CustomEvent && event.detail !== item.version) return;
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void listRenditions(item, signal)
+        .then((result) => {
+          if (!signal.aborted) {
+            fail(false);
+            setCopies(result);
+          }
+          return result;
+        })
+        .catch(() => {
+          if (!signal.aborted) fail(true);
+        });
+    };
+    refresh();
+    window.addEventListener("copy-job-finished", refresh);
+    return () => {
+      window.removeEventListener("copy-job-finished", refresh);
+      controller?.abort();
+    };
   }, [item]);
   if (failed) return <p>재생 사본 목록을 확인할 수 없습니다.</p>;
   if (!copies) return <small>재생 사본 확인 중…</small>;
@@ -77,7 +88,7 @@ export function CopyActions({
         </button>
       )}
       {locked && <small>키 잠금을 해제하면 사본을 추가할 수 있습니다.</small>}
-      {!locked && <Generate {...{ item, busy, run, read, progress, copies }} />}
+      {!locked && <Generate {...{ item, busy, read, copies, jobs }} />}
     </fieldset>
   );
 }
@@ -102,17 +113,19 @@ async function withOriginal<T>(
 function Generate({
   item,
   busy,
-  run,
   read,
-  progress,
   copies,
-}: Omit<Props, "locked"> & { copies: Copy[] }) {
+  jobs,
+}: Pick<Props, "item" | "busy" | "read"> & {
+  copies: Copy[];
+  jobs: ReturnType<typeof useCopyJobs.getState>["jobs"];
+}) {
   const [plans, setPlans] = useState<VideoOptions>();
-  const choices = plans
-    ? [{ height: undefined, plan: plans.base }, ...plans.qualities].filter(
-        ({ height }) => !copies.some((c) => c.height === (height ?? 0)),
-      )
-    : [];
+  const [selected, setSelected] = useState<number[]>([]);
+  const running = jobs.some(
+    (job) => job.source === item.version && job.state === "running",
+  );
+  const choices = availableChoices(plans, copies, jobs, item.version);
   return (
     <>
       {!plans ? (
@@ -145,22 +158,22 @@ function Generate({
             <small>AAC 오디오는 원본 그대로 복사합니다.</small>
           )}
           {!choices.length && <small>추가할 수 있는 화질이 없습니다.</small>}
-          {choices.map(({ plan, height }) => (
-            <button
-              className="create-copy"
-              key={height ?? 0}
-              disabled={busy || !!plan.problem}
-              onClick={() => requestCopy({ item, run, progress }, plan, height)}
-            >
-              <span>
-                {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"}{" "}
-                생성
-              </span>
-              <small>
-                {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
-              </small>
-            </button>
-          ))}
+          <ChoiceList {...{ choices, selected, setSelected, busy, running }} />
+          <button
+            disabled={busy || running || !selected.length}
+            onClick={() => {
+              void read(
+                async () => {
+                  submitSelected(item, choices, selected);
+                  setSelected([]);
+                },
+                true,
+                [item],
+              );
+            }}
+          >
+            선택한 {selected.length}개 화질 생성
+          </button>
           {[...new Set(choices.map(({ plan }) => plan.problem))].map(
             (problem) =>
               problem && (
@@ -174,27 +187,98 @@ function Generate({
     </>
   );
 }
-function requestCopy(
-  { item, run, progress }: Pick<Props, "item" | "run" | "progress">,
-  plan: VideoOptions["base"],
-  height?: VideoOptions["qualities"][number]["height"],
-) {
-  return run(async (signal) => {
-    if (item.mode === "PLAIN") {
-      const completed = await serverEncoding(
-        item.version,
-        [height ?? 0],
-        signal,
-        progress,
-      );
-      if (!completed.includes(height ?? 0))
-        throw Error(
-          "서버 인코딩에 실패했습니다. 영상 형식과 저장 공간을 확인하세요.",
-        );
-      return;
-    }
-    await withOriginal(item, signal, (source) =>
-      packageVideo(source, item.version, signal, progress, plan, height),
+
+type Choice = {
+  height: VideoOptions["qualities"][number]["height"] | undefined;
+  plan: VideoOptions["base"];
+};
+
+function availableChoices(
+  plans: VideoOptions | undefined,
+  copies: Copy[],
+  jobs: ReturnType<typeof useCopyJobs.getState>["jobs"],
+  source: string,
+): Choice[] {
+  if (!plans) return [];
+  return [{ height: undefined, plan: plans.base }, ...plans.qualities].filter(
+    ({ height }) =>
+      !copies.some((copy) => copy.height === (height ?? 0)) &&
+      !jobs.some(
+        (job) =>
+          job.source === source &&
+          job.state === "running" &&
+          job.heights.includes(height ?? 0),
+      ),
+  );
+}
+
+function ChoiceList({
+  choices,
+  selected,
+  setSelected,
+  busy,
+  running,
+}: {
+  choices: Choice[];
+  selected: number[];
+  setSelected: React.Dispatch<React.SetStateAction<number[]>>;
+  busy: boolean;
+  running: boolean;
+}) {
+  return choices.map(({ plan, height }) => {
+    const value = height ?? 0;
+    return (
+      <label className="create-copy" key={value}>
+        <input
+          type="checkbox"
+          checked={selected.includes(value)}
+          disabled={busy || running || !!plan.problem}
+          onChange={(event) =>
+            setSelected((current) =>
+              event.target.checked
+                ? [...current, value]
+                : current.filter((v) => v !== value),
+            )
+          }
+        />
+        <span>
+          {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"} ·{" "}
+          {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
+        </span>
+      </label>
     );
+  });
+}
+
+function submitSelected(item: View, choices: Choice[], selected: number[]) {
+  const chosen = choices.filter(
+    ({ height, plan }) => selected.includes(height ?? 0) && !plan.problem,
+  );
+  if (!chosen.length) return;
+  const heights = chosen.map(({ height }) => height ?? 0);
+  startCopyJob(item, heights, async (signal, report) => {
+    if (item.mode === "PLAIN")
+      return serverEncoding(item.version, heights, signal, report);
+    return withOriginal(item, signal, async (source) => {
+      const completed: number[] = [];
+      for (const [index, { plan, height }] of chosen.entries()) {
+        signal.throwIfAborted();
+        try {
+          await packageVideo(
+            source,
+            item.version,
+            signal,
+            (fraction) => report((index + fraction) / chosen.length),
+            plan,
+            height,
+          );
+          completed.push(height ?? 0);
+        } catch (error) {
+          if (signal.aborted) throw error;
+        }
+        report((index + 1) / chosen.length, completed);
+      }
+      return completed;
+    });
   });
 }
