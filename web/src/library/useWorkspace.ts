@@ -1,6 +1,7 @@
 import { mayLeave } from "./text/leave";
 import { useUploadQueue } from "./uploadQueue";
 import { useState } from "react";
+import type { MenuVisit } from "./navigation";
 import { useOperation } from "./useOperation";
 import { useListing } from "./listing";
 import { allFiles } from "./sections";
@@ -50,6 +51,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   function nav(id: string, section = allFiles) {
     if (!mayLeave()) return;
     if (panel === "preview") close();
+    dialog.setMenu(undefined);
     toggle(false);
     mark(new Set());
     // The index can include folders created after the browse tree was loaded.
@@ -91,9 +93,11 @@ function useDialog() {
   const [panel, show] = useState<Panel>(),
     [item, pick] = useState<View>(),
     [editingId, edit] = useState<string>();
+  const [menu, setMenu] = useState<MenuVisit>();
   const [initialFiles, setInitialFiles] = useState<File[]>([]);
   const [resumePanel, resume] = useState<Panel>();
   function reset() {
+    setMenu(undefined);
     setInitialFiles([]);
     resume(undefined);
     show(undefined);
@@ -121,6 +125,8 @@ function useDialog() {
     editingId,
     edit,
     initialFiles,
+    menu,
+    setMenu,
     start,
     reset,
     resumePanel,

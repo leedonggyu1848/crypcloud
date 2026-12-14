@@ -107,6 +107,13 @@ test("traversal follows visits, search, selection, panels and admin", async ({
   await expect(input).toHaveValue("");
   await button(p, "관리 콘솔").click();
   await expect(p.locator(".console")).toBeVisible();
+  expect(
+    await p.evaluate(() =>
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "/", cancelable: true }),
+      ),
+    ),
+  ).toBe(true);
   await p.goBack();
   await expect(path).toBeVisible();
   await expect(path).toContainText("Inner");

@@ -67,6 +67,17 @@ describe("workspace history", () => {
     expect(visits.pop(ids[0], allow)).toEqual(list);
     expect(visits.pop(ids[2], allow)).toEqual(subfolder);
   });
+  it("treats a menu as an overlay and consumes it on folder navigation", () => {
+    const { ids, visits } = setup();
+    const menu = { key: "folder:" + id, x: 15, y: 33 };
+    visits.record({ ...list, menu });
+    expect(visits.pop(ids[0], allow)?.menu).toBeUndefined();
+    expect(visits.pop(ids[1], allow)?.menu).toEqual(menu);
+    visits.record(subfolder);
+    expect(ids).toHaveLength(2);
+    expect(visits.pop(ids[0], allow)).toEqual(list);
+    expect(visits.pop(ids[1], allow)).toEqual(subfolder);
+  });
   it("starts a new chain on a previous session's entry", () => {
     const { visits, ids, go } = setup();
     expect(visits.pop("older-session", allow)).toBeUndefined();
@@ -86,16 +97,16 @@ describe("workspace history", () => {
     expect(visits.pop(ids[0], allow)).toEqual(list);
     expect(visits.pop(ids[1], allow)).toEqual(subfolder);
   });
-  it("stops at the last valid ancestor on deletion or move and detects locks", () => {
-    const moved = data.folders.map((f) =>
-      f.id === child ? { ...f, parentId: null } : f,
-    );
-    expect(resolveTrail([id, child], moved).folder).toBe(id);
-    expect(resolveTrail([id, child], data.folders).folder).toBe(child);
-    expect(resolveTrail([id, child], []).folder).toBe("");
-    expect(
-      resolveTrail([id], [{ ...data.folders[0]!, sealedName: "sealed" }])
-        .protectedName,
-    ).toBe(true);
-  });
+});
+it("stops at the last valid ancestor on deletion or move and detects locks", () => {
+  const moved = data.folders.map((f) =>
+    f.id === child ? { ...f, parentId: null } : f,
+  );
+  expect(resolveTrail([id, child], moved).folder).toBe(id);
+  expect(resolveTrail([id, child], data.folders).folder).toBe(child);
+  expect(resolveTrail([id, child], []).folder).toBe("");
+  expect(
+    resolveTrail([id], [{ ...data.folders[0]!, sealedName: "sealed" }])
+      .protectedName,
+  ).toBe(true);
 });

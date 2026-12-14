@@ -19,6 +19,7 @@ function snapshot(state: WorkspaceState, settings: Settings): Visit {
     editingId: state.editingId,
     dash: state.preview?.dash,
     settings: settings.open,
+    menu: state.menu,
     trail: state.trail.map((f) => f.id),
     scroll: window.scrollY,
   };
@@ -104,6 +105,7 @@ export function useWorkspaceHistory(state: WorkspaceState, settings: Settings) {
       const visit = visits.pop(data.view, () => canLeave(state));
       if (!visit) return;
       restore(state, settings, visit, here);
+      state.setMenu(visit.menu);
       pending.current = visit;
       if (visit.folder && !sameLocation(here, visit))
         void checkFolder(state, visit, data.view, visits);

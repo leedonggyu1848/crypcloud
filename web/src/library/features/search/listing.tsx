@@ -10,6 +10,7 @@ function useShortcut(panel?: Panel) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
+      if (input.current?.closest("[hidden]")) return;
       if (!panel && event.key === "/" && event.target !== input.current) {
         event.preventDefault();
         input.current?.focus();

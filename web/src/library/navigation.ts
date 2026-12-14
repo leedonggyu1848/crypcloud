@@ -4,6 +4,7 @@ import type { Folder } from "../api/schemas";
 
 // Only the opaque id travels to history.state. Keep search text in this tab,
 // never retain decrypted file metadata, preview contents or File objects.
+export type MenuVisit = { x: number; y: number; key?: string };
 export type Visit = {
   folder: string;
   section: Section;
@@ -16,6 +17,7 @@ export type Visit = {
   itemId?: string;
   dash?: boolean;
   settings: boolean;
+  menu?: MenuVisit;
   trail: string[];
   scroll: number;
 };
@@ -24,7 +26,7 @@ function depth(v: Visit) {
   return (
     Number(Boolean(v.search.trim() || v.vaultSearch)) +
     Number(v.multi) +
-    Number(Boolean(v.panel || v.settings))
+    Number(Boolean(v.panel || v.settings || v.menu))
   );
 }
 export function sameLocation(a: Visit, b: Visit) {
@@ -58,7 +60,9 @@ export class Visits {
     }
     const current = this.current;
     if (!current || !sameLocation(current.visit, visit)) {
-      this.add(visit);
+      // Opening a folder through its menu consumes the menu step.
+      if (current?.visit.menu) current.visit = visit;
+      else this.add(visit);
       return;
     }
     if (!visit.trail.length) visit.trail = current.visit.trail;
