@@ -1,6 +1,8 @@
 @org.springframework.modulith.ApplicationModule(
         allowedDependencies = {
             "access",
+            "account",
+            "account :: query",
             "vault",
             "vault :: command",
             "library",

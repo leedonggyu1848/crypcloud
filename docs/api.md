@@ -20,6 +20,9 @@
 | 진행률과 취소 | `GET /api/uploads/{id}`와 `DELETE /api/uploads/{id}`를 사용한다. |
 | 다운로드 | `GET /api/versions/{id}`에서 매니페스트와 해시 목록을 읽고 `GET /api/versions/{id}/parts/{index}`로 조각을 받는다. |
 | 재생 사본 | `/api/versions/{id}/playback`은 GET, POST, DELETE를 지원한다. |
+| 비암호화 영상 변환 | `POST /api/versions/{id}/encoding`에 높이 배열을 보낸다. `GET /api/versions/{id}/encoding/{job}`으로 진행률을 확인하고 같은 주소에 DELETE로 취소를 요청한다. |
+
+본문 `[0,360,720,1080]`에서 0은 원본 높이의 기본 MP4다. 필요한 값만 중복 없이 보낸다. 서버는 현재 사용자가 소유한 활성 비암호화 원본만 허용한다. 응답은 작업 ID `job`, 진행률 `progress`(0~1), 게시한 높이 목록 `completed`, 상태 `state`를 담는다. 상태는 `queued`, `running`, `done`, `failed`, `cancelled` 중 하나다. 일부만 성공한 작업은 `failed`이고 게시된 사본은 유지된다.
 
 파일 ID는 논리 항목을, 업로드 ID는 준비 중인 버전을 가리킨다. 교체 요청은 대상 파일 ID와 예상 revision을 함께 보낸다. [파일 전송 구조](file-transfer.md)에 전송 재시도와 게시 절차를 설명했다.
 

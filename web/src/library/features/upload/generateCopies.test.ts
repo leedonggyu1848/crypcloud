@@ -1,8 +1,10 @@
+import { serverEncoding } from "../../../media/serverEncoding";
 import { beforeEach, expect, test, vi } from "vitest";
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import { generateCopies, selectedPlans } from "./generateCopies";
 import type { UploadRow } from "./uploads";
 
+vi.mock("../../../media/serverEncoding", () => ({ serverEncoding: vi.fn() }));
 vi.mock("../../../media/packageVideo", () => ({ packageVideo: vi.fn() }));
 const encode = vi.mocked(packageVideo);
 const row: UploadRow = {
@@ -34,11 +36,9 @@ test("only the chosen encodes run in profile order and a failed quality does not
   const report = vi.fn();
   encode
     .mockRejectedValueOnce(Error("quota"))
-    .mockImplementationOnce(
-      async (_file, _source, _secure, _signal, progress) => {
-        progress(1);
-      },
-    );
+    .mockImplementationOnce(async (_file, _source, _signal, progress) => {
+      progress(1);
+    });
   const results = await generateCopies(
     { ...row, heights: [1080, 360] },
     options,
@@ -46,7 +46,7 @@ test("only the chosen encodes run in profile order and a failed quality does not
     new AbortController().signal,
     report,
   );
-  expect(encode.mock.calls.map((args) => args[6])).toEqual([360, 1080]);
+  expect(encode.mock.calls.map((args) => args[5])).toEqual([360, 1080]);
   expect(results).toEqual(["360p 실패", "1080p 완료"]);
   expect(report).toHaveBeenLastCalledWith(1);
 });
@@ -75,7 +75,6 @@ test("no explicit selection retains the single unlabelled copy", async () => {
   expect(encode).toHaveBeenCalledExactlyOnceWith(
     row.file,
     source,
-    true,
     signal,
     expect.any(Function),
     base,
@@ -90,4 +89,25 @@ test("per-file opt out wins over the batch plan and base copies are optional", (
       (p) => p.height,
     ),
   ).toEqual([undefined, 720]);
+});
+
+test("plain files submit all selected heights once and never enter the local encoder", async () => {
+  const signal = new AbortController().signal;
+  const progress = vi.fn();
+  vi.mocked(serverEncoding).mockResolvedValueOnce([0, 360]);
+  const result = await generateCopies(
+    { ...row, secure: false, includeBase: true, heights: [360, 720] },
+    options,
+    source,
+    signal,
+    progress,
+  );
+  expect(serverEncoding).toHaveBeenCalledExactlyOnceWith(
+    source,
+    [0, 360, 720],
+    signal,
+    progress,
+  );
+  expect(encode).not.toHaveBeenCalled();
+  expect(result).toEqual(["기본 MP4 완료", "360p 완료", "720p 실패"]);
 });

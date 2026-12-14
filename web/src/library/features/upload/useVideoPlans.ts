@@ -13,30 +13,29 @@ export function useVideoPlans({
   uploads,
   stream,
 }: Pick<UploadState, "uploads" | "stream">) {
-  // Keep probes alive across protection/status changes for the same File.
   const pending = stream
-    ? Array.from(
-        new Set(
-          uploads
-            .filter(
-              (row) =>
-                !row.skipCopy &&
-                row.status !== "저장 완료" &&
-                isVideo(row.file),
-            )
-            .map((row) => row.file),
-        ),
-      )
+    ? uploads
+        .filter(
+          (row) =>
+            !row.skipCopy && row.status !== "저장 완료" && isVideo(row.file),
+        )
+        .map(({ file, secure }) => ({ file, secure }))
     : [];
   const [files, setFiles] = useState(pending);
   if (
     files.length !== pending.length ||
-    files.some((file, i) => file !== pending[i])
+    files.some(
+      ({ file, secure }, i) =>
+        file !== pending[i]?.file || secure !== pending[i]?.secure,
+    )
   )
     setFiles(pending);
-  const [cache] = useState(() => new WeakMap<File, VideoOptions>());
+  const [cache] = useState(() => ({
+    plain: new WeakMap<File, VideoOptions>(),
+    encrypted: new WeakMap<File, VideoOptions>(),
+  }));
   const [results, setResults] = useState<{
-    files: File[];
+    files: typeof pending;
     plans: Map<File, VideoOptions>;
   }>();
   useEffect(() => {
@@ -44,11 +43,13 @@ export function useVideoPlans({
     const control = new AbortController();
     async function probe() {
       const plans = new Map<File, VideoOptions>();
-      for (const file of files) {
+      for (const { file, secure } of files) {
+        const store = secure ? cache.encrypted : cache.plain;
         const plan =
-          cache.get(file) ?? (await inspectOptions(file, control.signal));
+          store.get(file) ??
+          (await inspectOptions(file, control.signal, !secure));
         control.signal.throwIfAborted();
-        cache.set(file, plan);
+        store.set(file, plan);
         plans.set(file, plan);
       }
       if (!control.signal.aborted) setResults({ files, plans });

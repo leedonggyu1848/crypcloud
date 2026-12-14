@@ -219,30 +219,40 @@ function describe(
 function validDuration(duration: number) {
   return duration > 0 && duration <= 19999 * interval;
 }
-export async function inspect(
-  file: VideoInput,
-  profile?: Profile,
-): Promise<VideoPlan> {
-  const input = open(file);
-  try {
-    const video = await input.getPrimaryVideoTrack();
-    if (!video) throw Error("영상 트랙 없음");
-    const audio = await input.getPrimaryAudioTrack();
-    const v = await video.getCodec(),
-      a = await audio?.getCodec();
-    const codecs = describe(v, a, !!audio);
-    const duration = await video.computeDuration();
-    const plan = {
+async function metadata(input: ReturnType<typeof open>, size: number) {
+  const video = await input.getPrimaryVideoTrack();
+  if (!video) throw Error("영상 트랙 없음");
+  const audio = await input.getPrimaryAudioTrack();
+  const v = await video.getCodec(),
+    a = await audio?.getCodec();
+  const codecs = describe(v, a, !!audio);
+  const duration = await video.computeDuration();
+  return {
+    v,
+    a,
+    plan: {
       sourceHeight: await video.getDisplayHeight(),
       codecs,
       audio: !!audio,
       duration,
-      bytes: Math.ceil(file.size * 1.05) + 65536,
-    };
+      bytes: Math.ceil(size * 1.05) + 65536,
+    },
+  };
+}
+export async function inspect(
+  file: VideoInput,
+  profile?: Profile,
+  server = false,
+): Promise<VideoPlan> {
+  const input = open(file);
+  try {
+    const { v, a, plan } = await metadata(input, file.size);
+    const { duration, audio } = plan;
+    if (server) return plan;
     if (
       !profile &&
       (await input.getFormat()) === MP4 &&
-      compatibleCodecs(v, a, !!audio)
+      compatibleCodecs(v, a, audio)
     )
       return plan;
     const target = profile ?? standard;
@@ -259,7 +269,7 @@ export async function inspect(
         ...plan,
         profile: target,
         segments,
-        bytes: projection(duration, target.bitrate, !!audio),
+        bytes: projection(duration, target.bitrate, audio),
       };
     } catch {
       return { ...plan, bytes: 0, problem: unsupported };

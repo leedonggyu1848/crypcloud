@@ -50,10 +50,11 @@ export async function inspectVideo(
   file: VideoInput,
   signal: AbortSignal,
   profile?: Profile,
+  server = false,
 ): Promise<VideoPlan> {
   try {
     return await inWorker(file, signal, (worker, input) =>
-      worker.inspect(input, profile),
+      worker.inspect(input, profile, server),
     );
   } catch {
     signal.throwIfAborted();
@@ -73,21 +74,44 @@ export type VideoOptions = {
   qualities: { height: Quality; plan: VideoPlan }[];
 };
 
+function serverPlans(input: VideoPlan): VideoOptions {
+  const { duration, audio, sourceHeight: h } = input;
+  const bitrate =
+    h <= 360 ? 800000 : h <= 720 ? 2500000 : h <= 1080 ? 5000000 : 12000000;
+  const estimate = (rate: number) => ({
+    ...input,
+    bytes: Math.ceil((duration * (rate + (audio ? 128000 : 0))) / 8),
+  });
+  return {
+    base: estimate(bitrate),
+    qualities: renditionProfiles(h, duration, audio).map(
+      ({ height, videoBitrate }) => ({ height, plan: estimate(videoBitrate) }),
+    ),
+  };
+}
+
 export async function inspectOptions(
   file: VideoInput,
   signal: AbortSignal,
+  server = false,
 ): Promise<VideoOptions> {
-  const base = await inspectVideo(file, signal);
+  const base = await inspectVideo(file, signal, undefined, server);
+  if (server) return serverPlans(base);
   const qualities: VideoOptions["qualities"] = [];
   for (const { height, videoBitrate } of renditionProfiles(
     base.sourceHeight,
     base.duration,
     base.audio,
   )) {
-    const plan = await inspectVideo(file, signal, {
-      maxHeight: height,
-      bitrate: videoBitrate,
-    });
+    const plan = await inspectVideo(
+      file,
+      signal,
+      {
+        maxHeight: height,
+        bitrate: videoBitrate,
+      },
+      server,
+    );
     qualities.push({ height, plan });
   }
   return { base, qualities };
@@ -96,7 +120,7 @@ export async function inspectOptions(
 export async function packageVideo(
   file: VideoInput,
   source: string,
-  encrypted: boolean,
+
   signal: AbortSignal,
   progress: (value: number) => void,
   plan: VideoPlan,
@@ -125,15 +149,13 @@ export async function packageVideo(
       );
       const save = async (data: ArrayBuffer, index: number) => {
         signal.throwIfAborted();
-        const payload = encrypted
-          ? await keys().part(
-              "encrypt",
-              context,
-              salt,
-              index,
-              transfer(data, [data]),
-            )
-          : data;
+        const payload = await keys().part(
+          "encrypt",
+          context,
+          salt,
+          index,
+          transfer(data, [data]),
+        );
         await put(
           api.getUploadUrl(id, index),
           payload,
@@ -156,9 +178,10 @@ export async function packageVideo(
       signal.throwIfAborted();
       if (durations.length + 1 !== count) throw Error("재생 구간 누락");
       const meta = JSON.stringify({ id, source, salt, durations, height });
-      const manifest = encrypted
-        ? await keys().seal(renditionScopes(context).manifest, meta)
-        : meta;
+      const manifest = await keys().seal(
+        renditionScopes(context).manifest,
+        meta,
+      );
       await api.commit(id, { manifest }, { signal });
     });
   } catch (e) {

@@ -1,3 +1,4 @@
+import { serverEncoding } from "../media/serverEncoding";
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
@@ -120,7 +121,7 @@ function Generate({
             read(
               async (signal) => {
                 const options = await withOriginal(item, signal, (source) =>
-                  inspectOptions(source, signal),
+                  inspectOptions(source, signal, item.mode === "PLAIN"),
                 );
                 signal.throwIfAborted();
                 setPlans(options);
@@ -135,28 +136,16 @@ function Generate({
       ) : (
         <>
           <small>
-            이 기기에서 변환하며 원본과 같은 보호 방식으로 저장합니다.
+            {item.mode === "PLAIN"
+              ? "서버에서 변환합니다. 브라우저를 닫아도 접수된 작업은 계속됩니다."
+              : "이 기기에서 변환하고 암호화해 저장합니다."}
           </small>
           {!choices.length && <small>추가할 수 있는 화질이 없습니다.</small>}
           {choices.map(({ plan, height }) => (
             <button
               key={height ?? 0}
               disabled={busy || !!plan.problem}
-              onClick={() =>
-                run((signal) =>
-                  withOriginal(item, signal, (source) =>
-                    packageVideo(
-                      source,
-                      item.version,
-                      item.mode === "ENCRYPTED",
-                      signal,
-                      progress,
-                      plan,
-                      height,
-                    ),
-                  ),
-                )
-              }
+              onClick={() => requestCopy({ item, run, progress }, plan, height)}
             >
               {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"}{" "}
               생성 · {plan.problem ?? "예상 " + size(plan.bytes)}
@@ -166,4 +155,28 @@ function Generate({
       )}
     </>
   );
+}
+function requestCopy(
+  { item, run, progress }: Pick<Props, "item" | "run" | "progress">,
+  plan: VideoOptions["base"],
+  height?: VideoOptions["qualities"][number]["height"],
+) {
+  return run(async (signal) => {
+    if (item.mode === "PLAIN") {
+      const completed = await serverEncoding(
+        item.version,
+        [height ?? 0],
+        signal,
+        progress,
+      );
+      if (!completed.includes(height ?? 0))
+        throw Error(
+          "서버 인코딩에 실패했습니다. 영상 형식과 저장 공간을 확인하세요.",
+        );
+      return;
+    }
+    await withOriginal(item, signal, (source) =>
+      packageVideo(source, item.version, signal, progress, plan, height),
+    );
+  });
 }

@@ -35,7 +35,7 @@ function QualityOptions({
             disabled={busy}
             onChange={(e) => toggleBase(e.target.checked)}
           />
-          {options.base.profile ? "호환 MP4" : "원본 화질 MP4"}도 생성 · 예상{" "}
+          {options.base.profile ? "호환 MP4" : "기본 MP4"}도 생성 · 예상{" "}
           {size(options.base.bytes)}
         </label>
       )}
@@ -62,12 +62,24 @@ function QualityOptions({
 }
 
 function VideoAdvice({
+  secure,
   plan,
   selected,
 }: {
   plan?: VideoPlan;
+  secure: boolean;
   selected: boolean;
 }) {
+  if (!secure && plan && !plan.problem)
+    return (
+      <small>
+        서버 인코딩 · H.264{plan.audio ? "/AAC" : ""} · 30fps{" "}
+        {!selected && "· 추가 예상 " + size(plan.bytes)}
+      </small>
+    );
+  return localAdvice(plan, selected);
+}
+function localAdvice(plan: VideoPlan | undefined, selected: boolean) {
   if (selected)
     return (
       <small>
@@ -95,21 +107,7 @@ function VideoAdvice({
   );
 }
 
-function ProtectionRow({
-  row: {
-    file: f,
-    secure,
-    status,
-    resumable,
-    skipCopy,
-    includeBase,
-    heights = [],
-  },
-  busy,
-  options,
-  offer,
-  change,
-}: {
+type ProtectionProps = {
   row: UploadRow;
   busy: boolean;
   options?: VideoOptions;
@@ -122,7 +120,17 @@ function ProtectionRow({
       >
     >,
   ) => void;
-}) {
+};
+function ProtectionRow({ row, busy, options, offer, change }: ProtectionProps) {
+  const {
+    file: f,
+    secure,
+    status,
+    resumable,
+    skipCopy,
+    includeBase,
+    heights = [],
+  } = row;
   const enabled = offer && !skipCopy;
   return (
     <div className="upload-row">
@@ -143,7 +151,11 @@ function ProtectionRow({
           {size(f.size)} · {status}
         </small>
         {enabled && (
-          <VideoAdvice plan={options?.base} selected={!!heights.length} />
+          <VideoAdvice
+            secure={secure}
+            plan={options?.base}
+            selected={!!heights.length}
+          />
         )}
       </span>
       {secure ? <Lock /> : <LockOpen />}
@@ -238,9 +250,10 @@ export function Protection({
               추가 예상 {size(extra)} · 전체 예상 {size(total)}.{" "}
             </>
           )}
-          원본 저장 후 사본을 만듭니다. 변환 시 배터리와 CPU 사용량이 크며 영상
-          길이보다 오래 걸릴 수 있습니다. 예상 용량은 달라질 수 있습니다. 진행
-          표시 옆 ×로 취소해도 저장한 원본은 유지됩니다.
+          원본 저장 후 비암호화 영상은 서버에서, 암호화 영상은 이 기기에서
+          변환합니다. 서버에 접수된 작업은 브라우저를 닫아도 계속됩니다. 예상
+          용량은 달라질 수 있습니다. 진행 표시 옆 ×로 취소해도 저장한 원본은
+          유지됩니다.
         </p>
       )}
       {uploads.some((row) => !row.secure) && (

@@ -1,3 +1,4 @@
+import { serverEncoding } from "../../../media/serverEncoding";
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import type { UploadRow } from "./uploads";
 
@@ -20,13 +21,30 @@ export async function generateCopies(
 ) {
   const { file, secure } = row;
   const selected = selectedPlans(row, options);
+  if (!selected.length) return [];
+  if (!secure) {
+    const heights = selected.map((c) => c.height ?? 0);
+    try {
+      const completed = await serverEncoding(source, heights, signal, report);
+      return heights.map(
+        (h) =>
+          (h ? h + "p" : "기본 MP4") +
+          (completed.includes(h) ? " 완료" : " 실패"),
+      );
+    } catch {
+      return [
+        signal.aborted
+          ? "서버 인코딩 취소 요청"
+          : "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 사본을 확인하세요.",
+      ];
+    }
+  }
   const results: string[] = [];
   for (const [i, { height, plan }] of selected.entries()) {
     try {
       await packageVideo(
         file,
         source,
-        secure,
         signal,
         (n) => report((i + n) / selected.length),
         plan,

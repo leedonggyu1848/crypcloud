@@ -18,8 +18,9 @@ const worker = {
   connect(size: number, read: StoredInput["read"]) {
     stored = { size, read };
   },
-  async inspect(input: File | null, profile?: Profile) {
+  async inspect(input: File | null, profile?: Profile, server = false) {
     const file = input ?? stored;
+    if (server) return inspect(file, profile, true);
     const result = await inspect(file, profile);
     if (!result.profile && !result.problem) {
       try {

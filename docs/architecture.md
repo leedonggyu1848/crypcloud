@@ -1,6 +1,6 @@
 # 시스템 아키텍처
 
-CrypCloud는 사용자의 브라우저에서 파일을 암호화하고 영상을 변환한다. Spring Boot는 웹 앱과 API를 같은 출처에서 제공하고 계정별로 데이터 접근과 용량을 관리한다. 기본 배포는 애플리케이션 프로세스 하나와 PostgreSQL, 로컬 객체 볼륨을 사용한다.
+CrypCloud는 사용자의 브라우저에서 파일을 암호화하고 암호화 영상의 재생 사본을 만든다. 비암호화 영상의 사본은 서버에서 FFmpeg로 생성한다. Spring Boot는 웹 앱과 API를 같은 출처에서 제공하고 계정별로 데이터 접근과 용량을 관리한다. 기본 배포는 애플리케이션 프로세스 하나와 PostgreSQL, 로컬 객체 볼륨을 사용한다.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,7 @@ flowchart LR
         UI <--> State[IndexedDB와 로컬 저장소]
     end
     UI <-->|세션과 파일 조각| API[Spring Boot API]
+    API <-->|비암호화 영상만| Encoder[FFmpeg 작업 큐]
     API <-->|메타데이터와 트랜잭션| DB[(PostgreSQL)]
     API <-->|객체 ID와 바이트| Store[ObjectStore]
     Store --> Disk[로컬 디스크]

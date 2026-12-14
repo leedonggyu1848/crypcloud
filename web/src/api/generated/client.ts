@@ -50,6 +50,13 @@ export interface Ticket {
   id?: string;
 }
 
+export interface Status {
+  completed?: number[];
+  job?: string;
+  progress?: number;
+  state?: string;
+}
+
 export type BeginMode = typeof BeginMode[keyof typeof BeginMode];
 
 
@@ -669,6 +676,26 @@ export const removePlayback = async (id: string, options?: Parameters<typeof req
 
 
 
+export const getEncodeVideoUrl = (id: string,) => {
+
+
+
+
+  return `/api/versions/${id}/encoding`
+}
+
+export const encodeVideo = async (id: string,
+    encodeVideoBody: number[], options?: Parameters<typeof request>[1]): Promise<Status> => {
+
+  return request<Status>(getEncodeVideoUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', encodeVideoBody, options?.headers)
+  }
+);}
+
+
+
 export const getBeginUrl = () => {
 
 
@@ -1046,6 +1073,52 @@ export const part = async (id: string,
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getEncodingStatusUrl = (id: string,
+    job: string,) => {
+
+
+
+
+  return `/api/versions/${id}/encoding/${job}`
+}
+
+export const encodingStatus = async (id: string,
+    job: string, options?: Parameters<typeof request>[1]): Promise<Status> => {
+
+  return request<Status>(getEncodingStatusUrl(id,job),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCancelEncodingUrl = (id: string,
+    job: string,) => {
+
+
+
+
+  return `/api/versions/${id}/encoding/${job}`
+}
+
+export const cancelEncoding = async (id: string,
+    job: string, options?: Parameters<typeof request>[1]): Promise<void> => {
+
+  return request<void>(getCancelEncodingUrl(id,job),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }
