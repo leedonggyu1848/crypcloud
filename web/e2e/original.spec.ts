@@ -12,7 +12,7 @@ import { setup, encodeFixture } from "./renditionFixtures.ts";
 test.use({ channel: "chrome" });
 async function generateSelected(page: Page) {
   await page.getByRole("button", { name: "선택한 1개 화질 생성" }).click();
-  await page.keyboard.press("Escape");
+  await page.getByTitle("닫기", { exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.locator(".copy-job")).toContainText("완료", {
     timeout: 45000,

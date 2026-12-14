@@ -23,11 +23,20 @@ export function CopyActions({ locked, item, busy, run, read }: Props) {
   const [failed, fail] = useState(false);
   const jobs = useCopyJobs((state) => state.jobs);
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const refresh = () => {
+    let controller: AbortController | undefined;
+    const refresh = (event?: Event) => {
+      if (event instanceof CustomEvent && event.detail !== item.version) return;
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
       void listRenditions(item, signal)
-        .then(setCopies)
+        .then((result) => {
+          if (!signal.aborted) {
+            fail(false);
+            setCopies(result);
+          }
+          return result;
+        })
         .catch(() => {
           if (!signal.aborted) fail(true);
         });
@@ -36,7 +45,7 @@ export function CopyActions({ locked, item, busy, run, read }: Props) {
     window.addEventListener("copy-job-finished", refresh);
     return () => {
       window.removeEventListener("copy-job-finished", refresh);
-      controller.abort();
+      controller?.abort();
     };
   }, [item]);
   if (failed) return <p>재생 사본 목록을 확인할 수 없습니다.</p>;
@@ -267,7 +276,7 @@ function submitSelected(item: View, choices: Choice[], selected: number[]) {
         } catch (error) {
           if (signal.aborted) throw error;
         }
-        report((index + 1) / chosen.length);
+        report((index + 1) / chosen.length, completed);
       }
       return completed;
     });

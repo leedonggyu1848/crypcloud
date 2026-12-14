@@ -27,7 +27,7 @@ export function startCopyJob(
   heights: number[],
   run: (
     signal: AbortSignal,
-    progress: (fraction: number) => void,
+    progress: (fraction: number, completed?: number[]) => void,
   ) => Promise<number[]>,
 ) {
   const id = crypto.randomUUID();
@@ -50,8 +50,11 @@ export function startCopyJob(
   }));
   void (async () => {
     try {
-      const completed = await run(controller.signal, (progress) =>
-        update(id, { progress: Math.max(0, Math.min(1, progress)) }),
+      const completed = await run(controller.signal, (progress, published) =>
+        update(id, {
+          progress: Math.max(0, Math.min(1, progress)),
+          ...(published && { completed: [...published] }),
+        }),
       );
       controller.signal.throwIfAborted();
       update(id, {
@@ -63,19 +66,24 @@ export function startCopyJob(
             ? undefined
             : "일부 화질을 생성하지 못했습니다.",
       });
-      window.dispatchEvent(new Event("copy-job-finished"));
     } catch (error) {
+      const cancelled =
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === "AbortError");
       update(id, {
-        state: controller.signal.aborted ? "cancelled" : "failed",
-        error: controller.signal.aborted
+        state: cancelled ? "cancelled" : "failed",
+        error: cancelled
           ? undefined
           : error instanceof Error
             ? error.message
             : "사본을 생성하지 못했습니다.",
       });
-      window.dispatchEvent(new Event("copy-job-finished"));
     } finally {
       controllers.delete(id);
+      if (useCopyJobs.getState().jobs.some((job) => job.id === id))
+        window.dispatchEvent(
+          new CustomEvent("copy-job-finished", { detail: item.version }),
+        );
     }
   })();
 }
