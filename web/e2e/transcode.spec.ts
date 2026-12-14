@@ -1,3 +1,4 @@
+import { observeUploads } from "./uploadBodies.ts";
 import {
   canEncodeAudio,
   sample,
@@ -52,16 +53,14 @@ async function verifyEncrypted(
 
   const original = await readFile(path);
   const leaks: string[] = [];
-  p.on("request", (r) => {
-    if (r.method() !== "PUT") return;
-    const body = r.postDataBuffer();
-    if (body) uploads.set(new URL(r.url()).pathname, body);
+  await observeUploads(p, (url, body) => {
+    uploads.set(new URL(url).pathname, body);
     if (
-      r.url().includes("thumbnail") ||
-      body?.includes(original.subarray(0, 64)) ||
-      ["ftyp", "moof", "styp"].includes(body?.toString("ascii", 4, 8) ?? "")
+      url.includes("thumbnail") ||
+      body.includes(original.subarray(0, 64)) ||
+      ["ftyp", "moof", "styp"].includes(body.toString("ascii", 4, 8))
     )
-      leaks.push(r.url());
+      leaks.push(url);
   });
   await select(p, path);
   await expect(p.getByText(advice)).toBeVisible();
