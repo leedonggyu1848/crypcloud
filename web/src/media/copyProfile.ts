@@ -47,6 +47,19 @@ export async function matchesProfile(
   return frames > 0 && sameTime(frames / fps, duration);
 }
 
+// Baseline, Main and High fit the 8-bit 4:2:0 playback target. Reject
+// in-band parameter sets (avc3) and profiles such as High 10 and High 4:2:2.
+const levels = new Set([10, 11, 12, 13, 20, 21, 22, 30, 31, 32, 40]);
+export function compatibleAvc(codec: string | undefined, height: number) {
+  const match = /^avc1\.(?:42|4d|64)[0-9a-f]{2}([0-9a-f]{2})$/i.exec(
+    codec ?? "",
+  );
+  if (!match) return false;
+  const level = Number.parseInt(match[1]!, 16);
+  const maxLevel = height <= 360 ? 30 : height <= 720 ? 31 : 40;
+  return levels.has(level) && level <= maxLevel;
+}
+
 async function canCopy(
   input: Input,
   width: number,
@@ -64,9 +77,9 @@ async function canCopy(
   )
     return false;
   if (
-    (await video.getCodec()) !== "avc" ||
     (await video.getRotation()) ||
-    (await video.getFlip())
+    (await video.getFlip()) ||
+    !compatibleAvc((await video.getDecoderConfig())?.codec, height)
   )
     return false;
   const packets = new EncodedPacketSink(video).packets(undefined, undefined, {

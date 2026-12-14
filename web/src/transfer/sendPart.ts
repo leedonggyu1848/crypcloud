@@ -2,12 +2,12 @@ import { put } from "./parts";
 
 export async function sendPart(
   url: string,
-  bytes: ArrayBuffer | Blob,
+  bytes: ArrayBuffer,
   signal: AbortSignal,
   digest: string,
 ) {
   // Fetch can stream the same immutable body on every attempt.
-  const body = bytes instanceof Blob ? bytes : new Blob([bytes]);
+  const body = new Blob([bytes]);
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted();
     try {

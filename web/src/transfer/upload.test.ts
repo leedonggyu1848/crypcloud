@@ -1,3 +1,4 @@
+import { sha } from "../shared/binary";
 import { expect, test, vi } from "vitest";
 import { ApiError, setCsrf } from "../api/http";
 import { upload } from "./upload";
@@ -148,4 +149,31 @@ test("checks the selected revision again before committing an upload", async () 
   ).rejects.toThrow("selection changed");
   expect(confirm).toHaveBeenCalledOnce();
   expect(commit).not.toHaveBeenCalled();
+});
+
+test("plain retries send the same snapshot used for hashing, not a file-backed slice", async () => {
+  setup(false);
+  vi.mocked(begin).mockResolvedValue({ id: crypto.randomUUID() });
+  const file = new File(["ab"], "plain");
+  const slice = file.slice();
+  vi.spyOn(file, "slice").mockReturnValue(slice);
+  const read = vi.spyOn(slice, "arrayBuffer");
+  vi.mocked(put)
+    .mockRejectedValueOnce(TypeError("offline"))
+    .mockResolvedValueOnce(undefined);
+  await upload(
+    file,
+    undefined,
+    false,
+    new AbortController().signal,
+    vi.fn(),
+    "vault",
+  );
+  expect(read).toHaveBeenCalledOnce();
+  const calls = vi.mocked(put).mock.calls;
+  const [, body, , , digest] = calls[0]!;
+  const retry = calls[1]![1];
+  expect(body).not.toBe(slice);
+  expect(retry).toBe(body);
+  expect(digest).toBe(await sha(await new Response(body).arrayBuffer()));
 });

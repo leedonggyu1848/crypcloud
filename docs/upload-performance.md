@@ -1,6 +1,6 @@
 # 업로드 성능 측정
 
-[이슈 #59](https://github.com/leedonggyu1848/crypcloud/issues/59)의 기준 코드는 `a21fe42`다. Linux에서 Chrome 158 헤드리스, Playwright, Vite 프록시, H2와 로컬 객체 저장소를 사용했다. 한 조건에서 세 번 실행한 중앙값을 비교했다.
+[이슈 #59](https://github.com/leedonggyu1848/crypcloud/issues/59)의 기준 코드는 `a21fe42`다. Linux에서 Chrome 158 헤드리스, Playwright, Vite 프록시, H2와 로컬 객체 저장소를 사용했다. 한 조건에서 세 번 실행한 중앙값을 비교했다. 아래 수치는 리뷰 전 측정값이다. 이후 일반 원본 전송 본문을 파일 조각에서 메모리로 읽은 바이트의 복사본으로 바꾸고, 영상 재포장에 프로필과 레벨 제한을 추가했다.
 
 ## 재현 방법
 
