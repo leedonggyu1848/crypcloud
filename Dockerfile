@@ -12,6 +12,7 @@ COPY --from=web /app/web/dist ../web/dist
 RUN ./gradlew --no-daemon test bootJar
 
 FROM eclipse-temurin:21-jre
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN mkdir -p /app/data && chown 10001:10001 /app/data
 COPY --from=builder /app/backend/build/libs/crypcloud.jar ./
