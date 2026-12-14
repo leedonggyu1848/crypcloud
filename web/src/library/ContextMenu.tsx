@@ -57,8 +57,18 @@ function useMenuDismiss(
     const onPointerDown = (event: PointerEvent) => {
       if (!inside(event.target)) onClose(false);
     };
+    // A scroll that placed the target under the pointer can be delivered
+    // after contextmenu. Only dismiss if the anchor moved since opening.
+    const { scrollX, scrollY } = window;
     const onScroll = (event: Event) => {
-      if (!inside(event.target)) onClose(false);
+      if (inside(event.target)) return;
+      if (
+        (event.target === document || event.target === window) &&
+        window.scrollX === scrollX &&
+        window.scrollY === scrollY
+      )
+        return;
+      onClose(false);
     };
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;

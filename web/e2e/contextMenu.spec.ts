@@ -21,6 +21,11 @@ async function openEmptyMenu(page: Page) {
     },
   });
   await expect(page.getByRole("menu")).toBeVisible();
+  // An already completed scroll can deliver its event after the menu opens.
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("scroll"));
+  });
+  await expect(page.getByRole("menu")).toBeVisible();
 }
 
 async function uploadPlainFile(page: Page, name: string, body: string) {
