@@ -7,7 +7,8 @@ import type { Profile, VideoPlan } from "./transcode";
 import type { SegmentWorker } from "./segment.worker";
 import * as api from "../api/generated/client";
 import { keys } from "../vault/keys";
-import { put } from "../transfer/parts";
+import { sendPart } from "../transfer/sendPart";
+import { sha } from "../shared/binary";
 
 async function inWorker<T>(
   file: VideoInput,
@@ -148,6 +149,7 @@ export async function packageVideo(
       const salt = btoa(
         String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
       );
+      let writing = Promise.resolve();
       const save = async (data: ArrayBuffer, index: number) => {
         signal.throwIfAborted();
         const payload = await keys().part(
@@ -157,24 +159,33 @@ export async function packageVideo(
           index,
           transfer(data, [data]),
         );
-        await put(
+        const digest = await sha(payload);
+        // The worker awaits save before producing another segment.
+        await writing;
+        signal.throwIfAborted();
+        writing = sendPart(
           api.getUploadUrl(id, index),
           payload,
-          "application/octet-stream",
           signal,
-        );
-        progress((index + 1) / count);
+          digest,
+        ).then(() => progress((index + 1) / count));
+        // Observe early rejection until the next save or final drain.
+        void writing.catch(() => {});
       };
       let durations: number[];
-      if (profile) {
-        durations = await worker.transcode(input, profile, proxy(save));
-      } else {
-        durations = remux!.durations;
-        await save(remux!.init, 0);
-        for (let i = 0; i < durations.length; i++) {
-          signal.throwIfAborted();
-          await save(await worker.next(i), i + 1);
+      try {
+        if (profile) {
+          durations = await worker.transcode(input, profile, proxy(save));
+        } else {
+          durations = remux!.durations;
+          await save(remux!.init, 0);
+          for (let i = 0; i < durations.length; i++) {
+            signal.throwIfAborted();
+            await save(await worker.next(i), i + 1);
+          }
         }
+      } finally {
+        await writing;
       }
       signal.throwIfAborted();
       if (durations.length + 1 !== count) throw Error("재생 구간 누락");

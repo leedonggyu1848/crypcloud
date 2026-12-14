@@ -1,5 +1,6 @@
 import { paddedSize, packName } from "../vault/padding";
 import { binaryMime, sealManifest, uploadInfo } from "../vault/original";
+import { sendPart } from "./sendPart";
 import { pipeline } from "./pipeline";
 import { transfer } from "comlink";
 import * as api from "../api/generated/client";
@@ -8,7 +9,7 @@ import { ApiError } from "../api/http";
 import { keys } from "../vault/keys";
 import type { Item } from "../api/schemas";
 import { sha } from "../shared/binary";
-import { put, CHUNK } from "./parts";
+import { CHUNK } from "./parts";
 export async function upload(
   file: File,
   folderId: string | undefined,
@@ -138,6 +139,7 @@ async function sendFile(
   try {
     await persist();
     await sendParts({
+      fingerprint: !!checkpoint,
       first,
       count,
       file,
@@ -188,21 +190,6 @@ async function sealUpload(
   };
 }
 
-async function sendPart(
-  url: string,
-  bytes: ArrayBuffer,
-  signal: AbortSignal,
-  digest?: string,
-) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await put(url, bytes, "application/octet-stream", signal, digest);
-      break;
-    } catch (e) {
-      if (signal.aborted || attempt === 2 || !(e instanceof TypeError)) throw e;
-    }
-  }
-}
 async function beginUpload(
   file: File,
   options: Omit<api.Begin, "name">,
@@ -218,6 +205,7 @@ async function beginUpload(
   return { version: id, entryId };
 }
 async function sendParts({
+  fingerprint,
   first,
   count,
   file,
@@ -228,6 +216,7 @@ async function sendParts({
   progress,
   persist,
 }: {
+  fingerprint: boolean;
   first: number;
   count: number;
   file: File;
@@ -244,21 +233,22 @@ async function sendParts({
     signal,
     async (i) => {
       signal.throwIfAborted();
-      const raw = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
-      const digest = await sha(raw);
-      const bytes = secure
-        ? await encryptPart(version, salt, i, raw, file.size)
-        : raw;
-      return { bytes, digest };
+      const slice = file.slice(i * CHUNK, (i + 1) * CHUNK);
+      const raw = await slice.arrayBuffer();
+      if (!secure) {
+        const digest = await sha(raw);
+        return { bytes: slice, digest, checksum: digest };
+      }
+      // Web Crypto snapshots the plaintext before Comlink transfers ownership.
+      const [digest, bytes] = await Promise.all([
+        fingerprint ? sha(raw) : undefined,
+        encryptPart(version, salt, i, raw, file.size),
+      ]);
+      return { bytes, digest, checksum: await sha(bytes) };
     },
-    async (i, { bytes, digest }) => {
-      await persist(i, digest);
-      await sendPart(
-        api.getUploadUrl(version, i),
-        bytes,
-        signal,
-        secure ? undefined : digest,
-      );
+    async (i, { bytes, digest, checksum }) => {
+      if (digest) await persist(i, digest);
+      await sendPart(api.getUploadUrl(version, i), bytes, signal, checksum);
       progress((i + 1) / count);
     },
   );

@@ -14,25 +14,36 @@ trap '
   rm -rf "$work"
 ' EXIT
 cd "$work"
-ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 \
-  -f lavfi -i 'sine=frequency=880:sample_rate=48000' -t 12 \
-  -vf "drawbox=color=white:t=fill:enable='lt(mod(t,1),0.1)'" \
-  -af "volume='if(lt(mod(t,1),0.1),1,0)':eval=frame" \
-  -c:v libx264 -preset ultrafast -g 48 -bf 0 -c:a aac -movflags +faststart clip.mp4
-ffmpeg -loglevel error -i clip.mp4 -an -c:v copy silent.mp4
+if [[ ${1:-} == upload ]]; then
+  ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 \
+    -f lavfi -i sine=sample_rate=48000 -t 18 -c:v libx264 -preset veryfast \
+    -b:v 2150k -g 120 -keyint_min 120 -sc_threshold 0 -bf 0 -c:a aac -movflags +faststart test.mp4
+else
+  ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 \
+    -f lavfi -i 'sine=frequency=880:sample_rate=48000' -t 12 \
+    -vf "drawbox=color=white:t=fill:enable='lt(mod(t,1),0.1)'" \
+    -af "volume='if(lt(mod(t,1),0.1),1,0)':eval=frame" \
+    -c:v libx264 -preset ultrafast -g 48 -bf 0 -c:a aac -movflags +faststart clip.mp4
+  ffmpeg -loglevel error -i clip.mp4 -an -c:v copy silent.mp4
+fi
 cp "$jar" test.jar
 export ADMIN_PASSWORD
 ADMIN_PASSWORD=$(openssl rand -hex 24)
-export DATABASE_URL='jdbc:h2:mem:media;MODE=PostgreSQL;DB_CLOSE_DELAY=-1'
+export DATABASE_URL='jdbc:h2:mem:media;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1'
 export DB_USER=sa DB_PASSWORD=test STORAGE=local DATA_DIR="$work/data"
 export SERVER_ADDRESS=127.0.0.1 SERVER_PORT=0 COOKIE_SECURE=false
 java -Xmx512m -Dloader.path="${h2[0]}" -cp test.jar \
   org.springframework.boot.loader.launch.PropertiesLauncher >server.log 2>&1 &
 pid=$!
 for _ in {1..60}; do
-  port=$(sed -nE 's/.*"event":"server[.]started".*"port":([0-9]+).*/\1/p' server.log | head -1)
+  port=$(sed -nE 's/.*"event":"server[.]started".*"port":([0-9]+).*/\1/p;s/.*Tomcat started on port ([0-9]+).*/\1/p' server.log | head -1)
   if [[ -n "$port" ]] && curl -fs "http://127.0.0.1:$port/api/session" >/dev/null; then
-    node "$probe" "$port" "$pid"
+    if [[ ${1:-} == upload ]]; then
+      cd "$(dirname "$probe")/.."
+      node scripts/upload-bench.mjs "$port" "$pid" "$work/test.mp4"
+    else
+      node "$probe" "$port" "$pid"
+    fi
     exit 0
   fi
   if ! kill -0 "$pid" 2>/dev/null; then break; fi

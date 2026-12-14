@@ -8,14 +8,19 @@ import { sha } from "../shared/binary";
 export const CHUNK = 4194304;
 export async function put(
   url: string,
-  data: ArrayBuffer,
+  data: ArrayBuffer | Blob,
   type: string,
   signal: AbortSignal,
   digest?: string,
 ) {
   await send(url, {
     method: "PUT",
-    headers: { "Content-Type": type, "X-SHA256": digest ?? (await sha(data)) },
+    headers: {
+      "Content-Type": type,
+      "X-SHA256":
+        digest ??
+        (await sha(data instanceof Blob ? await data.arrayBuffer() : data)),
+    },
     body: data,
     signal,
   });

@@ -1,5 +1,11 @@
 import { beforeAll, expect, test, vi } from "vitest";
-import { begin, commit, describe } from "../api/generated/client";
+import { setCsrf } from "../api/http";
+import {
+  begin,
+  commit,
+  describe,
+  uploadProgress,
+} from "../api/generated/client";
 import type { KeyWorker } from "../vault/crypto.worker";
 import { paddedSize } from "../vault/padding";
 import { sha } from "../shared/binary";
@@ -14,6 +20,7 @@ vi.mock("comlink", () => ({ expose, transfer: (value: ArrayBuffer) => value }));
 vi.mock("../vault/keys", () => ({ keys: () => worker }));
 vi.mock("../api/generated/client", () => ({
   begin: vi.fn(),
+  uploadProgress: vi.fn(),
   commit: vi.fn(),
   describe: vi.fn(),
   getUploadUrl: (_: string, i: number) => String(i),
@@ -40,7 +47,8 @@ async function roundTrip(size: number) {
   vi.stubGlobal("navigator", {});
   vi.stubGlobal("window", {});
   vi.stubGlobal("fetch", async (index: string, init: RequestInit) => {
-    if (init.body instanceof ArrayBuffer) parts[Number(index)] = init.body;
+    if (init.body instanceof Blob)
+      parts[Number(index)] = await init.body.arrayBuffer();
     return new Response(parts[Number(index)]);
   });
   const mime = "image/png";
@@ -131,4 +139,69 @@ test("encrypted ranges span chunks, exclude padding and stop after cancellation"
   await expect(damaged.read(CHUNK, CHUNK + 1)).rejects.toThrow(
     "파일 조각 검증 실패",
   );
+});
+
+test("retry reuses ciphertext, resuming a failed part changes its salt", async () => {
+  const version = crypto.randomUUID(),
+    entryId = crypto.randomUUID();
+  vi.mocked(begin).mockResolvedValue({ id: version, entryId });
+  vi.mocked(uploadProgress).mockResolvedValue({
+    completed: 1,
+    published: false,
+    entryId,
+  });
+  const storage: Record<string, string> = {};
+  vi.stubGlobal(
+    "localStorage",
+    Object.assign(storage, {
+      getItem: (key: string) => storage[key] ?? null,
+      setItem: (key: string, value: string) => {
+        storage[key] = value;
+      },
+      removeItem: (key: string) => {
+        delete storage[key];
+      },
+    }),
+  );
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: (
+        _key: string,
+        _opts: unknown,
+        run: (lock: object) => Promise<string>,
+      ) => run({}),
+    },
+  });
+  const writes: Blob[] = [];
+  vi.stubGlobal("fetch", async (index: string, init: RequestInit) => {
+    if (!(init.body instanceof Blob)) throw Error("missing body");
+    expect(new Headers(init.headers).get("X-SHA256")).toBe(
+      await sha(await init.body.arrayBuffer()),
+    );
+    if (index === "1") {
+      writes.push(init.body);
+      if (writes.length <= 3) throw TypeError("offline");
+    }
+    return new Response();
+  });
+  const file = new File([new Uint8Array(CHUNK + 1)], "resume");
+  const encrypt = vi.spyOn(worker, "part");
+  const send = () => upload(file, undefined, true, signal, vi.fn(), vault);
+  setCsrf("csrf", "member");
+  try {
+    await expect(send()).rejects.toThrow("offline");
+    expect(await send()).toBe(version);
+    expect(writes).toHaveLength(4);
+    expect(writes[0]).toBe(writes[1]);
+    expect(writes[1]).toBe(writes[2]);
+    expect(encrypt.mock.calls.map((call) => call[3])).toEqual([0, 1, 1]);
+    const [first, failed, resumed] = encrypt.mock.calls;
+    expect(first![2]).toBe(failed![2]);
+    expect(resumed![2]).not.toBe(failed![2]);
+    expect(await sha(await writes[3]!.arrayBuffer())).not.toBe(
+      await sha(await writes[0]!.arrayBuffer()),
+    );
+  } finally {
+    setCsrf("");
+  }
 });
