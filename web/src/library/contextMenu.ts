@@ -34,24 +34,15 @@ import {
   trashFolder,
   trashOrRestoreSelection,
 } from "./libraryActions";
-import {
-  clampMenuPosition,
-  isEditableTarget,
-  type ContextEntry,
-  type MenuContributor,
-  type MenuItem,
-  type MenuTarget,
+import type {
+  ContextEntry,
+  MenuContributor,
+  MenuItem,
+  MenuTarget,
 } from "./menuContract";
 import type { WorkspaceState } from "./useWorkspace";
-
-export {
-  clampMenuPosition,
-  isEditableTarget,
-  type ContextEntry,
-  type MenuContributor,
-  type MenuItem,
-  type MenuTarget,
-};
+export { clampMenuPosition, isEditableTarget } from "./menuContract";
+export type { ContextEntry, MenuContributor, MenuItem, MenuTarget };
 
 export type CoreMenuState = Pick<
   WorkspaceState,
@@ -75,17 +66,15 @@ export type CoreMenuState = Pick<
   | "needsKey"
 >;
 
-const featureContributors = Object.entries(
-  import.meta.glob<MenuContributor>("./features/*/menu.ts", {
-    eager: true,
-    import: "default",
-  }),
-)
-  .toSorted(([a], [b]) => a.localeCompare(b))
-  .map(([, contributor]) => contributor);
-
 export const registeredContributors: readonly MenuContributor[] =
-  featureContributors;
+  Object.entries(
+    import.meta.glob<MenuContributor>("./features/*/menu.ts", {
+      eager: true,
+      import: "default",
+    }),
+  )
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([, contributor]) => contributor);
 
 export function entryKey(entry: Exclude<ContextEntry, { kind: "empty" }>) {
   return entry.kind === "file" ? entry.file.id : "folder:" + entry.folder.id;
@@ -150,38 +139,33 @@ function trashMenuItems(
   target: Exclude<MenuTarget, { kind: "empty" }>,
   state: CoreMenuState,
 ): MenuItem[] {
-  if (target.kind === "file") {
+  const restore = {
+    id: "core:restore",
+    label: "복원",
+    icon: RotateCcw,
+    order: 10,
+  };
+  if (target.kind === "file")
     return [
       {
-        id: "core:restore",
-        label: "복원",
-        icon: RotateCcw,
+        ...restore,
         disabled: state.busy,
-        order: 10,
         run: () => restoreFile(target.file, state),
       },
     ];
-  }
-  if (target.kind === "folder") {
+  if (target.kind === "folder")
     return [
       {
-        id: "core:restore",
-        label: "복원",
-        icon: RotateCcw,
+        ...restore,
         disabled: state.busy || target.folder.nameState === "pending",
-        order: 10,
         run: () => restoreFolder(target.folder, state),
       },
     ];
-  }
   const count = state.selected.size;
   return [
     {
-      id: "core:restore",
-      label: "복원",
-      icon: RotateCcw,
+      ...restore,
       disabled: !canTrashOrRestoreSelection(target.files, count, state.busy),
-      order: 10,
       run: () => trashOrRestoreSelection(target.files, count, state),
     },
   ];

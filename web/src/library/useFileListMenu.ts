@@ -54,8 +54,7 @@ function elementAnchor(element: Element): Point {
   };
 }
 
-export function useFileListMenu(state: ListState) {
-  const publicState = usePublicState();
+function useMenuActions(state: ListState) {
   const { setMenu } = state;
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -92,10 +91,28 @@ export function useFileListMenu(state: ListState) {
     [setMenu],
   );
 
+  return { longPress, openEntry, close };
+}
+
+export function useFileListMenu(state: ListState) {
+  const publicState = usePublicState();
+  const { longPress, openEntry, close } = useMenuActions(state);
   const activeMenu = currentMenu(state);
   const items = activeMenu
     ? buildContextMenu(activeMenu.target, state, publicState)
     : [];
+
+  function isTargetFolder(id: string) {
+    return (
+      activeMenu?.target.kind === "folder" && activeMenu.target.folder.id === id
+    );
+  }
+
+  function isTargetFile(id: string) {
+    return (
+      activeMenu?.target.kind === "file" && activeMenu.target.file.id === id
+    );
+  }
 
   function handlers(entry: ContextEntry) {
     const touch = longPress.bind(entry);
@@ -127,22 +144,14 @@ export function useFileListMenu(state: ListState) {
   }
 
   function onClickCapture(event: ReactMouseEvent<HTMLElement>) {
-    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    )
+      return;
     if (!event.detail || !longPress.consumeSuppressedClick()) return;
     event.preventDefault();
     event.stopPropagation();
-  }
-
-  function isTargetFolder(id: string) {
-    return (
-      activeMenu?.target.kind === "folder" && activeMenu.target.folder.id === id
-    );
-  }
-
-  function isTargetFile(id: string) {
-    return (
-      activeMenu?.target.kind === "file" && activeMenu.target.file.id === id
-    );
   }
 
   return {

@@ -16,11 +16,7 @@ import {
 } from "lucide-react";
 import { category, fileBadges } from "./sections";
 import { fileSize, type View } from "./library";
-import {
-  openFolderManage,
-  restoreFile,
-  restoreFolder,
-} from "./libraryActions";
+import { openFolderManage, restoreFile, restoreFolder } from "./libraryActions";
 import * as api from "../api/generated/client";
 type ListState = ReturnType<typeof listProps>;
 type MenuBindings = ReturnType<typeof useFileListMenu>;
@@ -202,7 +198,7 @@ export function FileList(state: ListState) {
       </section>
       {menu.activeMenu && (
         <ContextMenu
-          key={menu.activeMenu.id}
+          key={JSON.stringify(menu.activeMenu.anchor)}
           anchor={menu.activeMenu.anchor}
           items={menu.items}
           label={menu.label}
@@ -230,6 +226,10 @@ function selectFileEntry(f: View, state: ListState) {
   state.show("file");
 }
 
+function entryDisabled(state: ListState) {
+  return state.busy || (state.trash && !state.multi);
+}
+
 function FileRow({
   f,
   state,
@@ -251,7 +251,7 @@ function FileRow({
     >
       <div className="entry-name">
         <button
-          disabled={busy || (trash && !multi)}
+          disabled={entryDisabled(state)}
           aria-pressed={multi ? checked : undefined}
           className="filename"
           onClick={() => selectFileEntry(f, state)}
