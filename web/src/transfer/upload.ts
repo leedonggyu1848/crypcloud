@@ -237,7 +237,7 @@ async function sendParts({
       const raw = await slice.arrayBuffer();
       if (!secure) {
         const digest = await sha(raw);
-        return { bytes: slice, digest, checksum: digest };
+        return { bytes: raw, digest, checksum: digest };
       }
       // Web Crypto snapshots the plaintext before Comlink transfers ownership.
       const [digest, bytes] = await Promise.all([
