@@ -11,7 +11,11 @@ const Admin = lazy(() => import("./admin/Admin"));
 const adminRoute = location.hash === "#admin";
 function navigate() {
   if ((location.hash === "#admin") === adminRoute) return;
-  if (document.querySelector('.workspace[aria-busy="true"]')) {
+  if (
+    document.querySelector(
+      '.workspace[aria-busy="true"], .upload-status[aria-busy="true"]',
+    )
+  ) {
     history.replaceState(null, "", location.pathname + location.search);
     return;
   }

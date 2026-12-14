@@ -19,12 +19,17 @@ function useWarnOnLeave(active: boolean) {
 }
 export function UploadStatus({ queue }: { queue: Queue }) {
   const { jobs, message, completed } = useStore(queue.store);
-  useWarnOnLeave(jobs.some((job) => job.state !== "failed"));
+  const active = jobs.some((job) => job.state !== "failed");
+  useWarnOnLeave(active);
   if (completed && !jobs.length && !message)
     return <Completed queue={queue} count={completed} />;
   if (!jobs.length && !message) return null;
   return (
-    <section className="upload-status" aria-label="백그라운드 업로드">
+    <section
+      aria-busy={active}
+      className="upload-status"
+      aria-label="백그라운드 업로드"
+    >
       {jobs.map((job, i) => {
         const { batch, state, progress, error, controller } = job;
         const files = batch.uploads.filter((r) => r.status !== "저장 완료");
@@ -36,16 +41,7 @@ export function UploadStatus({ queue }: { queue: Queue }) {
                 {labels[state]} · {files[0]?.file.name}
                 {files.length > 1 && " 외 " + (files.length - 1) + "개"}
               </span>
-              {state === "running" && (
-                <>
-                  <progress
-                    aria-label="업로드 진행률"
-                    max="1"
-                    value={progress}
-                  />
-                  <small>{Math.floor(progress * 100)}%</small>
-                </>
-              )}
+              {state === "running" && <UploadProgress progress={progress} />}
               {state === "failed" && (
                 <button onClick={() => queue.retry(job)}>
                   {files.length}개 다시 업로드
@@ -106,5 +102,14 @@ function Completed({ queue, count }: { queue: Queue; count: number }) {
   }, [queue]);
   return (
     <output className="upload-status block">파일 {count}개 업로드 완료</output>
+  );
+}
+
+function UploadProgress({ progress }: { progress: number }) {
+  return (
+    <>
+      <progress aria-label="업로드 진행률" max="1" value={progress} />
+      <small>{Math.floor(progress * 100)}%</small>
+    </>
   );
 }

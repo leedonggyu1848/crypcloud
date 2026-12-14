@@ -73,8 +73,8 @@ function VideoAdvice({
   if (!secure && plan && !plan.problem)
     return (
       <small>
-        서버 인코딩 · H.264{plan.audio ? "/AAC" : ""} · 30fps{" "}
-        {!selected && "· 추가 예상 " + size(plan.bytes)}
+        서버 인코딩 · {!plan.audio && "무음 · "}H.264{plan.audio ? "/AAC" : ""}{" "}
+        · 30fps {!selected && "· 추가 예상 " + size(plan.bytes)}
       </small>
     );
   return localAdvice(plan, selected);
