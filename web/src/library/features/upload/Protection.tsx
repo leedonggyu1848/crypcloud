@@ -1,3 +1,4 @@
+import { selectedPlans } from "./generateCopies";
 import type { UploadRow } from "./uploads";
 import { Info, Lock, LockOpen } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
@@ -8,12 +9,16 @@ import type { Quality } from "../../../media/renditions";
 import type { VideoPlan } from "../../../media/transcode";
 
 function QualityOptions({
+  includeBase,
+  toggleBase,
   options,
   heights,
   busy,
   change,
 }: {
   options?: VideoOptions;
+  includeBase?: boolean;
+  toggleBase: (value: boolean) => void;
   heights: Quality[];
   busy: boolean;
   change: (next: Quality[]) => void;
@@ -22,6 +27,18 @@ function QualityOptions({
   return (
     <fieldset className="qualities">
       <legend>화질별 변환 · 선택하지 않으면 기본 사본만 생성</legend>
+      {heights.length > 0 && !options.base.problem && (
+        <label>
+          <input
+            type="checkbox"
+            checked={!!includeBase}
+            disabled={busy}
+            onChange={(e) => toggleBase(e.target.checked)}
+          />
+          {options.base.profile ? "호환 MP4" : "원본 화질 MP4"}도 생성 · 예상{" "}
+          {size(options.base.bytes)}
+        </label>
+      )}
       {options.qualities.map(({ height, plan }) => (
         <label key={height}>
           <input
@@ -79,7 +96,15 @@ function VideoAdvice({
 }
 
 function ProtectionRow({
-  row: { file: f, secure, status, resumable, heights = [] },
+  row: {
+    file: f,
+    secure,
+    status,
+    resumable,
+    skipCopy,
+    includeBase,
+    heights = [],
+  },
   busy,
   options,
   offer,
@@ -90,17 +115,34 @@ function ProtectionRow({
   options?: VideoOptions;
   offer: boolean;
   change: (
-    patch: Partial<Pick<UploadRow, "heights" | "secure" | "resumable">>,
+    patch: Partial<
+      Pick<
+        UploadRow,
+        "includeBase" | "skipCopy" | "heights" | "secure" | "resumable"
+      >
+    >,
   ) => void;
 }) {
+  const enabled = offer && !skipCopy;
   return (
     <div className="upload-row">
       <span>
-        {f.webkitRelativePath || f.name}
+        {offer && (
+          <label>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={!skipCopy}
+              onChange={(e) => change({ skipCopy: !e.target.checked })}
+            />{" "}
+            이 영상 사본 생성
+          </label>
+        )}
+        {displayName(f)}
         <small>
           {size(f.size)} · {status}
         </small>
-        {offer && (
+        {enabled && (
           <VideoAdvice plan={options?.base} selected={!!heights.length} />
         )}
       </span>
@@ -116,15 +158,12 @@ function ProtectionRow({
         <option value="secure">암호화</option>
         <option value="plain">비암호화</option>
       </select>
-      {resumable && (
-        <small>
-          이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을
-          선택하면 이어서 올릴 수 있습니다.
-        </small>
-      )}
-      {offer && (
+      <ResumeInfo resumable={resumable} />
+      {enabled && (
         <QualityOptions
           options={options}
+          includeBase={includeBase}
+          toggleBase={(checked) => change({ includeBase: checked })}
           heights={heights}
           busy={busy}
           change={(next) => change({ heights: next })}
@@ -147,6 +186,7 @@ export function Protection({
 > & { plans?: Map<File, VideoOptions> }) {
   const offer = (file: File, status: string) =>
     stream && status !== "저장 완료" && isVideo(file);
+  const { extra, total } = estimate(uploads, plans);
   return (
     <>
       {uploads.map((row, i) => (
@@ -184,14 +224,20 @@ export function Protection({
               <Info />
             </summary>
             <span id="copy-help">
-              저장 공간을 추가로 사용합니다. 기기와 코덱에 따라 재생이 안 되면
-              파일 정보에서 원본을 다운로드하세요.
+              지원되는 영상은 사본 없이 원본으로 재생할 수 있습니다. 사본은 저장
+              공간을 추가로 사용합니다. 기기와 코덱에 따라 재생이 안 되면 파일
+              정보에서 원본을 다운로드하세요.
             </span>
           </details>
         </div>
       )}
       {stream && (
         <p>
+          {plans && (
+            <>
+              추가 예상 {size(extra)} · 전체 예상 {size(total)}.{" "}
+            </>
+          )}
           원본 저장 후 사본을 만듭니다. 변환 시 배터리와 CPU 사용량이 크며 영상
           길이보다 오래 걸릴 수 있습니다. 예상 용량은 달라질 수 있습니다. 진행
           표시 옆 ×로 취소해도 저장한 원본은 유지됩니다.
@@ -204,4 +250,36 @@ export function Protection({
       )}
     </>
   );
+}
+
+function estimate(uploads: UploadRow[], plans?: Map<File, VideoOptions>) {
+  const extra = uploads.reduce((n, row) => {
+    const plan = plans?.get(row.file);
+    if (!plan || row.status === "저장 완료") return n;
+    return selectedPlans(row, plan).reduce(
+      (sum, choice) => sum + choice.plan.bytes,
+      n,
+    );
+  }, 0);
+  const total =
+    extra +
+    uploads.reduce(
+      (n, row) => n + (row.status === "저장 완료" ? 0 : row.file.size),
+      0,
+    );
+  return { extra, total };
+}
+
+function ResumeInfo({ resumable }: { resumable?: boolean }) {
+  if (!resumable) return null;
+  return (
+    <small>
+      이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을 선택하면
+      이어서 올릴 수 있습니다.
+    </small>
+  );
+}
+
+function displayName(file: File) {
+  return file.webkitRelativePath || file.name;
 }

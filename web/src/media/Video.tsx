@@ -17,18 +17,37 @@ function useStream(
   source: Source | null,
   onFailure?: (error?: PlaybackError) => void,
 ) {
-  const resume = useRef<{ time: number; playing: boolean } | undefined>(
-    undefined,
-  );
+  const resume = useRef<
+    { time: number; playing: boolean; rate: number } | undefined
+  >(undefined);
   useEffect(() => {
-    if (typeof source !== "function") return undefined;
+    if (!source) return undefined;
     const video = ref.current!;
     const previous = resume.current;
     video.autoplay = previous?.playing ?? true;
-    const detach = source(video, previous?.time, onFailure);
+    const ready = () => {
+      if (previous) {
+        video.playbackRate = previous.rate;
+        if (typeof source === "string") video.currentTime = previous.time;
+      }
+    };
+    video.addEventListener("loadedmetadata", ready);
+    let detach: () => void;
+    if (typeof source === "string") {
+      video.src = source;
+      detach = () => {
+        video.removeAttribute("src");
+        video.load();
+      };
+    } else detach = source(video, previous?.time, onFailure);
     return () => {
       if (video.readyState > 0)
-        resume.current = { time: video.currentTime, playing: !video.paused };
+        resume.current = {
+          time: video.currentTime,
+          playing: !video.paused,
+          rate: video.playbackRate,
+        };
+      video.removeEventListener("loadedmetadata", ready);
       detach();
     };
   }, [ref, source, onFailure]);
@@ -61,7 +80,7 @@ export default function Video({
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
       <video
         ref={ref}
-        src={typeof source === "string" ? source : undefined}
+
         playsInline
         onError={typeof source === "string" ? () => onFailure?.() : undefined}
         onClick={toggle}

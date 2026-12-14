@@ -1,4 +1,6 @@
-import { useEffect, useState, useMemo } from "react";
+import { VideoPreferences, preferredQuality } from "./preferences";
+import { openOriginal } from "./nativeStream";
+import { useContext, useCallback, useEffect, useState, useMemo } from "react";
 import * as hls from "hls.js";
 import { dashMessage } from "./dashMessage";
 import { withDash } from "./dashStream";
@@ -8,7 +10,7 @@ import { PlaybackError, type Copy } from "./playback";
 import { hlsStream } from "./hls";
 import { qualitySession, type View } from "./quality";
 import Video from "./Video";
-import type { StreamFactory } from "./stream";
+import type { Source, StreamFactory } from "./stream";
 
 const label = (copy: Copy) => (copy.height ? copy.height + "p" : "기본");
 
@@ -55,72 +57,189 @@ export default function Player({
   download: React.ReactNode;
   createStream?: StreamFactory;
 }) {
+  const state = usePlayback(file, initial, dash, createStream);
+  const { view, problem, failed } = state;
+  const controls = <Controls {...state} dash={dash} />;
+  if (failed)
+    return (
+      <>
+        {controls}
+        {failure(dash, download, view?.error)}
+      </>
+    );
+  if (problem)
+    return (
+      <>
+        {controls}
+        <p role="alert">{problem}</p>
+        {download}
+      </>
+    );
+  return (
+    <Video
+      source={state.source}
+      onFailure={state.onFailure}
+      quality={controls}
+    />
+  );
+}
+
+function useSelection(initial: Copy[], dash: boolean) {
+  const prefs = useContext(VideoPreferences);
+  const [selection, select] = useState(() => {
+    const preferred = preferredQuality(prefs);
+    if (dash) return "auto";
+    if (preferred === "auto" && initial.length) return "auto";
+    return (
+      initial.find((c) => String(c.height) === preferred)?.id ?? "original"
+    );
+  });
+  return [selection, select] as const;
+}
+function usePlayback(
+  file: Item,
+  initial: Copy[],
+  dash: boolean,
+  createStream: StreamFactory,
+) {
+  const [selection, select] = useSelection(initial, dash);
   const [view, setView] = useState<View>();
+  const [originalSource, setOriginalSource] = useState<Source>();
+  const [problem, setProblem] = useState("");
   const [transport, setTransport] = useState<"DASH" | "HLS">();
   const factory = useMemo(
     () => (dash ? withDash(supportedHls, setTransport) : createStream),
     [dash, createStream],
   );
-  useEffect(
-    () => qualitySession(file, initial, factory, setView),
-    [file, initial, factory],
+  const original = selection === "original";
+  const fail = useCallback(
+    () =>
+      setProblem(
+        "원본을 재생할 수 없습니다. 연결과 코덱을 확인하거나 파일 정보의 더보기에서 호환 사본을 생성하세요. 원본을 저장해 다른 플레이어로 열 수도 있습니다.",
+      ),
+    [],
   );
-  // Preserve Video's playhead and play intent while an alternate is checked.
-  if (!view || (!view.active && view.pending))
-    return (
-      <Video source={null} quality={<output>재생 사본 확인 중…</output>} />
-    );
-  const { active } = view;
-  if (!active) return failure(dash, download, view.error);
-  return (
-    <Video
-      source={active.stream}
-      onFailure={active.onFailure}
-      quality={
-        <>
-          {dash && <output>{transportLabel(transport)}</output>}
-          <Quality view={view} current={active.copy} />
-        </>
-      }
-    />
-  );
+  useEffect(() => {
+    if (problem) return undefined;
+    if (!original)
+      return qualitySession(file, initial, factory, setView, selection);
+    const controller = new AbortController();
+    const { signal } = controller;
+    void openOriginal(file, signal)
+      .then((value) => {
+        if (!signal.aborted) setOriginalSource(() => value);
+        return undefined;
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted)
+          setProblem(
+            error instanceof Error ? error.message : "원본을 열 수 없습니다.",
+          );
+      });
+    return () => controller.abort();
+  }, [file, initial, factory, original, selection, problem]);
+  const active = view?.active;
+  const copies = view?.copies ?? initial;
+  function choose(id: string) {
+    if (!original && id !== "original" && active) {
+      view?.choose(id);
+      return;
+    }
+    setView(undefined);
+    setOriginalSource(undefined);
+    setProblem("");
+    select(id);
+  }
+  const failed = unavailable(view);
+  return {
+    view,
+    selection,
+    choose,
+    copies,
+    transport,
+    originalSource,
+    problem,
+    original,
+    source: original ? (originalSource ?? null) : (active?.stream ?? null),
+    onFailure: original ? fail : active?.onFailure,
+    failed,
+  };
 }
-
-function Quality({ view, current }: { view: View; current: Copy }) {
-  const { preference, pending, failed, temporary, choose, copies } = view;
-
-  const unavailable = copies.filter((c) => failed.has(c.id));
+type State = ReturnType<typeof usePlayback>;
+function Controls({
+  view,
+  selection,
+  choose,
+  copies,
+  transport,
+  originalSource,
+  original,
+  dash,
+  failed,
+}: State & { dash: boolean }) {
+  const blocked = view?.error?.fatal;
   return (
-    copies.length > 1 && (
-      <div className="flex">
+    <div className="flex">
+      {copies.length > 0 && !blocked && (
         <label>
           화질{" "}
           <select
-            value={preference}
-            onChange={(event) => choose(event.target.value)}
+            value={view?.preference ?? selection}
+            onChange={(e) => choose(e.target.value)}
           >
-            <option value="auto">자동</option>
+            <option value="original">원본</option>
+            <option value="auto">자동 (사본)</option>
             {copies.map((copy) => (
               <option
                 key={copy.id}
                 value={copy.id}
-                disabled={failed.has(copy.id)}
+                disabled={view?.failed.has(copy.id)}
               >
                 {label(copy)}
-                {failed.has(copy.id) ? " (사용 불가)" : ""}
+                {view?.failed.has(copy.id) ? " (사용 불가)" : ""}
               </option>
             ))}
           </select>
         </label>
-        <output>
-          현재 {label(current)}
-          {pending ? " · " + label(pending) + " 확인 중…" : ""}
-        </output>
-        {temporary && <output>{label(temporary)} 사용 불가</output>}
-        {unavailable.length > 0 && (
-          <output>{unavailable.map(label).join(", ")} 사용 불가</output>
-        )}
-      </div>
-    )
+      )}
+      {original ? (
+        <output>{originalSource ? "원본" : "원본 준비 중…"}</output>
+      ) : (
+        <>
+          {dash && <output>{transportLabel(transport)}</output>}
+          <Status view={view} failed={failed} />
+        </>
+      )}
+    </div>
   );
+}
+function Status({ view, failed }: Pick<State, "view" | "failed">) {
+  if (!view) return <output>재생 사본 확인 중…</output>;
+  const { active, copies } = view;
+  return (
+    <>
+      {active ? (
+        <output>
+          현재 {label(active.copy)}
+          {view.pending ? " · " + label(view.pending) + " 확인 중…" : ""}
+        </output>
+      ) : (
+        !failed && <output>재생 사본 확인 중…</output>
+      )}
+      {view.temporary && <output>{label(view.temporary)} 사용 불가</output>}
+      {view.failed.size ? (
+        <output>
+          {copies
+            .filter((c) => view.failed.has(c.id))
+            .map(label)
+            .join(", ")}{" "}
+          사용 불가
+        </output>
+      ) : null}
+    </>
+  );
+}
+
+function unavailable(view?: View) {
+  return !!view && !view.active && !view.pending;
 }

@@ -244,7 +244,7 @@ for (const which of ["alternate", "paused", "playing"]) {
       release();
       expect((await missing).status()).toBe(404);
       expect(await (await renewed).json()).toEqual([remaining]);
-      await expect(quality).toHaveCount(0);
+      await expect(quality.locator("option")).toHaveCount(3);
       await resumed(player, which === "paused", remaining.height);
       if (alternate) expect(await mediaSource()).toBe(before);
     },

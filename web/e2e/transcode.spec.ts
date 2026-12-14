@@ -82,6 +82,7 @@ async function verifyEncrypted(
   expect(leaks).toEqual([]);
   await p.getByText(name, { exact: true }).first().click();
   await click(p, "재생");
+  await p.getByRole("combobox", { name: "화질" }).selectOption("auto");
   const video = p.locator("video");
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))

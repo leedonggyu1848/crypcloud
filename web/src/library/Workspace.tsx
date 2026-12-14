@@ -1,3 +1,4 @@
+import { VideoPreferences, usePreferences } from "../media/preferences";
 import {
   sidebarProps,
   headerProps,
@@ -17,8 +18,11 @@ import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 function Sidebar({
   admin,
+  settings,
   ...state
-}: { admin: boolean } & ReturnType<typeof sidebarProps>) {
+}: { admin: boolean; settings: React.ReactNode } & ReturnType<
+  typeof sidebarProps
+>) {
   const { compact, filter, nav, folder, busy } = state;
   return (
     <>
@@ -66,7 +70,7 @@ function Sidebar({
             </button>
           )}
         </nav>
-        <SessionButtons {...state} />
+        <SessionButtons {...state} settings={settings} />
       </aside>
     </>
   );
@@ -115,6 +119,7 @@ export default function Workspace({
   logout: () => Promise<void>;
 }) {
   const state = useWorkspace(logout);
+  const prefs = usePreferences(state.account);
   const { compact, busy, trash, openFiles, error, panel } = state;
   const status = (
     <Status
@@ -123,40 +128,47 @@ export default function Workspace({
   );
   return (
     <MotionConfig reducedMotion="user">
-      <FeatureProvider value={featureProps(state)}>
-        <div
-          aria-busy={busy}
-          className={"workspace " + (compact ? "compact" : "")}
-        >
-          <Sidebar admin={admin} {...sidebarProps(state)} />{" "}
-          <main
-            className="library"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (!busy && !trash && e.dataTransfer.files.length)
-                openFiles([...e.dataTransfer.files]);
-            }}
+      <VideoPreferences.Provider value={prefs.value}>
+        <FeatureProvider value={featureProps(state)}>
+          <div
+            aria-busy={busy}
+            className={"workspace " + (compact ? "compact" : "")}
           >
-            {error && !state.warning && (
-              <p role="alert">목록을 불러올 수 없습니다.</p>
-            )}
-            <LibraryHeader {...headerProps(state)} />
-            {!panel && status}
-            <FileList {...listProps(state)} />
-            {state.data && !state.validating && state.hasNextPage && (
-              <button ref={state.more} onClick={() => state.fetchNextPage()}>
-                더 불러오기
-              </button>
-            )}
-          </main>
-          <WorkspaceDialog state={dialogProps(state)} status={status} />
-        </div>
-      </FeatureProvider>
+            <Sidebar
+              settings={prefs.settings}
+              admin={admin}
+              {...sidebarProps(state)}
+            />{" "}
+            <main
+              className="library"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (!busy && !trash && e.dataTransfer.files.length)
+                  openFiles([...e.dataTransfer.files]);
+              }}
+            >
+              {error && !state.warning && (
+                <p role="alert">목록을 불러올 수 없습니다.</p>
+              )}
+              <LibraryHeader {...headerProps(state)} />
+              {!panel && status}
+              <FileList {...listProps(state)} />
+              {state.data && !state.validating && state.hasNextPage && (
+                <button ref={state.more} onClick={() => state.fetchNextPage()}>
+                  더 불러오기
+                </button>
+              )}
+            </main>
+            <WorkspaceDialog state={dialogProps(state)} status={status} />
+          </div>
+        </FeatureProvider>
+      </VideoPreferences.Provider>
     </MotionConfig>
   );
 }
 function SessionButtons({
+  settings,
   busy,
   opened,
   setOpened,
@@ -177,9 +189,10 @@ function SessionButtons({
   | "show"
   | "control"
   | "logout"
->) {
+> & { settings: React.ReactNode }) {
   return (
     <section>
+      {settings}
       <button
         disabled={busy}
         title={opened ? "키 잠금" : "키 관리"}

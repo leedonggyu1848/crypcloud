@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { VideoPreferences } from "../../../media/preferences";
+
 import type { UploadRow } from "./uploads";
 import type { Fields } from "../../featureProps";
 export const uploadFields = [
@@ -28,7 +30,7 @@ export function useUploadDraft(
 ) {
   const [uploads, setUploads] = useState(() => rows(initialFiles));
   const [protectFolders, setProtectFolders] = useState(false);
-  const [stream, enableStream] = useState(false);
+  const [stream, enableStream] = useState(useContext(VideoPreferences).copies);
   function start(batch: File[]) {
     notify("");
     if (!batch.some((file) => file.webkitRelativePath))

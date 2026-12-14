@@ -35,6 +35,7 @@ export async function verifyHlsFallback(page: Page, path: string) {
   await button(page, "video.mp4").click();
   await expect(page.getByText(/메모리 저장은 최대 128 MiB/)).toBeVisible();
   await button(page, "재생").click();
+  await page.getByRole("combobox", { name: "화질" }).selectOption("auto");
   await expect(page.getByRole("alert")).toContainText("재생용 사본");
   await original(page, await readFile(path), "video.mp4");
 }

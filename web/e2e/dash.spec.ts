@@ -188,7 +188,7 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
   await pausedAt(720);
   await remove(high);
   await pausedAt(360);
-  await expect(quality).toHaveCount(0);
+  await expect(quality.locator("option")).toHaveCount(3);
   await replace();
   await expect(page.getByText(/원본 또는 재생 사본이 변경/)).toBeVisible({
     timeout: 9000,

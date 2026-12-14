@@ -58,6 +58,7 @@ class SecurityConfiguration {
                                                 HttpMethod.GET,
                                                 "/",
                                                 "/index.html",
+                                                "/stream-worker.js",
                                                 "/assets/**",
                                                 "/api/session")
                                         .permitAll()

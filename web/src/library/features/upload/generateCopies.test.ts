@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
-import { generateCopies } from "./generateCopies";
+import { generateCopies, selectedPlans } from "./generateCopies";
 import type { UploadRow } from "./uploads";
 
 vi.mock("../../../media/packageVideo", () => ({ packageVideo: vi.fn() }));
@@ -81,4 +81,13 @@ test("no explicit selection retains the single unlabelled copy", async () => {
     base,
     undefined,
   );
+});
+
+test("per-file opt out wins over the batch plan and base copies are optional", () => {
+  expect(selectedPlans({ ...row, skipCopy: true }, options)).toEqual([]);
+  expect(
+    selectedPlans({ ...row, includeBase: true, heights: [720] }, options).map(
+      (p) => p.height,
+    ),
+  ).toEqual([undefined, 720]);
 });

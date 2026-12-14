@@ -41,7 +41,7 @@ function fixtureCipher(key: { secret: string; vault: string }) {
   };
 }
 
-export async function setup(page: Page) {
+export async function setup(page: Page, preferCopies = true) {
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   const password = randomBytes(16).toString("hex");
@@ -64,6 +64,11 @@ export async function setup(page: Page) {
   const chooser = page.locator("input[type=file]");
   await chooser.setInputFiles(path);
   await expect(page.locator('[title="키 잠금"]')).toBeVisible();
+  if (preferCopies) {
+    await click("동영상 설정");
+    await page.getByLabel("기본 재생 화질").selectOption("auto");
+    await page.keyboard.press("Escape");
+  }
   return { click, decrypt: fixtureCipher(key) };
 }
 
