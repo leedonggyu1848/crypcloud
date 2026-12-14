@@ -6,15 +6,20 @@ test.each([
   ["😀", 1],
   ["😀", 2],
   ["😀", 3],
-] as const)("omit a partial %s after %i bytes", async (char, n) => {
-  const prefix = "a".repeat(100000 - n);
-  const blob = textPreview(
-    new TextEncoder().encode(prefix + char).buffer,
-    "text/plain",
-  );
-  expect(await blob.text()).toBe(prefix);
-  expect(blob.size).toBeLessThan(TEXT_LIMIT);
-});
+] as const)(
+  "preserve raw bytes including a partial %s after %i bytes",
+  async (char, n) => {
+    const prefix = "a".repeat(100000 - n);
+    const blob = textPreview(
+      new TextEncoder().encode(prefix + char).buffer,
+      "text/plain",
+    );
+    expect(
+      new TextDecoder().decode(await blob.arrayBuffer(), { stream: true }),
+    ).toBe(prefix);
+    expect(blob.size).toBe(TEXT_LIMIT);
+  },
+);
 test("keep the last complete character at exactly the preview limit", async () => {
   const body = "a".repeat(99997) + "한";
   const blob = textPreview(

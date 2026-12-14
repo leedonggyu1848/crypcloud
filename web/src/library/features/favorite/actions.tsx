@@ -1,23 +1,20 @@
 import { Star } from "lucide-react";
-import { favorite } from "../../../api/generated/client";
 import { fileAction } from "../../featureProps";
+import {
+  favoriteFields,
+  favoriteLabel,
+  toggleFavorite,
+} from "./favoriteAction";
 
 export const Summary = fileAction(
-  ["busy", "run"],
-  function Summary({ file: item, state: { busy, run } }) {
+  favoriteFields,
+  function Summary({ file: item, state }) {
     return (
       <button
-        title={item.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+        title={favoriteLabel(item)}
         aria-pressed={item.favorite}
-        disabled={busy}
-        onClick={() =>
-          run(() =>
-            favorite(item.id, {
-              revision: item.revision,
-              enabled: !item.favorite,
-            }),
-          )
-        }
+        disabled={state.busy}
+        onClick={() => toggleFavorite(item, state)}
       >
         <Star fill={item.favorite ? "currentColor" : "none"} />
       </button>

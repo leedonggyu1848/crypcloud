@@ -40,9 +40,11 @@ function confirmRestore(file: View, v: z.infer<typeof schema>[number]) {
   );
 }
 export const Details = fileAction(
-  ["busy", "run", "close"],
+  ["busy", "run", "close", "dialogSection"],
   function Details({ file, state }) {
-    const [expanded, setExpanded] = useState(false);
+    const [expanded, setExpanded] = useState(
+      () => state.dialogSection === "versions",
+    );
     const { data, error } = useQuery({
       queryKey: [
         "library",
@@ -81,6 +83,7 @@ export const Details = fileAction(
     }
     return (
       <details
+        open={expanded}
         className="more"
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >

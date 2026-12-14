@@ -10,6 +10,7 @@ import { importProblem } from "../../folders";
 import type { VideoOptions } from "../../../media/packageVideo";
 import { useVideoPlans } from "./useVideoPlans";
 import { Protection } from "./Protection";
+import { pickFiles } from "./picker";
 
 type PickerProps = Pick<
   UploadState,
@@ -99,14 +100,8 @@ function FilePicker(props: PickerProps) {
             <button
               disabled={busy}
               onClick={(e) => {
-                const picker = document.createElement("input");
-                picker.type = "file";
-                picker.webkitdirectory = true;
-                picker.addEventListener("change", () => {
-                  if (picker.files?.length) start([...picker.files]);
-                });
                 e.preventDefault();
-                picker.click();
+                pickFiles(true, start);
               }}
             >
               <FolderOpen />

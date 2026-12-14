@@ -1,6 +1,7 @@
 import type { listProps } from "./viewProps";
 import { ActionSlot } from "./ActionSlot";
-import { restoreDirectory } from "./folderNames";
+import { ContextMenu } from "./ContextMenu";
+import { useFileListMenu } from "./useFileListMenu";
 import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
@@ -15,8 +16,10 @@ import {
 } from "lucide-react";
 import { category, fileBadges } from "./sections";
 import { fileSize, type View } from "./library";
+import { openFolderManage, restoreFile, restoreFolder } from "./libraryActions";
 import * as api from "../api/generated/client";
 type ListState = ReturnType<typeof listProps>;
+type MenuBindings = ReturnType<typeof useFileListMenu>;
 function TrashFolder({
   state,
   id,
@@ -61,48 +64,59 @@ function Location({
   );
 }
 
-function Directories(state: ListState) {
-  const { dirs, trash, nav, busy, run, edit, show } = state;
+function Directories({
+  state,
+  menu,
+}: {
+  state: ListState;
+  menu: MenuBindings;
+}) {
+  const { dirs, trash, nav, busy } = state;
   const { ref, style, visible } = useWindowedRows(dirs);
   return (
     <>
       {" "}
       <section ref={ref} style={style} className="dirs">
-        {visible.map((f) => (
-          <div key={f.id}>
-            <div className="entry-name">
-              <button disabled={trash} onClick={() => nav(f.id)}>
-                <FolderIcon />
-                {f.sealedName && <Lock aria-label="폴더명 암호화" />}
-                <b>{f.name}</b>
-              </button>
-              <Location parent={f.parentId} state={state} />
+        {visible.map((f) => {
+          const highlighted =
+            menu.isTargetFolder(f.id) ||
+            (trash && state.selected.has("folder:" + f.id));
+          return (
+            <div
+              key={f.id}
+              data-drop-folder={f.id}
+              className={highlighted ? "context-selected" : undefined}
+              {...menu.handlers({ kind: "folder", folder: f })}
+            >
+              <div className="entry-name">
+                <button disabled={trash} onClick={() => nav(f.id)}>
+                  <FolderIcon />
+                  {f.sealedName && <Lock aria-label="폴더명 암호화" />}
+                  <b>{f.name}</b>
+                </button>
+                <Location parent={f.parentId} state={state} />
+              </div>
+              {trash && state.multi && <TrashFolder state={state} id={f.id} />}
+              {trash ? (
+                <button
+                  title="폴더 복원"
+                  disabled={busy || f.nameState === "pending"}
+                  onClick={() => restoreFolder(f, state)}
+                >
+                  <RotateCcw />
+                </button>
+              ) : (
+                <button
+                  title="폴더 관리"
+                  disabled={busy}
+                  onClick={() => openFolderManage(f, state)}
+                >
+                  <Ellipsis />
+                </button>
+              )}
             </div>
-            {trash && state.multi && <TrashFolder state={state} id={f.id} />}
-            {trash ? (
-              <button
-                title="폴더 복원"
-                disabled={busy || f.nameState === "pending"}
-                onClick={() =>
-                  run((signal) => restoreDirectory(f, state.folders, signal))
-                }
-              >
-                <RotateCcw />
-              </button>
-            ) : (
-              <button
-                title="폴더 관리"
-                disabled={busy}
-                onClick={() => {
-                  edit(f.id);
-                  show("folder");
-                }}
-              >
-                <Ellipsis />
-              </button>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </section>
     </>
   );
@@ -126,7 +140,12 @@ function Tile({
           {f.mode === "ENCRYPTED" ? (
             <Lock />
           ) : f.thumbnail && !trash ? (
-            <img alt="" src={api.getImageUrl(f.version)} loading="lazy" />
+            <img
+              draggable={false}
+              alt=""
+              src={api.getImageUrl(f.version)}
+              loading="lazy"
+            />
           ) : (
             <Icon />
           )}
@@ -157,10 +176,16 @@ function emptyMessage({
 export function FileList(state: ListState) {
   const { items, dirs, grid } = state;
   const { ref, style, visible } = useWindowedRows(items);
+  const menu = useFileListMenu(state);
   const status = state.vaultSearch ? state.index.status : "idle";
   return (
-    <>
-      <Directories {...state} />{" "}
+    <section
+      aria-label="파일 목록"
+      className="file-list"
+      onClickCapture={menu.onClickCapture}
+      {...menu.handlers({ kind: "empty" })}
+    >
+      <Directories state={state} menu={menu} />{" "}
       {status !== "error" && !items.length && !dirs.length && (
         <p className="empty">{emptyMessage(state)}</p>
       )}
@@ -174,41 +199,71 @@ export function FileList(state: ListState) {
       )}
       <section ref={ref} style={style} className={grid ? "cards" : "rows"}>
         {visible.map((f) => (
-          <FileRow key={f.id} f={f} state={state} />
+          <FileRow key={f.id} f={f} state={state} menu={menu} />
         ))}
       </section>
-    </>
+      {menu.activeMenu && (
+        <ContextMenu
+          key={JSON.stringify(menu.activeMenu.anchor)}
+          anchor={menu.activeMenu.anchor}
+          items={menu.items}
+          label={menu.label}
+          onClose={menu.close}
+        />
+      )}
+    </section>
   );
 }
 
-function FileRow({ f, state }: { f: View; state: ListState }) {
-  const { trash, grid, busy, multi, selected, mark, pick, show, run } = state;
-  function select() {
-    if (multi) {
-      mark((current) => {
-        const next = new Set(current);
-        if (!next.delete(f.id)) next.add(f.id);
-        return next;
-      });
-      return;
-    }
-    pick(f);
-    show("file");
+function rowClass(grid: boolean, highlighted: boolean) {
+  return (grid ? "card" : "row") + (highlighted ? " context-selected" : "");
+}
+
+function selectFileEntry(f: View, state: ListState) {
+  if (state.multi) {
+    state.mark((current) => {
+      const next = new Set(current);
+      if (!next.delete(f.id)) next.add(f.id);
+      return next;
+    });
+    return;
   }
+  state.pick(f);
+  state.show("file");
+}
+
+function entryDisabled(state: ListState) {
+  return state.busy || (state.trash && !state.multi);
+}
+
+function FileRow({
+  f,
+  state,
+  menu,
+}: {
+  f: View;
+  state: ListState;
+  menu: MenuBindings;
+}) {
+  const { trash, grid, busy, multi, selected } = state;
+  const checked = selected.has(f.id);
+  const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
     <motion.article
-      className={grid ? "card" : "row"}
+      data-drag-file={f.id}
+      className={rowClass(grid, highlighted)}
       whileHover={grid ? { y: -4 } : undefined}
       transition={{ duration: 0.22 }}
+      {...menu.handlers({ kind: "file", file: f })}
     >
       <div className="entry-name">
         <button
-          disabled={busy || (trash && !multi)}
-          aria-pressed={multi ? selected.has(f.id) : undefined}
+          disabled={entryDisabled(state)}
+          aria-pressed={multi ? checked : undefined}
           className="filename"
-          onClick={select}
+          onClick={() => selectFileEntry(f, state)}
         >
-          {multi && (selected.has(f.id) ? <SquareCheck /> : <Square />)}
+          {multi && (checked ? <SquareCheck /> : <Square />)}
           <Tile file={f} grid={grid} trash={trash} />{" "}
           <b>
             {fileBadges(f)}
@@ -228,9 +283,7 @@ function FileRow({ f, state }: { f: View; state: ListState }) {
         <button
           title="복원"
           disabled={busy}
-          onClick={() =>
-            run(() => api.restore(f.id, { revision: f.revision }), false, [f])
-          }
+          onClick={() => restoreFile(f, state)}
         >
           <RotateCcw />
         </button>

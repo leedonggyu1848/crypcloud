@@ -1,7 +1,10 @@
+import { decodeText, type TextSource } from "./text/encoding";
+import { textFormat } from "./textFormat";
+import { mayLeave } from "./text/leave";
 import { dashMessage } from "../media/dashMessage";
 import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { useEffect, useState } from "react";
-import type { Item } from "../api/schemas";
+import type { useOperation } from "./useOperation";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
 import type { Panel, View } from "./library";
 
@@ -32,30 +35,36 @@ async function discover(item: View, signal: AbortSignal, dash: boolean) {
 }
 
 export function usePreview(
-  needsKey: (item: View) => boolean,
-  show: (panel: Panel) => void,
-  run: (
-    job: (signal: AbortSignal) => Promise<void>,
-    keep: boolean,
-    targets: Item[],
-  ) => Promise<void>,
-  progress: (n: number) => void,
+  {
+    show,
+    pick,
+    item,
+  }: { item?: View; show: (panel: Panel) => void; pick: (item: View) => void },
+  {
+    read: run,
+    progress,
+  }: Pick<ReturnType<typeof useOperation>, "read" | "progress">,
+  opened: boolean,
 ) {
+  const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
   const [preview, display] = useState<{
     copies?: Copy[];
     dash?: boolean;
     url?: string;
-    text?: string;
+    source?: TextSource;
+    edit?: boolean;
     truncated?: boolean;
     mime: string;
   }>();
+  if (preview && item && needsKey(item)) display(undefined);
   useEffect(
     () => () => {
       if (preview?.url) URL.revokeObjectURL(preview.url);
     },
     [preview],
   );
-  function open(f: View, dash = false) {
+  function open(f: View, dash = false, edit = false) {
+    if (!mayLeave()) return;
     if (needsKey(f)) {
       show("keys");
       return;
@@ -64,6 +73,7 @@ export function usePreview(
       async (signal) => {
         const copies = await discover(f, signal, dash);
         if (copies.length || (!dash && isVideoItem(f))) {
+          pick(f);
           display({ mime: "stream", copies, dash });
           show("preview");
           return;
@@ -74,23 +84,29 @@ export function usePreview(
           );
         const blob = await restore(f, signal, progress, true);
         if (!blob) return;
-        const mime = blob.type;
-        if (mime.startsWith("text/") || mime === "application/json")
-          display({
-            text: await blob.text(),
-            truncated: f.size > TEXT_LIMIT,
-            mime,
-          });
-        else if (/^image\/(png|webp|jpeg|avif|gif)$/.test(mime))
-          display({ url: URL.createObjectURL(blob), mime });
-        else
-          throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
+        const content = await previewContent(blob, f, edit);
+        signal.throwIfAborted();
+        pick(f);
+        display(content);
         show("preview");
       },
       true,
       [f],
     );
   }
+  return { open, preview, display, needsKey };
+}
 
-  return { open, preview, display };
+async function previewContent(blob: Blob, item: View, edit: boolean) {
+  const mime = blob.type;
+  if (/^image\/(png|webp|jpeg|avif|gif)$/.test(mime))
+    return { url: URL.createObjectURL(blob), mime };
+  const truncated = item.size > TEXT_LIMIT;
+  const source = decodeText(
+    new Uint8Array(await blob.arrayBuffer()),
+    truncated,
+  );
+  if (textFormat(item.display, mime) && !source.text.includes("\0"))
+    source.ambiguous = false;
+  return { mime, source, truncated, edit };
 }

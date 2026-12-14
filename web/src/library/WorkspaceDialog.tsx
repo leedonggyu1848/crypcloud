@@ -18,10 +18,10 @@ import {
   File,
   Folder,
 } from "lucide-react";
-import * as api from "../api/generated/client";
 import KeyPanel from "../vault/KeyPanel";
 
 import { fileSize } from "./library";
+import { trashFile } from "./libraryActions";
 
 import { Preview } from "./Preview";
 type DialogState = ReturnType<typeof dialogProps>;
@@ -39,7 +39,7 @@ function DashAction({
 }
 function FileActions(state: DialogState) {
   const { item, busy, run, open, folders, needsKey } = state;
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => state.dialogSection === "edit");
   const [more, setMore] = useState(false);
   if (!item) return null;
 
@@ -106,10 +106,7 @@ function FileActions(state: DialogState) {
         <button
           className="danger"
           disabled={busy}
-          onClick={() =>
-            window.confirm("파일을 휴지통으로 이동할까요?") &&
-            run(() => api.trash(item.id, { revision: item.revision }))
-          }
+          onClick={() => trashFile(item, state)}
         >
           <Trash2 />
           휴지통으로 이동
@@ -193,6 +190,10 @@ export function WorkspaceDialog({
   );
 }
 
+function fileActionKey(state: DialogState) {
+  return `${state.item?.id ?? ""}:${state.dialogSection ?? ""}`;
+}
+
 function PanelActions(state: DialogState) {
   const { panel, dir } = state;
 
@@ -206,7 +207,7 @@ function PanelActions(state: DialogState) {
           (state.resumePanel ?? panel) === id && <Content key={id} />,
       )}
       {panel === "file" ? (
-        <FileActions {...state} />
+        <FileActions key={fileActionKey(state)} {...state} />
       ) : (
         <Editor
           key={JSON.stringify([

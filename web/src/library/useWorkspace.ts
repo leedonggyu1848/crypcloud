@@ -1,5 +1,7 @@
+import { mayLeave } from "./text/leave";
 import { useUploadQueue } from "./uploadQueue";
 import { useState } from "react";
+import type { MenuVisit } from "./navigation";
 import { useOperation } from "./useOperation";
 import { useListing } from "./listing";
 import { allFiles } from "./sections";
@@ -8,6 +10,7 @@ import { filePanel, refreshOnFailure } from "./panels";
 import { usePreview } from "./usePreview";
 
 import { useLayout, type Panel, type View } from "./library";
+import type { DialogSection } from "./libraryActions";
 export function useWorkspace(logout: () => Promise<void>) {
   const layout = useLayout();
   const [folder, go] = useState(""),
@@ -16,7 +19,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [multi, toggle] = useState(false);
 
   const { start, reset, ...dialog } = useDialog();
-  const { panel, show, item, editingId } = dialog;
+  const { panel, item, editingId } = dialog;
   const { library, ...results } = useListing({
     folder,
     filter,
@@ -39,14 +42,18 @@ export function useWorkspace(logout: () => Promise<void>) {
     mayPartiallyChange(panel, multi, trash),
     close,
   );
-  const { read, progress, notify } = operation;
-  const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
-  const { open, preview, display } = usePreview(needsKey, show, read, progress);
+  const { notify } = operation;
+  const { display, ...preview } = usePreview(dialog, operation, opened);
+  if (panel === "preview" && item && preview.needsKey(item)) reset();
   function close() {
+    if (!mayLeave()) return;
     reset();
     display(undefined);
   }
   function nav(id: string, section = allFiles) {
+    if (!mayLeave()) return;
+    if (panel === "preview") close();
+    dialog.setMenu(undefined);
     toggle(false);
     mark(new Set());
     // The index can include folders created after the browse tree was loaded.
@@ -71,32 +78,33 @@ export function useWorkspace(logout: () => Promise<void>) {
     ...operation,
     uploadQueue,
     enqueue: uploadQueue.submit,
-    preview,
+    ...preview,
     selected,
     mark,
     multi,
     toggle,
     close,
     nav,
-    openFiles: (batch: File[], replacement?: View) => {
-      if (!filePanel) return;
-      notify("");
-      start(filePanel.id, batch, replacement);
-    },
-    needsKey,
-    open,
-    logout,
+    openFiles: fileOpener(start, notify, display),
+    logout: () => (mayLeave() ? logout() : Promise.resolve()),
   };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;
 
 function useDialog() {
-  const [panel, show] = useState<Panel>(),
+  const [panel, setPanel] = useState<Panel>(),
+    [dialogSection, setDialogSection] = useState<DialogSection>(),
     [item, pick] = useState<View>(),
     [editingId, edit] = useState<string>();
+  const [menu, setMenu] = useState<MenuVisit>();
   const [initialFiles, setInitialFiles] = useState<File[]>([]);
   const [resumePanel, resume] = useState<Panel>();
+  function show(next?: Panel, section?: DialogSection) {
+    setPanel(next);
+    setDialogSection(section);
+  }
   function reset() {
+    setMenu(undefined);
     setInitialFiles([]);
     resume(undefined);
     show(undefined);
@@ -118,12 +126,15 @@ function useDialog() {
   }
   return {
     panel,
+    dialogSection,
     show,
     item,
     pick,
     editingId,
     edit,
     initialFiles,
+    menu,
+    setMenu,
     start,
     reset,
     resumePanel,
@@ -145,4 +156,17 @@ function mayPartiallyChange(
     multi ||
     trash
   );
+}
+
+function fileOpener(
+  start: ReturnType<typeof useDialog>["start"],
+  notify: (text: string) => void,
+  display: (nothing: undefined) => void,
+) {
+  return (batch: File[], replacement?: View) => {
+    if (!filePanel || !mayLeave()) return;
+    display(undefined);
+    notify("");
+    start(filePanel.id, batch, replacement);
+  };
 }

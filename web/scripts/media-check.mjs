@@ -93,12 +93,19 @@ async function upload(page) {
       !["broken.mp4", "original.mp4"].includes(name)
     ) {
       await page.getByLabel(/MP4 재생용 사본/).check();
-      await expect(page.getByText(/호환 MP4 · 재인코딩 없음/)).toBeVisible({
+      await expect(
+        page.getByText(
+          name.startsWith("plain") ? /서버 인코딩/ : /호환 MP4 · 재인코딩 없음/,
+        ),
+      ).toBeVisible({
         timeout: 20000,
       });
     }
     await choose(page, "1개 업로드");
     await dialog(page).waitFor({ state: "hidden", timeout: 60000 });
+    await expect(page.getByLabel("업로드 진행률")).toBeHidden({
+      timeout: 60000,
+    });
     await button(page, name).first().waitFor();
   }
   const library = snapshotSchema.parse(

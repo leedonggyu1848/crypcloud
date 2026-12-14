@@ -78,4 +78,4 @@ MEDIA_PROFILES=chrome,webkit scripts/media-check.sh > /tmp/crypcloud-media.jsonl
 
 [원본 회귀 테스트](../web/e2e/original.spec.ts)는 격리된 로컬 서버에서 128 MiB를 넘는 일반·암호화 영상의 탐색과 사본 전환, 업로드 설정 및 사본 관리를 확인한다.
 
-실제 iPhone과 Android에서는 소리, 탐색, 화면 잠금 후 복귀, 대용량 다운로드 및 원본 해시를 기기별로 확인해야 한다. 데스크톱 모바일 프로필 결과만으로는 기기별 저장 한도를 알 수 없다.
+[기기별 검증 절차와 측정 기록](device-validation.md)을 참고한다. 실제 iPhone과 Android에서는 소리, 탐색, 화면 잠금 후 복귀, 대용량 다운로드 및 원본 해시를 기기별로 확인해야 한다. 데스크톱 모바일 프로필 결과만으로는 기기별 저장 한도를 알 수 없다.

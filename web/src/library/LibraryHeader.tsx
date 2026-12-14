@@ -14,8 +14,15 @@ import {
   Trash2,
   RotateCcw,
 } from "lucide-react";
-import { useLayout, size } from "./library";
-import { changeTrash } from "./trash";
+import { size } from "./library";
+import {
+  canTrashOrRestoreSelection,
+  clearEntrySelection,
+  openNewFolderDialog,
+  selectableKeys,
+  setGridLayout,
+  trashOrRestoreSelection,
+} from "./libraryActions";
 
 type HeaderState = ReturnType<typeof headerProps>;
 function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
@@ -45,43 +52,13 @@ function TrashSelection({
   batch: WorkspaceState["items"];
   count: number;
 }) {
-  const { busy, run, notify, trash, toggle, mark } = state;
-  const disabled = busy || !batch.length;
+  const { busy, trash } = state;
   return (
     <button
       title={trash ? "복원" : "휴지통 이동"}
       aria-label={batch.length + "개 " + (trash ? "복원" : "휴지통 이동")}
-      disabled={disabled || count !== batch.length}
-      onClick={() => {
-        if (
-          !trash &&
-          !window.confirm(batch.length + "개 파일을 휴지통으로 이동할까요?")
-        )
-          return;
-        void run(
-          async (signal) => {
-            const result = await changeTrash(batch, trash, signal);
-            if (result) {
-              const { remaining, unknown } = result;
-              mark(new Set(remaining.map((f) => f.id)));
-              notify(
-                (signal.aborted ? "취소" : "처리 중단") +
-                  " · 완료 " +
-                  (batch.length - remaining.length - unknown) +
-                  "개 · 남은 항목 " +
-                  remaining.length +
-                  "개" +
-                  (unknown ? " · 확인 필요 " + unknown + "개" : ""),
-              );
-              if (remaining.length || unknown) return;
-            }
-            toggle(false);
-            mark(new Set());
-          },
-          false,
-          batch,
-        );
-      }}
+      disabled={!canTrashOrRestoreSelection(batch, count, busy)}
+      onClick={() => trashOrRestoreSelection(batch, count, state)}
     >
       {trash ? <RotateCcw /> : <Trash2 />}
     </button>
@@ -90,8 +67,7 @@ function TrashSelection({
 function Selection(state: HeaderState) {
   const { hasNextPage, multi, items, mark, busy, selected, trash } = state;
   if (!multi) return null;
-  const keys = items.map((f) => f.id);
-  if (trash) keys.push(...state.dirs.map((f) => "folder:" + f.id));
+  const keys = selectableKeys(items, state.dirs, trash);
   const count = keys.filter((id) => selected.has(id)).length;
   const batch = items.filter((f) => selected.has(f.id));
   return (
@@ -114,20 +90,20 @@ function Selection(state: HeaderState) {
   );
 }
 function Toolbar({ state }: { state: HeaderState }) {
-  const { grid, trash, busy, show } = state;
+  const { grid, trash, busy } = state;
   return (
     <div className="actions flex">
       <button
         title="목록 보기"
         aria-pressed={!grid}
-        onClick={() => useLayout.setState({ grid: false })}
+        onClick={() => setGridLayout(false)}
       >
         <List />
       </button>
       <button
         title="격자 보기"
         aria-pressed={grid}
-        onClick={() => useLayout.setState({ grid: true })}
+        onClick={() => setGridLayout(true)}
       >
         <LayoutGrid />
       </button>
@@ -138,7 +114,7 @@ function Toolbar({ state }: { state: HeaderState }) {
           <button
             className="ml-auto"
             disabled={busy}
-            onClick={() => show("newFolder")}
+            onClick={() => openNewFolderDialog(state)}
           >
             <FolderPlus />새 폴더
           </button>
@@ -166,11 +142,17 @@ export function LibraryHeader(state: HeaderState) {
     <>
       <Capacity {...state} />
       <div className="path">
-        <button onClick={() => nav("")}>내 저장소</button>
+        <button data-drop-folder="" onClick={() => nav("")}>
+          내 저장소
+        </button>
         {trail.map((f) => (
           <div className="flex" key={f.id}>
             <ChevronRight />
-            <button disabled={trash} onClick={() => nav(f.id)}>
+            <button
+              data-drop-folder={f.id}
+              disabled={trash}
+              onClick={() => nav(f.id)}
+            >
               {f.name}
             </button>
           </div>
@@ -186,8 +168,11 @@ export function LibraryHeader(state: HeaderState) {
             title={multi ? "선택 해제" : "선택"}
             disabled={busy}
             onClick={() => {
-              toggle(!multi);
-              mark(new Set());
+              if (multi) clearEntrySelection(state);
+              else {
+                toggle(true);
+                mark(new Set());
+              }
             }}
           >
             {multi ? <X /> : <SquareCheck />}

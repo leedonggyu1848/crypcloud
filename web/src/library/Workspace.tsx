@@ -1,3 +1,5 @@
+import { useWorkspaceHistory } from "./useWorkspaceHistory";
+import { useFileDrag, isInternalFileDrag } from "./fileDrag";
 import { VideoPreferences, usePreferences } from "../media/preferences";
 import {
   sidebarProps,
@@ -116,13 +118,16 @@ function Status({
   return status;
 }
 export default function Workspace({
+  active,
   logout,
   admin,
 }: {
+  active: boolean;
   admin: boolean;
   logout: () => Promise<void>;
 }) {
   const state = useWorkspace(logout);
+  const drag = useFileDrag(state);
   const { refetch } = state;
   useEffect(() => {
     const refresh = () => {
@@ -132,6 +137,7 @@ export default function Workspace({
     return () => window.removeEventListener("copy-job-finished", refresh);
   }, [refetch]);
   const prefs = usePreferences(state.account);
+  useWorkspaceHistory(state, prefs, active);
   const { compact, busy, trash, openFiles, error, panel } = state;
   const status = (
     <Status
@@ -153,16 +159,23 @@ export default function Workspace({
             />{" "}
             <main
               className="library"
+              {...drag.handlers}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                if (!busy && !trash && e.dataTransfer.files.length)
+                if (
+                  !isInternalFileDrag(e.dataTransfer) &&
+                  !busy &&
+                  !trash &&
+                  e.dataTransfer.files.length
+                )
                   openFiles([...e.dataTransfer.files]);
               }}
             >
               {error && !state.warning && (
                 <p role="alert">목록을 불러올 수 없습니다.</p>
               )}
+              {drag.preview}
               <LibraryHeader {...headerProps(state)} />
               {!panel && status}
               {state.uploadQueue.status}
@@ -188,6 +201,7 @@ function SessionButtons({
   setOpened,
   mark,
   query,
+  notify,
   close,
   show,
   control,
@@ -199,6 +213,7 @@ function SessionButtons({
   | "setOpened"
   | "mark"
   | "query"
+  | "notify"
   | "close"
   | "show"
   | "control"
@@ -215,6 +230,7 @@ function SessionButtons({
             setOpened(false);
             mark(new Set());
             query("");
+            notify("");
             close();
           } else show("keys");
         }}
