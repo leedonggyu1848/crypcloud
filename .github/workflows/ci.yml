@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -16,6 +17,103 @@ jobs:
   quality:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - &java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+      - &web-dependencies
+        name: Install locked dependencies
+        run: npm ci --prefer-offline --no-audit
+        working-directory: web
+      - name: Format, lint, typecheck and test web
+        run: npm run check
+        working-directory: web
+      - &media
+        name: Check Chrome and install video fixture tools
+        run: |
+          google-chrome --version
+          if [[ ! -x /usr/bin/ffmpeg ]]; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y ffmpeg
+          fi
+          ffprobe -version
+      - name: Exercise the browser name index in Chrome
+        run: node scripts/check-index.mjs
+        working-directory: web
+      - name: Verify browsing without optional features
+        run: node scripts/check-optional.mts
+        working-directory: web
+      - name: Build web assets
+        run: npm run build
+        working-directory: web
+      - name: Analyze Java, test, verify coverage and package the application
+        working-directory: backend
+        run: ../scripts/ci-gradle.sh clean check bootJar --continue
+      - name: Verify PostgreSQL projection batches, rollback and commit ordering
+        run: python3 -B scripts/benchmark-cqrs.py --verify-index backend/build/libs/crypcloud.jar
+      - name: Audit dependencies
+        working-directory: web
+        run: npm audit --audit-level=high
+      - name: Share the verified JAR
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: application
+          path: backend/build/libs/crypcloud.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Save analysis, test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-reports
+          retention-days: 7
+          path: |
+            backend/build/reports/
+            web/coverage/
+
+  infrastructure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Check workflow and shell scripts
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint"
+          shellcheck scripts/*.sh
+          scripts/test-ci-gradle.sh
+      - name: Validate Compose
+        env:
+          DB_PASSWORD: disposable-ci-db
+          ADMIN_PASSWORD: disposable-ci-admin
+          GRAFANA_PASSWORD: disposable-ci-grafana
+        run: |
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.monitoring.yaml config --quiet
+          docker build --check .
+
+  integration:
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [current, upgrade]
     services:
       postgres:
         image: postgres:17
@@ -29,103 +127,63 @@ jobs:
           --health-cmd "pg_isready -U crypcloud -d crypcloud"
           --health-interval 5s --health-timeout 5s --health-retries 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - *checkout
+      - *node
+      - *java
+      - &application
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
-      - name: Install locked dependencies
-        run: npm ci
-        working-directory: web
-      - name: Format, lint, typecheck and test web
-        run: npm run check
-        working-directory: web
-      - name: Exercise the browser name index in Chrome
-        run: node scripts/check-index.mjs
-        working-directory: web
-      - name: Verify browsing without optional features
-        run: node scripts/check-optional.mts
-        working-directory: web
-      - name: Build web assets
-        run: npm run build
-        working-directory: web
-      - name: Check Chrome and install video fixture tools
-        run: |
-          google-chrome --version
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y ffmpeg
-      - name: Analyze Java, run tests, verify coverage and package application
-        working-directory: backend
-        run: ./gradlew clean check bootJar --continue --no-daemon --max-workers=3
-      - name: Verify PostgreSQL projection batches, rollback and commit ordering
-        run: python3 -B scripts/benchmark-cqrs.py --verify-index backend/build/libs/crypcloud.jar
-      - name: Verify API contract and run Chrome against PostgreSQL
-        env:
-          DB_PASSWORD: disposable-ci-db
-        run: scripts/integration.sh
+          name: application
+          path: backend/build/libs
+      - *media
+      - *web-dependencies
       - name: Check out the pre-account release for upgrade testing
+        if: matrix.suite == 'upgrade'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: aaa858a57582b7b9d0f2fe82c945d462a6bd19e9
           path: legacy-v7
           persist-credentials: false
-      - name: Build the V7 application and verify migration on a separate schema
-        env:
-          DB_PASSWORD: disposable-ci-db
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        if: matrix.suite == 'upgrade'
+        with:
+          cache-read-only: true
+      - name: Build the V7 fixture
+        if: matrix.suite == 'upgrade'
         run: |
-          npm --prefix legacy-v7/web ci
+          npm --prefix legacy-v7/web ci --prefer-offline --no-audit
           npm --prefix legacy-v7/web run build
-          (cd legacy-v7/backend && ./gradlew bootJar --no-daemon --max-workers=3)
-          LEGACY_JAR=legacy-v7/backend/build/libs/crypcloud.jar scripts/integration.sh
-      - name: Audit dependencies
-        working-directory: web
-        run: npm audit --audit-level=high
-      - name: Save analysis, test and coverage reports
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: quality-reports
-          retention-days: 7
-          path: |
-            backend/build/reports/
-            web/coverage/
-
-  infrastructure:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - name: Check workflow and shell scripts
-        run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$(go env GOPATH)/bin/actionlint"
-          shellcheck scripts/*.sh
-      - name: Validate Compose
+          (cd legacy-v7/backend && ../../scripts/ci-gradle.sh bootJar)
+      - name: Verify the API contract and exercise Chrome against PostgreSQL
         env:
           DB_PASSWORD: disposable-ci-db
-          ADMIN_PASSWORD: disposable-ci-admin
-        run: docker compose config --quiet
-      - name: Build container
-        shell: bash
+          LEGACY_JAR: ${{ matrix.suite == 'upgrade' && 'legacy-v7/backend/build/libs/crypcloud.jar' || '' }}
+        run: scripts/integration.sh
+
+  image:
+    needs: [quality, infrastructure]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *application
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          build-contexts: package=./backend/build/libs
+          cache-from: type=gha,scope=crypcloud-runtime
+          cache-to: type=gha,scope=crypcloud-runtime,mode=min,ignore-error=true
+          load: true
+          tags: crypcloud:ci
+      - name: Verify the packaged JAR, runtime tools and volume permissions
         run: |
-          log="$RUNNER_TEMP/container-build.log"
-          for attempt in 1 2 3; do
-            if docker build --progress=plain --tag crypcloud:ci . 2>&1 | tee "$log"; then
-              exit 0
-            fi
-            # Only retry dependency resolution failures from the Gradle build.
-            if [[ $attempt == 3 ]] || ! grep -Eq 'Could not resolve all (artifacts|files) for configuration' "$log"; then
-              exit 1
-            fi
-            sleep "$((attempt * 30))"
-          done
+          expected=$(sha256sum backend/build/libs/crypcloud.jar)
+          docker run --rm --entrypoint sh crypcloud:ci -ec '
+            test "$(id -u)" = 10001
+            test -w /app/data
+            test -w /app/events
+            ffmpeg -version >/dev/null
+            ffprobe -version >/dev/null
+            echo "$1  /app/crypcloud.jar" | sha256sum -c -
+          ' sh "${expected%% *}"
