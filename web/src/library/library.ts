@@ -37,7 +37,7 @@ export type ExtensionId = `feature:${string}`;
 export type Panel = keyof typeof panelTitles | ExtensionId;
 export type View = Item & { display: string };
 
-function folderTrail(tree: Map<string, Folder>, current: string) {
+export function folderTrail(tree: Map<string, Folder>, current: string) {
   if (!current) return [];
   const seen = new Set<string>();
   const trail: Folder[] = [];

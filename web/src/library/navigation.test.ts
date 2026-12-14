@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Visits, resolveTrail, type Visit } from "./navigation";
+import { Visits, knownTrail, resolveTrail, type Visit } from "./navigation";
 import { allFiles, trashSection } from "./sections";
 import { id, child, data } from "./libraryFixture";
 
@@ -109,4 +109,12 @@ it("stops at the last valid ancestor on deletion or move and detects locks", () 
     resolveTrail([id], [{ ...data.folders[0]!, sealedName: "sealed" }])
       .protectedName,
   ).toBe(true);
+});
+
+it("recovers a trail before file pages load and retains the validated prefix", () => {
+  expect(knownTrail(child, data.folders)).toEqual([id, child]);
+  expect(resolveTrail([], data.folders, child).folder).toBe(child);
+  const missing = data.folders.filter((f) => f.id !== child);
+  expect(resolveTrail([id, child], missing).trail).toEqual([id]);
+  expect(resolveTrail([], missing, child).folder).toBe("");
 });

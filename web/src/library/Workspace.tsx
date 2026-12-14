@@ -117,9 +117,11 @@ function Status({
   return status;
 }
 export default function Workspace({
+  active,
   logout,
   admin,
 }: {
+  active: boolean;
   admin: boolean;
   logout: () => Promise<void>;
 }) {
@@ -133,7 +135,7 @@ export default function Workspace({
     return () => window.removeEventListener("copy-job-finished", refresh);
   }, [refetch]);
   const prefs = usePreferences(state.account);
-  useWorkspaceHistory(state, prefs);
+  useWorkspaceHistory(state, prefs, active);
   const { compact, busy, trash, openFiles, error, panel } = state;
   const status = (
     <Status

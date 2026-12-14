@@ -105,6 +105,11 @@ test("traversal follows visits, search, selection, panels and admin", async ({
   await expect(p.getByRole("dialog")).toHaveCount(0);
   await p.goBack();
   await expect(input).toHaveValue("");
+  await p.evaluate(() => {
+    document.querySelector<HTMLElement>(".library")!.style.minHeight = "2600px";
+    window.scrollTo(0, 420);
+  });
+  await expect.poll(() => p.evaluate(() => scrollY)).toBe(420);
   await button(p, "관리 콘솔").click();
   await expect(p.locator(".console")).toBeVisible();
   expect(
@@ -117,6 +122,7 @@ test("traversal follows visits, search, selection, panels and admin", async ({
   await p.goBack();
   await expect(path).toBeVisible();
   await expect(path).toContainText("Inner");
+  await expect.poll(() => p.evaluate(() => scrollY)).toBe(420);
   await p.goForward();
   await expect(p.locator(".console")).toBeVisible();
 });

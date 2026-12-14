@@ -1,5 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Visits, resolveTrail, sameLocation, type Visit } from "./navigation";
+import {
+  Visits,
+  knownTrail,
+  resolveTrail,
+  sameLocation,
+  type Visit,
+} from "./navigation";
 import { allFiles } from "./sections";
 import type { WorkspaceState } from "./useWorkspace";
 import { useCopyJobs } from "./copyJobs";
@@ -20,7 +26,9 @@ function snapshot(state: WorkspaceState, settings: Settings): Visit {
     dash: state.preview?.dash,
     settings: settings.open,
     menu: state.menu,
-    trail: state.trail.map((f) => f.id),
+    trail: state.trail.length
+      ? state.trail.map((f) => f.id)
+      : knownTrail(state.folder, state.directories),
     scroll: window.scrollY,
   };
 }
@@ -79,24 +87,32 @@ function useWarnOnLeave(busy: boolean) {
   }, [busy, copying]);
 }
 
-export function useWorkspaceHistory(state: WorkspaceState, settings: Settings) {
+export function useWorkspaceHistory(
+  state: WorkspaceState,
+  settings: Settings,
+  active: boolean,
+) {
   const [visits] = useState(() => new Visits());
   const pending = useRef<Visit | undefined>(undefined);
   const opened = useRef(state.opened);
   useWarnOnLeave(state.busy);
   useLayoutEffect(() => {
+    if (!active) return undefined;
     const original = history.scrollRestoration;
+    window.scrollTo(0, visits.savedScroll);
     history.scrollRestoration = "manual";
-    const scroll = () => visits.scroll(window.scrollY);
+    const scroll = () => {
+      if (location.hash !== "#admin") visits.scroll(window.scrollY);
+    };
     window.addEventListener("scroll", scroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", scroll);
       history.scrollRestoration = original;
     };
-  }, [visits]);
+  }, [visits, active]);
   useLayoutEffect(() => {
     const here = snapshot(state, settings);
-    visits.record(here);
+    if (active) visits.record(here);
     if (!state.opened && opened.current) visits.clearSearch();
     opened.current = state.opened;
     const pop = (event: PopStateEvent) => {
@@ -115,7 +131,7 @@ export function useWorkspaceHistory(state: WorkspaceState, settings: Settings) {
   });
   useLayoutEffect(() => {
     const visit = pending.current;
-    if (!visit || !state.data || state.validating) return;
+    if (!active || !visit || !state.data || state.validating) return;
     if (visit.folder === state.folder) window.scrollTo(0, visit.scroll);
     pending.current = undefined;
   });
@@ -137,9 +153,13 @@ async function checkFolder(
   )
     return;
   if (!result.data || result.isError) return;
-  const { folder, protectedName } = resolveTrail(visit.trail, result.data);
+  const { folder, protectedName, trail } = resolveTrail(
+    visit.trail,
+    result.data,
+    visit.folder,
+  );
   if (folder !== visit.folder) {
-    visits.replaceFolder(folder, allFiles);
+    visits.replaceFolder(folder, allFiles, trail);
     state.nav(folder, allFiles);
     state.notify("폴더가 삭제되었거나 이동되어 상위 위치로 돌아왔습니다.");
   }

@@ -128,7 +128,7 @@ export default function App() {
       <Suspense fallback="불러오는 중…">
         {visited && (
           <div hidden={adminRoute}>
-            <Workspace admin={admin} logout={logout} />
+            <Workspace active={!adminRoute} admin={admin} logout={logout} />
           </div>
         )}
         {adminRoute &&

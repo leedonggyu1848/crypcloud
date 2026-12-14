@@ -1,4 +1,4 @@
-import type { Panel } from "./library";
+import { folderTrail, type Panel } from "./library";
 import type { Section } from "./sections";
 import type { Folder } from "../api/schemas";
 
@@ -40,9 +40,12 @@ export class Visits {
   private get current() {
     return this.entries[this.at];
   }
-  replaceFolder(folder: string, section: Section) {
+  get savedScroll() {
+    return this.current?.visit.scroll ?? 0;
+  }
+  replaceFolder(folder: string, section: Section, trail: string[]) {
     if (!this.current) return;
-    Object.assign(this.current.visit, { folder, section, trail: [] });
+    Object.assign(this.current.visit, { folder, section, trail });
   }
   clearSearch() {
     for (const { visit } of this.entries) {
@@ -119,9 +122,17 @@ export class Visits {
   }
 }
 
+export function knownTrail(folder: string, directories?: Folder[]) {
+  if (!folder || !directories) return [];
+  return folderTrail(new Map(directories.map((f) => [f.id, f])), folder).map(
+    (f) => f.id,
+  );
+}
+
 // Walk from the root so a folder moved elsewhere cannot silently change
 // the destination. The last matching ancestor is still safe to browse.
-export function resolveTrail(trail: string[], folders: Folder[]) {
+export function resolveTrail(trail: string[], folders: Folder[], target = "") {
+  if (!trail.length) trail = knownTrail(target, folders);
   const tree = new Map(folders.map((folder) => [folder.id, folder]));
   let folder = "";
   let protectedName = false;
@@ -131,5 +142,9 @@ export function resolveTrail(trail: string[], folders: Folder[]) {
     folder = id;
     protectedName ||= !!node.sealedName;
   }
-  return { folder, protectedName };
+  return {
+    folder,
+    protectedName,
+    trail: trail.slice(0, trail.indexOf(folder) + 1),
+  };
 }
