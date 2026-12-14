@@ -1,0 +1,16 @@
+groups:
+  - name: crypcloud
+    rules:
+      - alert: CrypCloudUnavailable
+        expr: up{job="crypcloud"} == 0
+        for: 1m
+      - alert: HighApiErrorRate
+        expr: |
+          (sum(increase(http_requests_total{status_class="5xx"}[5m])) / sum(increase(http_requests_total[5m])) > 0.02)
+          and sum(increase(http_requests_total[5m])) >= 100
+      - alert: UsageWriteFailed
+        expr: increase(usage_write_failures_total[5m]) > 0
+      - alert: TelemetryDropped
+        expr: sum(increase(telemetry_dropped_total[5m])) > 0
+      - alert: RepeatedServerFailures
+        expr: sum by(event, code) (increase(errors_total{source!="web"}[10m])) >= 5

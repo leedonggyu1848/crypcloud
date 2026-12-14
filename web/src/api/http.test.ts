@@ -52,3 +52,25 @@ test("bind to account and surface retry delay", async () => {
   );
   setCsrf("");
 });
+
+test("show only a server request number on unexpected failures", async () => {
+  const id = "a".repeat(32);
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(null, { status: 503, headers: { "X-Request-Id": id } }),
+  );
+  await expect(send("/api/library")).rejects.toMatchObject({
+    requestId: id,
+  });
+  await expect(send("/api/library")).rejects.toThrow(id);
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(null, {
+        status: 500,
+        headers: { "X-Request-Id": "secret" },
+      }),
+  );
+  await expect(send("/api/library")).rejects.not.toThrow("secret");
+});

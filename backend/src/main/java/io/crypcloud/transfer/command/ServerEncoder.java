@@ -18,15 +18,13 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.IntFunction;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 @UserAccess
 public class ServerEncoder {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Logger LOG = LoggerFactory.getLogger(ServerEncoder.class);
+
     private final OriginalAccess access;
 
     private final PlaybackCopies copies;
@@ -68,9 +66,9 @@ public class ServerEncoder {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (CancellationException cancelled) {
-            LOG.debug("Encoding cancelled {}", job.id);
+            job.cancel();
         } catch (IOException | Failure error) {
-            LOG.warn("Encoding failed {}", job.id, error);
+            job.failure(false);
         }
     }
 
@@ -94,7 +92,7 @@ public class ServerEncoder {
                 Files.createLink(folder.resolve("source"), dir.resolve("source"));
                 convert(job, folder, video, height, i, heights.size());
             } catch (Failure | IOException error) {
-                LOG.warn("Encoding failed {} height {}", job.id, height, error);
+                job.failure(true);
             } finally {
                 clean(folder);
             }

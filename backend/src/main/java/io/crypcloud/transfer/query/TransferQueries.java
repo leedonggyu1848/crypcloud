@@ -5,6 +5,7 @@ import static io.crypcloud.domain.Failure.require;
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.domain.Failure;
 import io.crypcloud.library.OriginalState;
+import io.crypcloud.observability.Context;
 import io.crypcloud.transfer.domain.ContentRules;
 import io.crypcloud.vault.CurrentOwner;
 import io.crypcloud.vault.Mode;
@@ -46,6 +47,7 @@ public class TransferQueries {
 
     public Progress progress(UUID id) {
         var file = views.lookup(CurrentOwner.id(), id);
+        Context.operation(file.operation());
         require(file.source() == null);
         if (file.state() == OriginalState.ACTIVE) {
             if (!file.visible()) throw Failure.missing();

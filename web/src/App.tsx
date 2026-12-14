@@ -1,3 +1,4 @@
+import { configureDiagnostics } from "./api/diagnostics";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout as endSession } from "./api/generated/client";
@@ -36,6 +37,7 @@ type Session = {
   admin: boolean;
   accountId: string;
   signup: boolean;
+  diagnostics: boolean;
 };
 function readSession(signal: AbortSignal) {
   // Two tabs booting after logout share one cookie. Let the first GET install
@@ -57,12 +59,14 @@ export default function App() {
         window.dispatchEvent(new Event("expired"));
       identity.current = s.accountId;
       setCsrf(s.csrf, s.accountId);
+      configureDiagnostics(Boolean(s.accountId && s.diagnostics));
       return s;
     },
   });
   useEffect(() => {
     clearCheckpoints();
     const clear = (event: Event) => {
+      configureDiagnostics(false);
       window.dispatchEvent(new Event("session-reset"));
       clearCheckpoints(identity.current);
 

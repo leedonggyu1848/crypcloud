@@ -16,6 +16,7 @@ repositories { mavenCentral() }
 dependencies {
     implementation 'org.springframework.modulith:spring-modulith-api:1.4.4'
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'

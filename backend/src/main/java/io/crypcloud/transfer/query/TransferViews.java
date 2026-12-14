@@ -24,6 +24,7 @@ class TransferViews {
     }
 
     record File(
+            UUID operation,
             UUID entry,
             UUID source,
             OriginalState state,
@@ -40,6 +41,7 @@ class TransferViews {
                         .and(ENTRY.CURRENT_ID.isNotNull())
                         .and(ENTRY.CURRENT_ID.eq(DSL.coalesce(o.SOURCE_ID, o.ID)));
         return db.select(
+                        o.OPERATION_ID,
                         o.ENTRY_ID,
                         o.SOURCE_ID,
                         o.STATE.convertFrom(OriginalState.class, OriginalState::valueOf),

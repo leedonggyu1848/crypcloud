@@ -1,5 +1,6 @@
 package io.crypcloud.storage;
 
+import io.crypcloud.observability.Telemetry;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,55 +46,57 @@ class S3Configuration {
     }
 
     @Bean
-    ObjectStore store(S3Client client, @Value("${S3_BUCKET}") String bucket) {
-        return new ObjectStore() {
-            private String key(UUID id) {
-                return "crypcloud/" + id;
-            }
+    ObjectStore store(S3Client client, @Value("${S3_BUCKET}") String bucket, Telemetry telemetry) {
+        return new MeasuredStore(
+                new ObjectStore() {
+                    private String key(UUID id) {
+                        return "crypcloud/" + id;
+                    }
 
-            @Override
-            public void put(UUID id, byte[] bytes) {
-                client.putObject(
-                        req -> req.bucket(bucket).key(key(id)).ifNoneMatch("*"),
-                        RequestBody.fromContentProvider(
-                                () -> new java.io.ByteArrayInputStream(bytes),
-                                bytes.length,
-                                "application/octet-stream"));
-            }
+                    @Override
+                    public void put(UUID id, byte[] bytes) {
+                        client.putObject(
+                                req -> req.bucket(bucket).key(key(id)).ifNoneMatch("*"),
+                                RequestBody.fromContentProvider(
+                                        () -> new java.io.ByteArrayInputStream(bytes),
+                                        bytes.length,
+                                        "application/octet-stream"));
+                    }
 
-            @Override
-            public byte[] get(UUID id) {
-                return client.getObjectAsBytes(req -> req.bucket(bucket).key(key(id)))
-                        .asByteArrayUnsafe();
-            }
+                    @Override
+                    public byte[] get(UUID id) {
+                        return client.getObjectAsBytes(req -> req.bucket(bucket).key(key(id)))
+                                .asByteArrayUnsafe();
+                    }
 
-            @Override
-            public void deleteBatch(java.util.List<UUID> ids) {
-                var objects =
-                        ids.stream()
-                                .map(
-                                        id ->
-                                                software.amazon.awssdk.services.s3.model
-                                                        .ObjectIdentifier.builder()
-                                                        .key(key(id))
-                                                        .build())
-                                .toList();
-                var result =
-                        client.deleteObjects(
-                                request ->
-                                        request.bucket(bucket)
-                                                .delete(
-                                                        batch ->
-                                                                batch.objects(objects)
-                                                                        .quiet(true)));
-                if (result.hasErrors())
-                    throw new IllegalStateException("Object deletion incomplete");
-            }
+                    @Override
+                    public void deleteBatch(java.util.List<UUID> ids) {
+                        var objects =
+                                ids.stream()
+                                        .map(
+                                                id ->
+                                                        software.amazon.awssdk.services.s3.model
+                                                                .ObjectIdentifier.builder()
+                                                                .key(key(id))
+                                                                .build())
+                                        .toList();
+                        var result =
+                                client.deleteObjects(
+                                        request ->
+                                                request.bucket(bucket)
+                                                        .delete(
+                                                                batch ->
+                                                                        batch.objects(objects)
+                                                                                .quiet(true)));
+                        if (result.hasErrors())
+                            throw new IllegalStateException("Object deletion incomplete");
+                    }
 
-            @Override
-            public void delete(UUID id) {
-                client.deleteObject(req -> req.bucket(bucket).key(key(id)));
-            }
-        };
+                    @Override
+                    public void delete(UUID id) {
+                        client.deleteObject(req -> req.bucket(bucket).key(key(id)));
+                    }
+                },
+                telemetry);
     }
 }

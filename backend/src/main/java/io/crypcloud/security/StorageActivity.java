@@ -2,6 +2,7 @@ package io.crypcloud.security;
 
 import io.crypcloud.account.Identity;
 import io.crypcloud.account.command.Activity;
+import io.crypcloud.observability.Telemetry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,13 +16,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class StorageActivity extends OncePerRequestFilter {
     static final String RECORDED_DAY = StorageActivity.class.getName() + ".day";
     private final Activity activity;
+    private final Telemetry telemetry;
 
     static void mark(HttpServletRequest req, LocalDate day) {
         var session = req.getSession(false);
         if (session != null) session.setAttribute(RECORDED_DAY, day);
     }
 
-    StorageActivity(Activity activity) {
+    StorageActivity(Activity activity, Telemetry telemetry) {
+        this.telemetry = telemetry;
         this.activity = activity;
     }
 
@@ -62,8 +65,7 @@ class StorageActivity extends OncePerRequestFilter {
                 | org.springframework.transaction.TransactionException
                 | org.jooq.exception.DataAccessException failure) {
             // The storage operation has already succeeded. Do not cause a retry or log SQL values.
-            org.slf4j.LoggerFactory.getLogger(StorageActivity.class)
-                    .warn("Storage metrics unavailable ({})", failure.getClass().getSimpleName());
+            telemetry.usageFailure(bytes > 0);
         }
     }
 }

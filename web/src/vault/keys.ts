@@ -1,3 +1,4 @@
+import { report } from "../api/diagnostics";
 import { wrap } from "comlink";
 import type { KeyWorker } from "./crypto.worker";
 import * as api from "../api/generated/client";
@@ -10,6 +11,7 @@ export function keys() {
     instance = new Worker(new URL("./crypto.worker.ts", import.meta.url), {
       type: "module",
     });
+    instance.addEventListener("error", () => report("WORKER"));
     remote = wrap<KeyWorker>(instance);
   }
   return remote;

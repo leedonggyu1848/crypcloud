@@ -23,7 +23,7 @@ erDiagram
 | account, vault | 로그인 ID와 저장소 소유자 키를 구분한다. vault에는 키 확인용 암호문, 사용량과 한도가 있다. |
 | folder | parent_id로 경로를 만든다. sealed_name은 보호된 이름, trash_root는 휴지통에 넣은 하위 트리의 루트다. |
 | entry | name은 표시 이름이다. revision은 변경 충돌을 검사하고 metadata_id와 metadata_revision은 표시 정보의 교체를 추적한다. |
-| original | 업로드 이름, mode, size_bytes, mime, manifest, state, expires를 보관한다. 재생 사본에는 source_id, segment_count와 선택한 playback_height가 있다. |
+| original | 업로드 이름, mode, size_bytes, mime, manifest, state, expires를 보관한다. V17부터 준비 중인 원본에는 [작업 번호](logging.md) operation_id가 있으며 게시·취소·만료 처리할 때 지운다. 재생 사본에는 source_id, segment_count와 선택한 playback_height가 있다. |
 | part | id는 객체 ID다. (original_id, ordinal)은 유일하다. digest는 전송한 바이트의 SHA-256이다. 썸네일 순번은 -1이다. |
 | staged_object | 객체를 쓰기 전에 ID와 만료 시각을 등록한다. 조각에 연결되면 임시 기록을 해제한다. |
 | account_audit, usage_day, usage_start | 관리자 조치, 소유자별 UTC 일간 통계, 집계 시작 시점을 보관한다. |

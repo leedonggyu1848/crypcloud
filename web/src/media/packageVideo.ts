@@ -1,3 +1,4 @@
+import { report } from "../api/diagnostics";
 import type { VideoInput } from "./videoInput";
 import { wrap, transfer, proxy, type Remote } from "comlink";
 
@@ -17,6 +18,7 @@ async function inWorker<T>(
   const thread = new Worker(new URL("./segment.worker.ts", import.meta.url), {
     type: "module",
   });
+  thread.addEventListener("error", () => report("WORKER"));
   const worker = wrap<SegmentWorker>(thread);
   let rejectAbort: (reason: unknown) => void;
   const aborted = new Promise<never>((_, reject) => {

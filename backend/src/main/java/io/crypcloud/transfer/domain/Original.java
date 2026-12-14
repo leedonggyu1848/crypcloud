@@ -14,6 +14,8 @@ import java.util.UUID;
 @Entity
 public class Original {
     @Id private UUID id;
+    private UUID operationId;
+
     private String ownerId;
     private UUID entryId;
     private UUID sourceId;
@@ -42,6 +44,7 @@ public class Original {
     public static Original start(String ownerId, UUID entryId, Mode mode, Instant now) {
         var version = new Original();
         version.id = UUID.randomUUID();
+        version.operationId = UUID.randomUUID();
         version.ownerId = ownerId;
         version.entryId = entryId;
         version.mode = mode;
@@ -59,6 +62,7 @@ public class Original {
     }
 
     public void cancel(Instant now) {
+        operationId = null;
         expires = now;
     }
 
@@ -67,6 +71,7 @@ public class Original {
     }
 
     public void activate(String manifest) {
+        operationId = null;
         this.manifest = manifest;
         state = OriginalState.ACTIVE;
         expires = null;
@@ -97,6 +102,10 @@ public class Original {
         return sizeBytes
                 + (mode == Mode.ENCRYPTED && sourceId == null ? 16L * count() : 0)
                 + thumbnailBytes;
+    }
+
+    public UUID operationId() {
+        return operationId;
     }
 
     public UUID id() {
@@ -149,6 +158,7 @@ public class Original {
     public Original playback(int count, Integer height, Instant now) {
         var copy = start(ownerId, entryId, mode, now);
         copy.sourceId = id;
+        copy.operationId = null;
         copy.segmentCount = count;
         copy.playbackHeight = height;
         copy.name = "playback";

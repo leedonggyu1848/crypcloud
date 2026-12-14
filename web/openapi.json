@@ -521,6 +521,29 @@
         }
       }
     },
+    "/api/telemetry": {
+      "post": {
+        "tags": [
+          "web-reports"
+        ],
+        "operationId": "reportFailure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Report"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
     "/api/signup": {
       "post": {
         "tags": [
@@ -1830,6 +1853,26 @@
           }
         }
       },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string",
+            "enum": [
+              "RENDER",
+              "PROMISE",
+              "SCRIPT",
+              "WORKER",
+              "VERIFY_PART",
+              "PLAYBACK"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Signup": {
         "type": "object",
         "properties": {
@@ -1996,6 +2039,9 @@
           },
           "csrf": {
             "type": "string"
+          },
+          "diagnostics": {
+            "type": "boolean"
           },
           "signup": {
             "type": "boolean"

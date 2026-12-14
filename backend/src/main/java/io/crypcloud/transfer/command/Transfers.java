@@ -4,6 +4,8 @@ import static io.crypcloud.domain.Failure.require;
 
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.command.publication.LibraryWrites;
+import io.crypcloud.observability.Context;
+import io.crypcloud.observability.Telemetry;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.persistence.Originals;
 import io.crypcloud.vault.Mode;
@@ -22,8 +24,15 @@ class Transfers {
     private final LibraryWrites library;
     private final Originals originals;
     private final OriginalAccess reader;
+    private final UploadEvents events;
 
-    Transfers(Vaults vaults, LibraryWrites library, Originals originals, OriginalAccess reader) {
+    Transfers(
+            Vaults vaults,
+            LibraryWrites library,
+            Originals originals,
+            OriginalAccess reader,
+            UploadEvents events) {
+        this.events = events;
         this.vaults = vaults;
         this.library = library;
         this.originals = originals;
@@ -43,17 +52,20 @@ class Transfers {
         o.prepare(target.revision(), name, request.mime(), request.size());
         vaults.reserve(new StorageBytes(o.reserved()));
         originals.save(o);
+        Context.operation(o.operationId());
         return new Ticket(o.id(), o.entryId(), o.count());
     }
 
     public void cancel(UUID id) {
         vaults.lock();
         var version = reader.locked(id);
+        Context.operation(version.operationId());
         var now = Instant.now();
         // Replacement may already have expired this unfinished copy.
         if (version.sourceId() != null && version.manifest() == null && !version.openAt(now))
             return;
         require(version.openAt(now));
+        events.finish(version, Telemetry.Terminal.USER, false);
         version.cancel(now);
     }
 }

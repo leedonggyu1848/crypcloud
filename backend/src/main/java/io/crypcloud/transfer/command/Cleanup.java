@@ -5,6 +5,7 @@ import io.crypcloud.domain.Batches;
 import io.crypcloud.library.OriginalState;
 import io.crypcloud.library.Revision;
 import io.crypcloud.library.command.trash.TrashCollection;
+import io.crypcloud.observability.Telemetry;
 import io.crypcloud.storage.ObjectStore;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.persistence.Originals;
@@ -30,6 +31,7 @@ class Cleanup {
     private final TransactionTemplate tx;
     private final Parts parts;
     private final ObjectStore store;
+    private final Telemetry telemetry;
 
     Cleanup(
             Vaults vaults,
@@ -37,7 +39,9 @@ class Cleanup {
             Originals originals,
             Parts parts,
             ObjectStore store,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            Telemetry telemetry) {
+        this.telemetry = telemetry;
         this.tx = tx;
         this.vaults = vaults;
         this.trash = trash;
@@ -78,7 +82,7 @@ class Cleanup {
                                                     .findByOwnerIdAndExpiresLessThanEqual(
                                                             owner, cutoff)
                                                     .stream()
-                                                    .map(o -> o.id())
+                                                    .map(this::expire)
                                                     .toList());
                                 })));
     }
@@ -101,11 +105,22 @@ class Cleanup {
         return ids;
     }
 
-    private void execute(Plan plan) {
-        Batches.of(plan.ids()).forEach(group -> remove(plan.owner(), group));
+    private UUID expire(Original o) {
+        if (o.operationId() != null) {
+            telemetry.upload(o.operationId(), Telemetry.Terminal.EXPIRED, false, false);
+            o.cancel(now());
+        }
+        return o.id();
     }
 
-    private void remove(String owner, List<UUID> ids) {
+    private void execute(Plan plan) {
+        if (plan.ids().isEmpty()) return;
+        int[] counts = {0, 0};
+        Batches.of(plan.ids()).forEach(group -> remove(plan.owner(), group, counts));
+        telemetry.cleanup(counts[0], counts[1]);
+    }
+
+    private void remove(String owner, List<UUID> ids, int[] counts) {
         var page = org.springframework.data.domain.PageRequest.of(0, 500);
         while (true) {
             var batch = parts.batchFor(ids, page);
@@ -113,12 +128,11 @@ class Cleanup {
             try {
                 store.deleteBatch(batch);
             } catch (UncheckedIOException | IllegalStateException | SdkException failure) {
-                // Unconfirmed batches remain charged and can be retried idempotently.
-                org.slf4j.LoggerFactory.getLogger(Cleanup.class)
-                        .warn("Object cleanup deferred ({})", failure.getClass().getSimpleName());
+                counts[1] += batch.size();
                 return;
             }
             parts.deleteAllByIdInBatch(batch);
+            counts[0] += batch.size();
         }
         tx.executeWithoutResult(status -> settle(owner, ids));
     }

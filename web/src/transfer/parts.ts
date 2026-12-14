@@ -1,3 +1,4 @@
+import { report } from "../api/diagnostics";
 import { transfer } from "comlink";
 import { getPartUrl } from "../api/generated/client";
 import type { Item } from "../api/schemas";
@@ -36,7 +37,10 @@ export async function readPart(
   if (!expected) throw Error("파일 조각 검증 정보 없음");
   const response = await send(getPartUrl(version, index), { signal });
   const data = await response.arrayBuffer();
-  if ((await sha(data)) !== expected) throw Error("파일 조각 검증 실패");
+  if ((await sha(data)) !== expected) {
+    report("VERIFY_PART");
+    throw Error("파일 조각 검증 실패");
+  }
   signal.throwIfAborted();
   return mode === "PLAIN"
     ? data
