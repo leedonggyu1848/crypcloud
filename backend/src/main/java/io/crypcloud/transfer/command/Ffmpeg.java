@@ -2,6 +2,7 @@ package io.crypcloud.transfer.command;
 
 import static io.crypcloud.domain.Failure.require;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -47,35 +48,46 @@ final class Ffmpeg {
         this.directory = directory;
     }
 
-    record Video(int height, double duration) {}
+    record Video(int height, double duration, boolean copyAac) {}
 
     Video probe(ObjectMapper mapper, Runnable check) throws IOException, InterruptedException {
-        var args =
-                new ArrayList<>(
-                        List.of(
-                                "ffprobe",
-                                "-select_streams",
-                                "V:0",
-                                "-show_entries",
-                                "stream=width,height:stream_side_data=rotation:format=duration",
-                                "-of",
-                                "json"));
-        args.addAll(INPUT);
-        execute(args, check, 60);
-        var root = mapper.readTree(directory.resolve("report").toFile());
+        var root =
+                probeStream(
+                        mapper,
+                        check,
+                        "V:0",
+                        "stream=width,height:stream_side_data=rotation:format=duration");
         var video = root.path("streams").path(0);
         int rotation = video.path("side_data_list").path(0).path("rotation").asInt();
         int height = video.path(rotation % 180 == 0 ? "height" : "width").asInt();
         double duration = root.path("format").path("duration").asDouble();
         require(height > 0 && duration > 0 && duration <= 79996);
-        return new Video(height, duration);
+        var audio = probeStream(mapper, check, "a:0", "stream=codec_name").path("streams").path(0);
+        return new Video(height, duration, "aac".equals(audio.path("codec_name").asText()));
+    }
+
+    private JsonNode probeStream(ObjectMapper mapper, Runnable check, String stream, String entries)
+            throws IOException, InterruptedException {
+        var args =
+                new ArrayList<>(
+                        List.of(
+                                "ffprobe",
+                                "-select_streams",
+                                stream,
+                                "-show_entries",
+                                entries,
+                                "-of",
+                                "json"));
+        args.addAll(INPUT);
+        execute(args, check, 60);
+        return mapper.readTree(directory.resolve("report").toFile());
     }
 
     List<Double> convert(Video video, int height, DoubleConsumer progress)
             throws IOException, InterruptedException {
         require(height <= video.height());
         int target = height == 0 ? video.height() : height;
-        var args = command(target);
+        var args = command(target, video.copyAac());
         int[] next = {0};
         execute(
                 args,
@@ -95,7 +107,7 @@ final class Ffmpeg {
         return durations;
     }
 
-    private static List<String> command(int target) {
+    private static List<String> command(int target, boolean copyAac) {
         String bitrate =
                 target <= 360
                         ? "800k"
@@ -135,15 +147,11 @@ final class Ffmpeg {
                         "-sc_threshold",
                         "0",
                         "-bf",
-                        "0",
-                        "-c:a",
-                        "aac",
-                        "-b:a",
-                        "128k",
-                        "-ac",
-                        "2",
-                        "-ar",
-                        "48000"));
+                        "0"));
+        args.addAll(
+                copyAac
+                        ? List.of("-c:a", "copy")
+                        : List.of("-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"));
         args.addAll(HLS);
         return args;
     }

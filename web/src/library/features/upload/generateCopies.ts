@@ -4,8 +4,8 @@ import type { UploadRow } from "./uploads";
 
 export function selectedPlans(row: UploadRow, options: VideoOptions) {
   if (row.skipCopy) return [];
-  const chosen = options.qualities.filter(({ height }) =>
-    row.heights?.includes(height),
+  const chosen = options.qualities.filter(
+    ({ height, plan }) => !plan.problem && row.heights?.includes(height),
   );
   if (options.base.problem || (chosen.length && !row.includeBase))
     return chosen;

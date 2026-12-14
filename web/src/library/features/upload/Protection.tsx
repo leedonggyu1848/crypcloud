@@ -5,113 +5,14 @@ import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
 import { isVideo } from "./useVideoPlans";
 import type { VideoOptions } from "../../../media/packageVideo";
-import type { Quality } from "../../../media/renditions";
-import type { VideoPlan } from "../../../media/transcode";
+import { CopyDetails } from "./CopyDetails";
 
-function QualityOptions({
-  includeBase,
-  toggleBase,
-  options,
-  heights,
-  busy,
-  change,
-}: {
-  options?: VideoOptions;
-  includeBase?: boolean;
-  toggleBase: (value: boolean) => void;
-  heights: Quality[];
-  busy: boolean;
-  change: (next: Quality[]) => void;
-}) {
-  if (!options?.qualities.length) return null;
-  return (
-    <fieldset className="qualities">
-      <legend>화질별 변환 · 선택하지 않으면 기본 사본만 생성</legend>
-      {heights.length > 0 && !options.base.problem && (
-        <label>
-          <input
-            type="checkbox"
-            checked={!!includeBase}
-            disabled={busy}
-            onChange={(e) => toggleBase(e.target.checked)}
-          />
-          {options.base.profile ? "호환 MP4" : "기본 MP4"}도 생성 · 예상{" "}
-          {size(options.base.bytes)}
-        </label>
-      )}
-      {options.qualities.map(({ height, plan }) => (
-        <label key={height}>
-          <input
-            type="checkbox"
-            disabled={busy || !!plan.problem}
-            checked={heights.includes(height)}
-            onChange={(e) =>
-              change(
-                e.target.checked
-                  ? [...heights, height]
-                  : heights.filter((v) => v !== height),
-              )
-            }
-          />
-          최대 {height}p ·{" "}
-          {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function VideoAdvice({
-  secure,
-  plan,
-  selected,
-}: {
-  plan?: VideoPlan;
-  secure: boolean;
-  selected: boolean;
-}) {
-  if (!secure && plan && !plan.problem)
-    return (
-      <small>
-        서버 인코딩 · {!plan.audio && "무음 · "}H.264{plan.audio ? "/AAC" : ""}{" "}
-        · 30fps {!selected && "· 추가 예상 " + size(plan.bytes)}
-      </small>
-    );
-  return localAdvice(plan, selected);
-}
-function localAdvice(plan: VideoPlan | undefined, selected: boolean) {
-  if (selected)
-    return (
-      <small>
-        선택한 화질로 변환 · H.264{plan?.audio ? "/AAC" : ""} · 30fps
-      </small>
-    );
-  if (!plan) return <small>호환성 확인 중…</small>;
-  return (
-    <small>
-      {plan.codecs}{" "}
-      {plan.duration > 0 && "· " + Math.ceil(plan.duration) + "초"} ·{" "}
-      {plan.problem ? (
-        plan.problem + " 원본만 저장합니다."
-      ) : (
-        <>
-          {plan.profile
-            ? "MP4 호환을 위해 이 기기에서 H.264" +
-              (!plan.audio ? "" : "/AAC") +
-              " 변환 (최대 720p, 30fps)"
-            : "호환 MP4 · 재인코딩 없음"}{" "}
-          · 추가 예상 {size(plan.bytes)}
-        </>
-      )}
-    </small>
-  );
-}
-
-type ProtectionProps = {
+export type ProtectionProps = {
   row: UploadRow;
   busy: boolean;
   options?: VideoOptions;
   offer: boolean;
+  multiple?: boolean;
   change: (
     patch: Partial<
       Pick<
@@ -121,48 +22,16 @@ type ProtectionProps = {
     >,
   ) => void;
 };
-export function ProtectionRow({
-  row,
-  busy,
-  options,
-  offer,
-  change,
-}: ProtectionProps) {
-  const {
-    file: f,
-    secure,
-    status,
-    resumable,
-    skipCopy,
-    includeBase,
-    heights = [],
-  } = row;
-  const enabled = offer && !skipCopy;
+export function ProtectionRow(props: ProtectionProps) {
+  const { row, busy, change, offer } = props;
+  const { file: f, secure, status, resumable } = row;
   return (
     <div className="upload-row">
       <span>
-        {offer && (
-          <label>
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={!skipCopy}
-              onChange={(e) => change({ skipCopy: !e.target.checked })}
-            />{" "}
-            이 영상 사본 생성
-          </label>
-        )}
         {displayName(f)}
         <small>
           {size(f.size)} · {status}
         </small>
-        {enabled && (
-          <VideoAdvice
-            secure={secure}
-            plan={options?.base}
-            selected={!!heights.length}
-          />
-        )}
       </span>
       {secure ? <Lock /> : <LockOpen />}
       <select
@@ -170,23 +39,19 @@ export function ProtectionRow({
         disabled={busy || status === "저장 완료"}
         value={secure ? "secure" : "plain"}
         onChange={(e) =>
-          change({ secure: e.target.value === "secure", resumable: false })
+          change({
+            secure: e.target.value === "secure",
+            resumable: false,
+            heights: [],
+            includeBase: false,
+          })
         }
       >
         <option value="secure">암호화</option>
         <option value="plain">비암호화</option>
       </select>
       <ResumeInfo resumable={resumable} />
-      {enabled && (
-        <QualityOptions
-          options={options}
-          includeBase={includeBase}
-          toggleBase={(checked) => change({ includeBase: checked })}
-          heights={heights}
-          busy={busy}
-          change={(next) => change({ heights: next })}
-        />
-      )}
+      {offer && <CopyDetails {...props} />}
     </div>
   );
 }
@@ -204,9 +69,13 @@ export function Protection({
 > & { plans?: Map<File, VideoOptions> }) {
   const offer = (file: File, status: string) =>
     stream && status !== "저장 완료" && isVideo(file);
+  const videos = uploads.some(({ file }) => isVideo(file));
   const { extra, total } = estimate(uploads, plans);
   return (
     <>
+      {videos && (
+        <CopySwitch busy={busy} stream={stream} enableStream={enableStream} />
+      )}
       {uploads.map((row, i) => (
         <ProtectionRow
           key={i}
@@ -214,6 +83,7 @@ export function Protection({
           busy={busy}
           options={plans?.get(row.file)}
           offer={offer(row.file, row.status)}
+          multiple={uploads.length > 1}
           change={(patch) =>
             setUploads(
               uploads.map((entry, j) =>
@@ -223,44 +93,22 @@ export function Protection({
           }
         />
       ))}
-      {uploads.some(({ file: f }) => isVideo(f)) && (
-        <div className="flex">
-          <label className="stream">
-            MP4 재생용 사본
-            <input
-              type="checkbox"
-              role="switch"
-              aria-describedby="copy-help"
-              aria-checked={stream}
-              checked={stream}
-              disabled={busy}
-              onChange={(e) => enableStream(e.target.checked)}
-            />
-          </label>
-          <details>
-            <summary aria-label="사본 저장 안내">
-              <Info />
-            </summary>
-            <span id="copy-help">
-              지원되는 영상은 사본 없이 원본으로 재생할 수 있습니다. 사본은 저장
-              공간을 추가로 사용합니다. 기기와 코덱에 따라 재생이 안 되면 파일
-              정보에서 원본을 다운로드하세요.
-            </span>
-          </details>
-        </div>
-      )}
-      {stream && (
-        <p>
-          {plans && (
+      {videos && stream && (
+        <div className="copy-estimate">
+          {plans ? (
             <>
-              추가 예상 {size(extra)} · 전체 예상 {size(total)}.{" "}
+              <span>
+                추가 예상 <b>{size(extra)}</b>
+              </span>
+              <span>
+                전체 예상 <b>{size(total)}</b>
+              </span>
             </>
+          ) : (
+            "영상 호환성 확인 중…"
           )}
-          원본 저장 후 비암호화 영상은 서버에서, 암호화 영상은 이 기기에서
-          변환합니다. 서버에 접수된 작업은 브라우저를 닫아도 계속됩니다. 예상
-          용량은 달라질 수 있습니다. 진행 표시 옆 ×로 취소해도 저장한 원본은
-          유지됩니다.
-        </p>
+          <small>{processingHint(uploads)}</small>
+        </div>
       )}
       {uploads.some((row) => !row.secure) && (
         <p className="warning">
@@ -269,6 +117,16 @@ export function Protection({
       )}
     </>
   );
+}
+
+function processingHint(uploads: UploadRow[]) {
+  const videos = uploads.filter((row) => isVideo(row.file) && !row.skipCopy);
+  if (!videos.length) return "원본만 저장합니다.";
+  if (videos.every((row) => row.secure))
+    return "이 기기에서 사본을 만들고 암호화해 저장합니다.";
+  if (videos.every((row) => !row.secure))
+    return "서버에 접수된 변환은 탭을 닫아도 계속됩니다.";
+  return "암호화 영상은 이 기기에서, 비암호화 영상은 서버에서 변환합니다.";
 }
 
 function estimate(uploads: UploadRow[], plans?: Map<File, VideoOptions>) {
@@ -301,4 +159,37 @@ function ResumeInfo({ resumable }: { resumable?: boolean }) {
 
 function displayName(file: File) {
   return file.webkitRelativePath || file.name;
+}
+
+function CopySwitch({
+  busy,
+  stream,
+  enableStream,
+}: Pick<UploadState, "busy" | "stream" | "enableStream">) {
+  return (
+    <div className="copy-switch">
+      <label className="stream">
+        MP4 재생용 사본
+        <input
+          type="checkbox"
+          role="switch"
+          aria-describedby="copy-help"
+          aria-checked={stream}
+          checked={stream}
+          disabled={busy}
+          onChange={(e) => enableStream(e.target.checked)}
+        />
+      </label>
+      <details>
+        <summary aria-label="사본 저장 안내">
+          <Info />
+        </summary>
+        <span id="copy-help">
+          지원되는 영상은 사본 없이 원본으로 재생할 수 있습니다. 사본은 저장
+          공간을 추가로 사용합니다. 기기와 코덱에 따라 재생이 안 되면 파일
+          정보에서 원본을 다운로드하세요.
+        </span>
+      </details>
+    </div>
+  );
 }

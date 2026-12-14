@@ -76,6 +76,7 @@ export function CopyActions({
           모든 사본 삭제
         </button>
       )}
+      {locked && <small>키 잠금을 해제하면 사본을 추가할 수 있습니다.</small>}
       {!locked && <Generate {...{ item, busy, run, read, progress, copies }} />}
     </fieldset>
   );
@@ -140,17 +141,34 @@ function Generate({
               ? "서버에서 변환합니다. 브라우저를 닫아도 접수된 작업은 계속됩니다."
               : "이 기기에서 변환하고 암호화해 저장합니다."}
           </small>
+          {plans.base.copyAac && (
+            <small>AAC 오디오는 원본 그대로 복사합니다.</small>
+          )}
           {!choices.length && <small>추가할 수 있는 화질이 없습니다.</small>}
           {choices.map(({ plan, height }) => (
             <button
+              className="create-copy"
               key={height ?? 0}
               disabled={busy || !!plan.problem}
               onClick={() => requestCopy({ item, run, progress }, plan, height)}
             >
-              {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"}{" "}
-              생성 · {plan.problem ?? "예상 " + size(plan.bytes)}
+              <span>
+                {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"}{" "}
+                생성
+              </span>
+              <small>
+                {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
+              </small>
             </button>
           ))}
+          {[...new Set(choices.map(({ plan }) => plan.problem))].map(
+            (problem) =>
+              problem && (
+                <small key={problem} className="warning">
+                  {problem}
+                </small>
+              ),
+          )}
         </>
       )}
     </>

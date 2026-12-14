@@ -20,6 +20,8 @@ export type VideoPlan = {
   sourceHeight: number;
   codecs: string;
   audio: boolean;
+  copyAac?: boolean;
+  audioBitrate?: number;
   segments?: number;
   duration: number;
   bytes: number;
@@ -30,6 +32,7 @@ type Save = (data: ArrayBuffer, index: number) => Promise<void>;
 const interval = keyframeIntervalUs / 1_000_000;
 const audioRate = 128000;
 export const standard = { maxHeight: 720, bitrate: 2500000 };
+class UnsupportedTrack extends Error {}
 const unsupported =
   "이 기기에서 변환 불가 · WebCodecs 지원 브라우저 또는 H.264/AAC MP4를 사용하세요.";
 
@@ -91,11 +94,9 @@ async function verifyCut(init: Blob, data: ArrayBuffer, index: number) {
   }
 }
 
-function projection(duration: number, bitrate: number, audio: boolean) {
+function projection(duration: number, bitrate: number, audioBitrate: number) {
   return (
-    Math.ceil(
-      ((duration + 1) * (bitrate + (audio ? audioRate : 0)) * 1.5) / 8,
-    ) + 65536
+    Math.ceil(((duration + 1) * (bitrate + audioBitrate) * 1.5) / 8) + 65536
   );
 }
 // Keep the source clock. HLS muxers may rebase both tracks to whichever
@@ -170,6 +171,8 @@ async function conversion(
     profile.maxHeight / height,
     Math.ceil((profile.maxHeight * 16) / 9) / width,
   );
+  const audio = await input.getPrimaryAudioTrack();
+  const copyAac = (await audio?.getCodec()) === "aac";
   const output = fragmentedOutput(save, Math.ceil(duration / interval));
   const job = await Conversion.init({
     input,
@@ -188,36 +191,40 @@ async function conversion(
       keyFrameInterval: interval,
       bitrate: profile.bitrate,
     },
-    audio: {
-      codec: "aac",
-      bitrate: audioRate,
-      sampleRate: 48000,
-      numberOfChannels: 2,
-      forceTranscode: true,
-    },
+    // Specifying a bitrate or a new channel layout forces decoding and encoding.
+    audio: copyAac
+      ? { codec: "aac" }
+      : {
+          codec: "aac",
+          bitrate: audioRate,
+          sampleRate: 48000,
+          numberOfChannels: 2,
+          forceTranscode: true,
+        },
   });
+  for (const { track, reason } of job.discardedTracks) {
+    if (reason === "no_encodable_target_codec")
+      throw new UnsupportedTrack(
+        track === audio
+          ? "이 브라우저에서 오디오를 AAC로 변환할 수 없습니다."
+          : "이 브라우저에서 영상을 H.264로 변환할 수 없습니다.",
+      );
+  }
   if (!job.isValid || job.discardedTracks.length) throw Error(unsupported);
   return job;
 }
 
-function compatibleCodecs(
-  video: string | null,
-  audio: string | null | undefined,
-  hasAudio: boolean,
-) {
-  return video === "avc" && (!hasAudio || audio === "aac");
-}
-function describe(
-  video: string | null,
-  audio: string | null | undefined,
-  hasAudio: boolean,
-) {
-  return (
-    (video ?? "미확인") + (hasAudio ? " / " + (audio ?? "미확인") : " · 무음")
-  );
-}
 function validDuration(duration: number) {
   return duration > 0 && duration <= 19999 * interval;
+}
+function describeCodecs(
+  video: string | null,
+  audio: string | null | undefined,
+) {
+  return (
+    (video ?? "미확인") +
+    (audio === undefined ? " · 무음" : " / " + (audio ?? "미확인"))
+  );
 }
 async function metadata(input: ReturnType<typeof open>, size: number) {
   const video = await input.getPrimaryVideoTrack();
@@ -225,15 +232,19 @@ async function metadata(input: ReturnType<typeof open>, size: number) {
   const audio = await input.getPrimaryAudioTrack();
   const v = await video.getCodec(),
     a = await audio?.getCodec();
-  const codecs = describe(v, a, !!audio);
   const duration = await video.computeDuration();
   return {
-    v,
-    a,
+    compatible: v === "avc" && (!audio || a === "aac"),
     plan: {
       sourceHeight: await video.getDisplayHeight(),
-      codecs,
+      codecs: describeCodecs(v, a),
       audio: !!audio,
+      copyAac: a === "aac",
+      audioBitrate: !audio
+        ? 0
+        : a === "aac"
+          ? (await audio.getAverageBitrate()) || audioRate
+          : audioRate,
       duration,
       bytes: Math.ceil(size * 1.05) + 65536,
     },
@@ -246,14 +257,10 @@ export async function inspect(
 ): Promise<VideoPlan> {
   const input = open(file);
   try {
-    const { v, a, plan } = await metadata(input, file.size);
-    const { duration, audio } = plan;
+    const { compatible, plan } = await metadata(input, file.size);
+    const { duration } = plan;
     if (server) return plan;
-    if (
-      !profile &&
-      (await input.getFormat()) === MP4 &&
-      compatibleCodecs(v, a, audio)
-    )
+    if (!profile && compatible && (await input.getFormat()) === MP4)
       return plan;
     const target = profile ?? standard;
     if (!validDuration(duration))
@@ -269,10 +276,15 @@ export async function inspect(
         ...plan,
         profile: target,
         segments,
-        bytes: projection(duration, target.bitrate, audio),
+        bytes: projection(duration, target.bitrate, plan.audioBitrate),
       };
-    } catch {
-      return { ...plan, bytes: 0, problem: unsupported };
+    } catch (error) {
+      return {
+        ...plan,
+        bytes: 0,
+        problem:
+          error instanceof UnsupportedTrack ? error.message : unsupported,
+      };
     }
   } finally {
     input.dispose();

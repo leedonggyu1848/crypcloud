@@ -1,4 +1,3 @@
-import { canEncodeAudio } from "./transcodeFixtures.ts";
 import { position, resumed, holdRead } from "./renditionRecovery.ts";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -20,17 +19,14 @@ for (const audio of [false, true]) {
     page,
   }, info) => {
     test.setTimeout(150000);
-    if (audio) {
-      await page.goto(origin);
-      test.skip(!(await canEncodeAudio(page)), "AAC encoder unavailable");
-    }
     const { click, decrypt } = await setup(page);
     const path = info.outputPath("movie.mp4");
     encodeFixture(path, 10, audio);
     const { copies, source, replace } = await upload(page, path);
     const ids = copies.map((copy) => copy.id);
+    const bytes = audio ? await readFile(path) : undefined;
     for (const copy of copies) {
-      const offsets = await verifyTiming(page, source, copy, decrypt, audio);
+      const offsets = await verifyTiming(page, source, copy, decrypt, bytes);
       if (audio)
         await info.attach(copy.height + "p audio offsets in seconds", {
           body: JSON.stringify(offsets),
@@ -65,9 +61,9 @@ for (const audio of [false, true]) {
     await quality.selectOption(ids[0]!);
     await expect.poll(height).toBe(360);
     await expect.poll(time).toBeGreaterThan(5.6);
-    expect(
-      await player.evaluate((video: HTMLVideoElement) => video.paused),
-    ).toBe(false);
+    await expect
+      .poll(() => player.evaluate((video: HTMLVideoElement) => video.paused))
+      .toBe(false);
     const alternate = "**/versions/" + ids[1] + "/parts/0";
     await page.route(alternate, (r) => r.fulfill({ status: 503 }));
     await quality.selectOption(ids[1]!);

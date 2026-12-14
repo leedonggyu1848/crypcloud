@@ -179,7 +179,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await page.getByLabel("기본 재생 화질").selectOption("360");
   await page.keyboard.press("Escape");
   const paths = ["one.mp4", "two.mp4"].map((name) => info.outputPath(name));
-  for (const path of paths) encodeFixture(path, 4);
+  for (const path of paths) encodeFixture(path, 4, true);
   await click("업로드");
   await page.locator("input[type=file]").setInputFiles(paths);
   await expect(page.getByRole("switch")).toBeChecked();
@@ -220,4 +220,45 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
     )
     .toBe(720);
   await expect(page.getByLabel("화질", { exact: true })).toHaveCount(0);
+});
+
+test("encrypted AAC copy controls fit a narrow dialog and stay usable after upload", async ({
+  page,
+}, info) => {
+  if (
+    !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
+      process.env.E2E_ORIGIN ?? "",
+    )
+  )
+    throw Error("Use disposable localhost");
+  test.setTimeout(90000);
+  const { click } = await setup(page, false);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const path = info.outputPath("audio.mp4");
+  encodeFixture(path, 4, true);
+  await click("업로드");
+  await page.locator("input[type=file]").setInputFiles(path);
+  await page.getByRole("switch").check();
+  const choice = page.getByRole("checkbox", { name: /360p · 예상/ });
+  await expect(choice).toBeEnabled({ timeout: 20000 });
+  const fits = () =>
+    page.getByRole("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(await fits()).toBe(true);
+  expect(
+    await choice.evaluate((el) => el.getBoundingClientRect().width),
+  ).toBeLessThan(32);
+  await page.getByText("최대 360p", { exact: true }).click();
+  await expect(choice).toBeChecked();
+  await click("1개 업로드");
+  await expect(page.getByRole("alert")).toContainText("360p 완료", {
+    timeout: 45000,
+  });
+  await click("audio.mp4");
+  await page.getByText("더보기", { exact: true }).click();
+  await click("사본 추가 생성");
+  const create = page.getByRole("button", { name: /720p 생성/ });
+  await expect(create).toBeEnabled({ timeout: 20000 });
+  expect(await fits()).toBe(true);
+  await create.click();
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 30000 });
 });
