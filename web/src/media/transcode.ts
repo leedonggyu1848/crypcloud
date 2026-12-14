@@ -1,3 +1,4 @@
+import { videoOptions } from "./copyProfile";
 import type { VideoInput } from "./videoInput";
 import { keyframeIntervalUs } from "./renditions";
 import {
@@ -105,7 +106,7 @@ function fragmentedOutput(save: Save, last: number) {
   let header: Uint8Array | undefined,
     init: Blob,
     next = 0;
-  const pending: Blob[] = [];
+  const pending: Uint8Array<ArrayBuffer>[] = [];
   function start(data: Uint8Array) {
     header = data;
   }
@@ -116,14 +117,17 @@ function fragmentedOutput(save: Save, last: number) {
       pending.length >= 3
     )
       throw Error("재생 구간 크기 초과");
-    pending.push(new Blob([header.slice(), data.slice()]));
+    const part = new Uint8Array(header.byteLength + data.byteLength);
+    part.set(header);
+    part.set(data, header.byteLength);
+    pending.push(part);
     header = undefined;
   }
   async function drain() {
     while (pending.length && next < last) {
       const part = pending.shift()!;
-      const data = await part.arrayBuffer();
-      if (next === 0) init = part;
+      const data = part.buffer;
+      if (next === 0) init = new Blob([part]);
       else await verifyCut(init, data, next);
       await save(data, next++);
     }
@@ -134,9 +138,15 @@ function fragmentedOutput(save: Save, last: number) {
     await drain();
     if (next !== last || !pending.length || pending.length > 2)
       throw Error("재생 구간 누락");
-    const tail = new Blob(pending);
-    if (tail.size > 31 * 1024 * 1024) throw Error("재생 구간 크기 초과");
-    const data = await tail.arrayBuffer();
+    if (
+      pending.reduce((size, part) => size + part.byteLength, 0) >
+      31 * 1024 * 1024
+    )
+      throw Error("재생 구간 크기 초과");
+    const data =
+      pending.length === 1
+        ? pending[0]!.buffer
+        : await new Blob(pending).arrayBuffer();
     await verifyCut(init, data, last);
     await save(data, last);
   }
@@ -163,14 +173,6 @@ async function conversion(
   duration: number,
   save: Save,
 ) {
-  const video = (await input.getPrimaryVideoTrack())!;
-  const height = await video.getDisplayHeight();
-  const width = await video.getDisplayWidth();
-  const scale = Math.min(
-    1,
-    profile.maxHeight / height,
-    Math.ceil((profile.maxHeight * 16) / 9) / width,
-  );
   const audio = await input.getPrimaryAudioTrack();
   const copyAac = (await audio?.getCodec()) === "aac";
   const output = fragmentedOutput(save, Math.ceil(duration / interval));
@@ -180,17 +182,7 @@ async function conversion(
     tracks: "primary",
     showWarnings: false,
     trim: { start: 0, end: duration },
-    video: {
-      codec: "avc",
-      forceTranscode: true,
-      width: 2 * Math.floor((width * scale) / 2),
-      height: 2 * Math.floor((height * scale) / 2),
-      fit: "contain",
-      allowTransformationMetadata: false,
-      frameRate: 30,
-      keyFrameInterval: interval,
-      bitrate: profile.bitrate,
-    },
+    video: await videoOptions(input, profile, duration),
     // Specifying a bitrate or a new channel layout forces decoding and encoding.
     audio: copyAac
       ? { codec: "aac" }

@@ -1,0 +1,114 @@
+import { expect, test, vi } from "vitest";
+import { packageVideo } from "./packageVideo";
+import { beginPlayback, cancel, commit } from "../api/generated/client";
+import { put } from "../transfer/parts";
+import { sha } from "../shared/binary";
+
+const { part, next } = vi.hoisted(() => ({
+  part: vi.fn(async () => new ArrayBuffer(17)),
+  next: vi.fn(async () => new ArrayBuffer(1)),
+}));
+vi.mock("../vault/keys", () => ({
+  keys: () => ({ part, seal: async () => "manifest" }),
+}));
+vi.mock("comlink", () => ({
+  transfer: (data: ArrayBuffer) => data,
+  wrap: () => ({
+    start: async () => ({ durations: [4, 4], init: new ArrayBuffer(1) }),
+    next,
+  }),
+}));
+vi.mock("../api/generated/client", () => ({
+  beginPlayback: vi.fn(async () => ({ id: "copy" })),
+  cancel: vi.fn(async () => {}),
+  commit: vi.fn(async () => {}),
+  getUploadUrl: (id: string, index: number) => id + "/" + index,
+}));
+vi.mock("../transfer/parts", () => ({ put: vi.fn() }));
+
+function gate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+function setup() {
+  vi.clearAllMocks();
+  vi.stubGlobal(
+    "Worker",
+    class {
+      addEventListener() {}
+      terminate() {}
+    },
+  );
+  const controller = new AbortController();
+  const result = packageVideo(
+    new File([], "video"),
+    "original",
+    controller.signal,
+    vi.fn(),
+    {
+      duration: 8,
+      bytes: 3,
+      sourceHeight: 720,
+      codecs: "avc",
+      audio: false,
+    },
+  );
+  return { controller, result };
+}
+
+test("prepare one segment during PUT, retry identical bytes, drain before publishing", async () => {
+  const first = gate();
+  const last = gate();
+  vi.mocked(put)
+    .mockReturnValueOnce(first.promise)
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(undefined)
+    .mockReturnValueOnce(last.promise);
+  const { result } = setup();
+  await vi.waitFor(() => expect(part).toHaveBeenCalledTimes(2));
+  expect(next).toHaveBeenCalledOnce();
+  expect(put).toHaveBeenCalledOnce();
+  first.resolve();
+  await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(4));
+  const calls = vi.mocked(put).mock.calls;
+  expect(calls.map(([url]) => url)).toEqual([
+    "copy/0",
+    "copy/1",
+    "copy/1",
+    "copy/2",
+  ]);
+  expect(calls[1]![1]).toBe(calls[2]![1]);
+  expect(calls[2]![4]).toBe(await sha(await part.mock.results[1]!.value));
+  expect(part).toHaveBeenCalledTimes(3);
+  expect(commit).not.toHaveBeenCalled();
+  last.resolve();
+  await result;
+  expect(commit).toHaveBeenCalledOnce();
+});
+
+test("a failed last write cancels only the copy", async () => {
+  vi.mocked(put)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(Error("failed"));
+  await expect(setup().result).rejects.toThrow("failed");
+  expect(beginPlayback).toHaveBeenCalledOnce();
+  expect(cancel).toHaveBeenCalledExactlyOnceWith("copy");
+  expect(commit).not.toHaveBeenCalled();
+});
+
+test("abort while the next segment is prepared stops subsequent writes", async () => {
+  const first = gate();
+  vi.mocked(put).mockReturnValueOnce(first.promise);
+  const { controller, result } = setup();
+  await vi.waitFor(() => expect(part).toHaveBeenCalledTimes(2));
+  controller.abort();
+  first.resolve();
+  await expect(result).rejects.toMatchObject({ name: "AbortError" });
+  expect(put).toHaveBeenCalledOnce();
+  expect(commit).not.toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledExactlyOnceWith("copy");
+});
