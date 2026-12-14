@@ -1,0 +1,14 @@
+.modal:has(.text-editor) {
+  width: min(94vw, 960px);
+}
+
+.text-editor {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.text-editor .cm-editor {
+  height: 50dvh;
+  overflow-wrap: normal;
+}

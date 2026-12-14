@@ -14,6 +14,9 @@ export type UploadRow = {
 
 export type Batch = {
   uploads: UploadRow[];
+  // An editor stays open while its replacement is published. It owns
+  // conflict recovery instead of keeping a retryable copy in the queue.
+  editor?: { signal: AbortSignal; finish: (error?: unknown) => void };
   plans?: Map<File, VideoOptions>;
   folder: string;
   protectFolders: boolean;

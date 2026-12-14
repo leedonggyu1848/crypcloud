@@ -14,10 +14,8 @@ export function canStreamSave() {
   return typeof window.showSaveFilePicker === "function";
 }
 export function textPreview(bytes: ArrayBuffer, mime: string) {
-  const text = new TextDecoder().decode(bytes.slice(0, TEXT_LIMIT), {
-    stream: bytes.byteLength > TEXT_LIMIT,
-  });
-  return new Blob([text], { type: mime });
+  // Preserve raw bytes so the editor can distinguish BOM and legacy encodings.
+  return new Blob([bytes.slice(0, TEXT_LIMIT)], { type: mime });
 }
 
 export async function restore(
@@ -29,12 +27,10 @@ export async function restore(
   if (preview) {
     const source = await reader(item, signal);
     const mime = source.mime.toLowerCase();
-    if (mime.startsWith("text/") || mime === "application/json") {
+    if (!/^image\/(png|webp|jpeg|avif|gif)$/.test(mime)) {
       const bytes = source.count ? await source.read(0) : new ArrayBuffer(0);
       return textPreview(bytes, mime);
     }
-    if (!/^image\/(png|webp|jpeg|avif|gif)$/.test(mime))
-      throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
     return collect(item, signal, progress, true, source);
   }
   return collect(item, signal, progress, false);

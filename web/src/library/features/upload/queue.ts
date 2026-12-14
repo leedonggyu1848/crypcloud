@@ -10,6 +10,7 @@ type Job = {
   progress: number;
   state: "queued" | "running" | "failed";
   error?: string;
+  detach?: () => void;
 };
 type State = { jobs: Job[]; message: string; completed?: number };
 
@@ -21,11 +22,13 @@ async function execute(
   let rows = batch.uploads;
   let message = "";
   let error = "";
+  let failure: unknown;
   try {
     message = await sendUploads(batch, folders, signal, report, (result) => {
       rows = result;
     });
   } catch (cause) {
+    failure = cause;
     error =
       cause instanceof TypeError
         ? "연결을 확인하고 다시 시도하세요."
@@ -33,7 +36,7 @@ async function execute(
           ? cause.message
           : "업로드를 중단했습니다.";
   }
-  return { rows, message, error };
+  return { rows, message, error, failure };
 }
 
 function requiresUnlock({ uploads, protectFolders, item }: Batch) {
@@ -120,6 +123,21 @@ function createQueue(initial: Environment) {
       progress: 0,
       state: "queued",
     };
+    const editor = batch.editor;
+    if (editor) {
+      editor.signal.throwIfAborted();
+      const abort = () => cancel(job);
+      job.detach = () => editor.signal.removeEventListener("abort", abort);
+      editor.signal.addEventListener("abort", abort, {
+        once: true,
+        signal: job.controller.signal,
+      });
+      job.controller.signal.addEventListener(
+        "abort",
+        () => editor.finish(job.controller.signal.reason),
+        { once: true },
+      );
+    }
     store.setState(({ jobs }) => ({
       jobs: [...jobs, job],
       message: "",
@@ -135,18 +153,20 @@ function createQueue(initial: Environment) {
     active = true;
     update(controller, { state: "running" });
     try {
-      const { rows, message, error } = await execute(
-        job,
-        environment.folders,
-        (progress) => update(controller, { progress }),
+      const result = await execute(job, environment.folders, (progress) =>
+        update(controller, { progress }),
       );
       if (!contains(controller)) return;
       await environment.refetch().catch(() => {
         store.setState({ message: "목록을 새로 고치지 못했습니다." });
       });
       if (!contains(controller)) return;
-      finish(job, { rows, error, message });
+      if (job.batch.editor) {
+        update(controller);
+        job.batch.editor.finish(result.failure);
+      } else finish(job, result);
     } finally {
+      job.detach?.();
       active = false;
       void runNext();
     }

@@ -1,0 +1,109 @@
+import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import { snapshotSchema } from "../src/api/schemas.ts";
+import { prepare } from "./prepare.ts";
+
+test.use({ channel: "chrome" });
+const api = process.env.E2E_ORIGIN + "/api";
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+async function original(page: Page) {
+  const result = await page.request.get(api + "/library");
+  return snapshotSchema.parse(await result.json()).files[0]!;
+}
+async function open(page: Page, buffer: Buffer, plain = false) {
+  await prepare(page);
+  await button(page, "업로드").click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "note.txt",
+    mimeType: "application/octet-stream",
+    buffer,
+  });
+  if (plain) await page.getByLabel("note.txt 보호 방식").selectOption("plain");
+  await button(page, "1개 업로드").click();
+  await button(page, "note.txt").click();
+  await button(page, "미리보기").click();
+}
+async function edit(page: Page) {
+  await button(page, "편집").click();
+  await page.getByLabel("파일 내용").click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.insertText("edited-");
+  await expect(button(page, "저장")).toBeEnabled();
+}
+
+test("encrypted edit preserves BOM, line endings and logical file", async ({
+  page,
+}) => {
+  const buffer = Buffer.from("\ufeffone\r\ntwo\r\n");
+  await open(page, buffer);
+  const before = await original(page);
+  await edit(page);
+  const confirm = page.waitForEvent("dialog");
+  const close = button(page, "닫기").click();
+  await (await confirm).dismiss();
+  await close;
+  await expect(page.getByLabel("파일 내용")).toContainText("edited-");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const after = await original(page);
+  expect(after).toMatchObject({
+    id: before.id,
+    mode: "ENCRYPTED",
+    mime: "application/octet-stream",
+    size: 65536,
+  });
+  expect(after.version).not.toEqual(before.version);
+  await page.evaluate(() =>
+    Reflect.deleteProperty(window, "showSaveFilePicker"),
+  );
+  await button(page, "note.txt").click();
+  const download = page.waitForEvent("download");
+  await button(page, "다운로드").click();
+  expect(await readFile(await (await download).path())).toEqual(
+    Buffer.from("\ufeffedited-one\r\ntwo\r\n"),
+  );
+  await button(page, "note.txt").click();
+  await page.getByText("이전 버전", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await button(page, "버전 복원").click();
+  await expect
+    .poll(async () => (await original(page)).version)
+    .toEqual(before.version);
+});
+
+test("plain edit requires explicit approval after a concurrent revision", async ({
+  page,
+}) => {
+  await open(page, Buffer.from("plain"), true);
+  await edit(page);
+  const before = await original(page);
+  const { csrf } = z
+    .object({ csrf: z.string() })
+    .parse(await (await page.request.get(api + "/session")).json());
+  const res = await page.request.put(
+    api +
+      "/files/" +
+      before.id +
+      "/favorite?enabled=true&revision=" +
+      before.revision,
+    { headers: { "X-CSRF-TOKEN": csrf } },
+  );
+  expect(res.ok()).toBeTruthy();
+  await button(page, "저장").click();
+  await expect(button(page, "다른 이름으로 저장")).toBeVisible();
+  await expect(button(page, "최신 내용 다시 열기")).toBeEnabled();
+  expect((await original(page)).version).toBe(before.version);
+  await button(page, "그래도 덮어쓰기").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const after = await original(page);
+  expect(after).toMatchObject({ mode: "PLAIN", favorite: true, id: before.id });
+  expect(after.version).not.toBe(before.version);
+});
+
+test("partial text previews cannot be edited", async ({ page }) => {
+  await open(page, Buffer.alloc(100001, 65));
+  await expect(page.getByText(/바이트까지 편집할 수 있습니다/)).toBeVisible();
+  await expect(button(page, "편집")).toHaveCount(0);
+});

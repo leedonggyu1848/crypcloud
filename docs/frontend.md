@@ -35,6 +35,14 @@
 
 웹 단위 테스트는 대상 코드 옆에 `*.test.ts`로 두고, 브라우저 통합 테스트는 [e2e](../web/e2e)에 둔다. [Oxlint](../web/.oxlintrc.json)는 전송이나 미디어 처리 코드가 파일 탐색 화면을 직접 가져오는 등의 역방향 참조를 검사한다.
 
+## 텍스트 편집
+
+[미리보기](../web/src/library/usePreview.ts)는 검증한 첫 조각에서 최대 100,000바이트를 읽는다. MIME과 확장자를 [공통 함수](../web/src/library/textFormat.ts)로 판별하고 [인코딩 모듈](../web/src/library/text/encoding.ts)에서 UTF-8을 먼저 확인한다. UTF-8이 아니면 브라우저의 EUC-KR 디코더로 CP949를 확인한다. 두 인코딩 모두 유효한 바이트열은 UTF-8로 해석한다. 형식이 불분명하고 제어 문자가 많거나 UTF-8이 아니면 ‘텍스트로 열기’를 제공한다. 잘린 파일, NUL이 들어 있는 파일과 인코딩을 판별할 수 없는 파일은 읽기 전용이다.
+
+‘편집’을 누르면 [CodeMirror 편집기](../web/src/library/text/TextEditor.tsx)와 해당 형식의 문법을 동적으로 읽는다. Markdown은 읽기 전용 미리보기와 같은 렌더러를 사용한다. 데이터 형식의 문법 오류는 경고만 표시한다. 편집 내용은 탭 메모리에만 두며, 변경이 있으면 화면을 떠날 때 `workspace-leave` 이벤트로 취소할 수 있다. 탭 종료에는 `beforeunload` 경고를 쓴다. 키를 잠그거나 세션을 초기화하면 편집 상태를 버린다.
+
+저장 버튼과 Ctrl/Cmd+S는 [저장 함수](../web/src/library/text/save.ts)를 호출한다. 원래 BOM, 줄바꿈(LF 또는 CRLF), 마지막 줄바꿈 유무를 복원하고 CP949로 표현할 수 없는 글자는 UTF-8 변환 동의를 받는다. 인코딩 후에도 100,000바이트를 넘길 수 없다. 편집한 파일 한 개를 기존 업로드 대기열에 넣고 게시 결과를 기다린다. 오류가 나면 대기열의 재시도 목록에 평문 사본을 남기지 않고 편집기에서 다시 시도한다. 충돌 처리 기준은 [업무 규칙](domain.md)을 따른다.
+
 ## 목록에서 검색까지
 
 [useWorkspace](../web/src/library/useWorkspace.ts)가 화면 상태와 작업을 연결한다. 일반 탐색은 현재 폴더를 페이지 단위로 읽고, 저장소 전체 검색은 [indexSync](../web/src/library/indexSync.ts)가 별도로 동기화한다. 두 결과를 섞지 않는다.

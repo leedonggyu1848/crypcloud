@@ -1,3 +1,4 @@
+import { mayLeave } from "./text/leave";
 import { useUploadQueue } from "./uploadQueue";
 import { useState } from "react";
 import { useOperation } from "./useOperation";
@@ -16,7 +17,7 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [multi, toggle] = useState(false);
 
   const { start, reset, ...dialog } = useDialog();
-  const { panel, show, item, editingId } = dialog;
+  const { panel, item, editingId } = dialog;
   const { library, ...results } = useListing({
     folder,
     filter,
@@ -39,14 +40,16 @@ export function useWorkspace(logout: () => Promise<void>) {
     mayPartiallyChange(panel, multi, trash),
     close,
   );
-  const { read, progress, notify } = operation;
-  const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
-  const { open, preview, display } = usePreview(needsKey, show, read, progress);
+  const { notify } = operation;
+  const { display, ...preview } = usePreview(dialog, operation, opened);
   function close() {
+    if (!mayLeave()) return;
     reset();
     display(undefined);
   }
   function nav(id: string, section = allFiles) {
+    if (!mayLeave()) return;
+    if (panel === "preview") close();
     toggle(false);
     mark(new Set());
     // The index can include folders created after the browse tree was loaded.
@@ -71,21 +74,15 @@ export function useWorkspace(logout: () => Promise<void>) {
     ...operation,
     uploadQueue,
     enqueue: uploadQueue.submit,
-    preview,
+    ...preview,
     selected,
     mark,
     multi,
     toggle,
     close,
     nav,
-    openFiles: (batch: File[], replacement?: View) => {
-      if (!filePanel) return;
-      notify("");
-      start(filePanel.id, batch, replacement);
-    },
-    needsKey,
-    open,
-    logout,
+    openFiles: fileOpener(start, notify, display),
+    logout: () => (mayLeave() ? logout() : Promise.resolve()),
   };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;
@@ -145,4 +142,17 @@ function mayPartiallyChange(
     multi ||
     trash
   );
+}
+
+function fileOpener(
+  start: ReturnType<typeof useDialog>["start"],
+  notify: (text: string) => void,
+  display: (nothing: undefined) => void,
+) {
+  return (batch: File[], replacement?: View) => {
+    if (!filePanel || !mayLeave()) return;
+    display(undefined);
+    notify("");
+    start(filePanel.id, batch, replacement);
+  };
 }
