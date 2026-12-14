@@ -163,11 +163,7 @@ export function Editor(
           {isEdit && (
             <label>
               위치
-              <select
-                ref={locationRef}
-                name="location"
-                defaultValue={parent}
-              >
+              <select ref={locationRef} name="location" defaultValue={parent}>
                 <option value="">내 저장소</option>
                 {folderTargets(folders, dir).map((f) => (
                   <option key={f.id} value={f.id}>

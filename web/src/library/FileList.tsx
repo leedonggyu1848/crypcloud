@@ -140,7 +140,12 @@ function Tile({
           {f.mode === "ENCRYPTED" ? (
             <Lock />
           ) : f.thumbnail && !trash ? (
-            <img draggable={false} alt="" src={api.getImageUrl(f.version)} loading="lazy" />
+            <img
+              draggable={false}
+              alt=""
+              src={api.getImageUrl(f.version)}
+              loading="lazy"
+            />
           ) : (
             <Icon />
           )}

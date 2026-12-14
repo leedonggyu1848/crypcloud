@@ -34,7 +34,9 @@ function moveFocus(
     buttons[buttons.length - 1]?.focus();
     return;
   }
-  const index = buttons.findIndex((button) => button === document.activeElement);
+  const index = buttons.findIndex(
+    (button) => button === document.activeElement,
+  );
   const delta = direction === "next" ? 1 : -1;
   const next =
     index === -1
@@ -65,7 +67,10 @@ function useMenuDismiss(
     };
     const onResize = () => onClose(false);
     document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
     document.addEventListener("keydown", onEscape);
     window.addEventListener("resize", onResize);
     return () => {
