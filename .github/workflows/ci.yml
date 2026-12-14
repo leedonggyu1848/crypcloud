@@ -116,4 +116,16 @@ jobs:
           ADMIN_PASSWORD: disposable-ci-admin
         run: docker compose config --quiet
       - name: Build container
-        run: docker build --tag crypcloud:ci .
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/container-build.log"
+          for attempt in 1 2 3; do
+            if docker build --progress=plain --tag crypcloud:ci . 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            # Only retry dependency resolution failures from the Gradle build.
+            if [[ $attempt == 3 ]] || ! grep -Eq 'Could not resolve all (artifacts|files) for configuration' "$log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done

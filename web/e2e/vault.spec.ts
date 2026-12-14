@@ -158,6 +158,10 @@ async function verifyStreaming(page: Page, video: string) {
   await openInfo();
   await page.getByRole("button", { name: "재생" }).click();
   await expect(bar).toBeEnabled();
+  await player.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 0;
+  });
   await bar.hover({ position });
   await expect(frame).toBeVisible();
   await expect(page.locator(".seek-preview")).toContainText("00:09");
