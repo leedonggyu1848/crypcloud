@@ -1,23 +1,9 @@
 import { createStore } from "zustand";
 import { useEffect, useLayoutEffect, useState } from "react";
-import type { Folder, Item } from "../../../api/schemas";
-import type { VideoOptions } from "../../../media/packageVideo";
-import type { UploadRow } from "./uploads";
+import type { Folder } from "../../../api/schemas";
+import type { Batch, Environment } from "../../uploadQueue";
 import { sendUploads } from "./sendUploads";
 
-export type Batch = {
-  uploads: UploadRow[];
-  plans?: Map<File, VideoOptions>;
-  folder: string;
-  protectFolders: boolean;
-  vaultId: string;
-  item?: Item;
-  guard: (items: Item[], signal: AbortSignal) => Promise<void>;
-};
-type Environment = {
-  folders: Folder[];
-  refetch: () => Promise<void>;
-};
 type Job = {
   batch: Batch;
   controller: AbortController;

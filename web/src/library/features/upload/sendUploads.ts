@@ -3,7 +3,7 @@ import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
 import { generateCopies, selectedPlans } from "./generateCopies";
 import { folderResolver } from "../../folders";
-import type { Batch } from "./queue";
+import type { Batch } from "../../uploadQueue";
 import type { Folder } from "../../../api/schemas";
 import type { UploadRow } from "./uploads";
 

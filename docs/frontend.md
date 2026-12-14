@@ -24,6 +24,7 @@
 | [section.ts](../web/src/library/features/favorite/section.ts) | 사이드바 항목, 파일 필터 조건, 목록 배지. 메뉴 ID는 고유해야 한다. |
 | [actions.tsx](../web/src/library/features/download/actions.tsx) | [ActionSlot](../web/src/library/ActionSlot.tsx) 이름과 일치하는 컴포넌트를 내보내면 해당 위치에 표시된다. |
 | [panel.ts](../web/src/library/features/move/panel.ts) | `feature:`로 시작하는 고유 ID와 제목, 본문 컴포넌트를 등록한다. 버튼에서 `state.show(id)`로 연다. |
+| [uploadQueue.ts](../web/src/library/features/upload/uploadQueue.ts) | 파일 탐색 화면에서 사용할 전송 대기열과 진행 표시를 등록한다. 이 모듈을 제외해도 폴더 탐색이 가능하다. |
 | [listing.tsx](../web/src/library/features/search/listing.tsx) | 기본 폴더 탐색에 검색창과 필터·정렬을 추가한다. |
 
 목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](../web/src/library/useListing.ts)을 사용한다. 전송을 시작하기 전까지 업로드 설정은 [업로드 패널](../web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. 업로드를 시작하면 [작업 대기열](../web/src/library/features/upload/queue.ts)에 파일과 목적지, 보호 방식, 영상 설정을 넘기고 패널을 닫는다. 대기열은 파일 탐색 화면에서 유지하고 [진행 표시](../web/src/library/features/upload/UploadStatus.tsx)만 전송 진행률을 구독한다. 목록을 갱신할 때 현재 경로와 검색어, 열려 있는 대화상자를 유지한다.

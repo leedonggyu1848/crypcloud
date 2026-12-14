@@ -1,4 +1,4 @@
-import { useUploadQueue } from "./features/upload";
+import { useUploadQueue } from "./uploadQueue";
 import { useState } from "react";
 import { useOperation } from "./useOperation";
 import { useListing } from "./listing";
