@@ -9,7 +9,8 @@ import Access from "./Access";
 const Workspace = lazy(() => import("./library/Workspace"));
 const Admin = lazy(() => import("./admin/Admin"));
 
-function useAdminRoute() {
+function usePageNavigation() {
+  useSessionRestore();
   const [adminRoute, setAdmin] = useState(location.hash === "#admin");
   const [visited, setVisited] = useState(!adminRoute);
   useEffect(() => {
@@ -32,6 +33,24 @@ function useAdminRoute() {
     return () => window.removeEventListener("hashchange", navigate);
   }, [adminRoute]);
   return { adminRoute, visited };
+}
+
+// A document in the back-forward cache can miss a sign-out broadcast.
+function useSessionRestore() {
+  useEffect(() => {
+    function hide(event: PageTransitionEvent) {
+      if (event.persisted) document.documentElement.hidden = true;
+    }
+    function reload(event: PageTransitionEvent) {
+      if (event.persisted) location.reload();
+    }
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", reload);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", reload);
+    };
+  }, []);
 }
 
 const sessions =
@@ -60,7 +79,7 @@ function readSession(signal: AbortSignal) {
 }
 export default function App() {
   const client = useQueryClient();
-  const { adminRoute, visited } = useAdminRoute();
+  const { adminRoute, visited } = usePageNavigation();
   const identity = useRef("");
   const session = useQuery<Session>({
     queryKey: ["session"],

@@ -89,7 +89,16 @@ export class Visits {
   }
   pop(id: unknown, mayLeave: () => boolean): Visit | undefined {
     const index = this.entries.findIndex((entry) => entry.id === id);
-    if (index < 0 || index === this.at) return undefined;
+    if (index < 0) {
+      // A previous document or login owns this id. Start a new local chain
+      // here, otherwise the next close would wait forever for an unknown id.
+      const active = this.closing?.visit ?? this.current?.visit;
+      this.closing = undefined;
+      this.at = -1;
+      if (active) this.add(active);
+      return undefined;
+    }
+    if (index === this.at) return undefined;
     const pending = this.closing;
     this.closing = undefined;
     if (index === pending?.index) {

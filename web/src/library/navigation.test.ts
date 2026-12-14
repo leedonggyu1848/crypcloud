@@ -64,8 +64,18 @@ describe("workspace history", () => {
     visits.record(subfolder);
     visits.pop(ids[0], allow);
     expect(ids).toHaveLength(3);
-    expect(visits.pop(ids[1], allow)).toBeUndefined();
     expect(visits.pop(ids[0], allow)).toEqual(list);
+    expect(visits.pop(ids[2], allow)).toEqual(subfolder);
+  });
+  it("starts a new chain on a previous session's entry", () => {
+    const { visits, ids, go } = setup();
+    expect(visits.pop("older-session", allow)).toBeUndefined();
+    visits.record({ ...list, panel: "keys" });
+    visits.record(list);
+    expect(go).toHaveBeenCalledWith(-1);
+    expect(visits.pop(ids[1], allow)).toBeUndefined();
+    visits.record(subfolder);
+    expect(visits.pop(ids[1], allow)).toEqual(list);
   });
   it("reverses a blocked back without losing forward history", () => {
     const { ids, visits, go } = setup();
