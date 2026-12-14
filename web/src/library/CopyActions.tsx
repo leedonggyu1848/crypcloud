@@ -153,8 +153,14 @@ function Generate({
           <button
             disabled={busy || running || !selected.length}
             onClick={() => {
-              submitSelected(item, choices, selected);
-              setSelected([]);
+              void read(
+                async () => {
+                  submitSelected(item, choices, selected);
+                  setSelected([]);
+                },
+                true,
+                [item],
+              );
             }}
           >
             선택한 {selected.length}개 화질 생성
@@ -241,7 +247,7 @@ function submitSelected(item: View, choices: Choice[], selected: number[]) {
   );
   if (!chosen.length) return;
   const heights = chosen.map(({ height }) => height ?? 0);
-  startCopyJob(item.version, item.display, heights, async (signal, report) => {
+  startCopyJob(item, heights, async (signal, report) => {
     if (item.mode === "PLAIN")
       return serverEncoding(item.version, heights, signal, report);
     return withOriginal(item, signal, async (source) => {

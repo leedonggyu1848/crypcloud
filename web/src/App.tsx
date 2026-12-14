@@ -14,7 +14,7 @@ function navigate() {
   if ((location.hash === "#admin") === adminRoute) return;
   if (
     document.querySelector(
-      '.workspace[aria-busy="true"], .upload-status[aria-busy="true"]',
+      '.workspace[aria-busy="true"], .upload-status[aria-busy="true"], .copy-jobs[aria-busy="true"]',
     )
   ) {
     history.replaceState(null, "", location.pathname + location.search);

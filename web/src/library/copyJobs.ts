@@ -1,9 +1,11 @@
+import type { View } from "./library";
 import { create } from "zustand";
 
 export type CopyJob = {
   id: string;
   source: string;
   name: string;
+  encrypted: boolean;
   heights: number[];
   progress: number;
   state: "running" | "done" | "failed" | "cancelled";
@@ -21,8 +23,7 @@ function update(id: string, patch: Partial<CopyJob>) {
 }
 
 export function startCopyJob(
-  source: string,
-  name: string,
+  item: Pick<View, "version" | "display" | "mode">,
   heights: number[],
   run: (
     signal: AbortSignal,
@@ -37,8 +38,9 @@ export function startCopyJob(
       ...jobs,
       {
         id,
-        source,
-        name,
+        source: item.version,
+        name: item.display,
+        encrypted: item.mode === "ENCRYPTED",
         heights,
         progress: 0,
         state: "running",
@@ -51,6 +53,7 @@ export function startCopyJob(
       const completed = await run(controller.signal, (progress) =>
         update(id, { progress: Math.max(0, Math.min(1, progress)) }),
       );
+      controller.signal.throwIfAborted();
       update(id, {
         completed,
         progress: 1,
@@ -85,6 +88,12 @@ export function dismissCopyJob(id: string) {
   useCopyJobs.setState(({ jobs }) => ({
     jobs: jobs.filter((job) => job.id !== id),
   }));
+}
+
+export function clearEncryptedJobs() {
+  const { jobs } = useCopyJobs.getState();
+  for (const job of jobs) if (job.encrypted) cancelCopyJob(job.id);
+  useCopyJobs.setState({ jobs: jobs.filter((job) => !job.encrypted) });
 }
 
 window.addEventListener("session-reset", () => {

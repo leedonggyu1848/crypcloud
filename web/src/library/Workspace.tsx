@@ -166,7 +166,7 @@ export default function Workspace({
               <LibraryHeader {...headerProps(state)} />
               {!panel && status}
               {state.uploadQueue.status}
-              <CopyJobStatus />
+              <CopyJobStatus opened={state.opened} />
               <FileList {...listProps(state)} />
               {state.data && !state.validating && state.hasNextPage && (
                 <button ref={state.more} onClick={() => state.fetchNextPage()}>

@@ -1,10 +1,30 @@
-import { cancelCopyJob, dismissCopyJob, useCopyJobs } from "./copyJobs";
+import { useEffect, useLayoutEffect } from "react";
+import {
+  clearEncryptedJobs,
+  cancelCopyJob,
+  dismissCopyJob,
+  useCopyJobs,
+} from "./copyJobs";
 
-export function CopyJobStatus() {
+export function CopyJobStatus({ opened }: { opened: boolean }) {
   const jobs = useCopyJobs((state) => state.jobs);
+  useLayoutEffect(() => {
+    if (!opened) clearEncryptedJobs();
+  }, [opened]);
+  const active = jobs.some((job) => job.state === "running" && job.encrypted);
+  useEffect(() => {
+    if (!active) return undefined;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [active]);
   if (!jobs.length) return null;
   return (
-    <section className="copy-jobs" aria-label="사본 생성 작업">
+    <section
+      aria-busy={active}
+      className="copy-jobs"
+      aria-label="사본 생성 작업"
+    >
       {jobs.map((job) => {
         const percent = Math.round(job.progress * 100);
         return (
