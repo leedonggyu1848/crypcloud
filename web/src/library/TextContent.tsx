@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
 
+const JsonPreview = lazy(() => import("./JsonPreview"));
+const JSON_FORMATS = new Set(["json", "jsonl", "json5", "jsonc"]);
 const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
 const CodePreview = lazy(() =>
   import("./CodePreview").then((mod) => ({ default: mod.CodePreview })),
@@ -42,25 +44,6 @@ export type TextContentProps = {
   truncated: boolean;
 };
 
-function PlainText({
-  text,
-  truncated,
-}: {
-  text: string;
-  truncated: boolean;
-}) {
-  return (
-    <div className="text-preview plain-preview">
-      {truncated && (
-        <p className="text-preview-notice">
-          원본이 더 길어 앞부분만 표시합니다.
-        </p>
-      )}
-      <pre>{text}</pre>
-    </div>
-  );
-}
-
 type BoundaryProps = {
   resetKey: string;
   fallback: ReactNode;
@@ -90,28 +73,17 @@ class PreviewBoundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 export function TextContent({ text, format, truncated }: TextContentProps) {
-  const plain = <PlainText text={text} truncated={truncated} />;
+  const plain = <div className="text-preview plain-preview"><pre>{text}</pre></div>;
   const resetKey = `${format ?? ""}\0${text.length}\0${text.slice(0, 64)}`;
 
-  if (format === "md") {
-    return (
-      <PreviewBoundary resetKey={resetKey} fallback={plain}>
-        <Suspense fallback={plain}>
-          <MarkdownPreview text={text} truncated={truncated} />
-        </Suspense>
-      </PreviewBoundary>
-    );
-  }
-
-  if (format && CODE_FORMATS.has(format)) {
-    return (
-      <PreviewBoundary resetKey={resetKey} fallback={plain}>
-        <Suspense fallback={plain}>
-          <CodePreview text={text} format={format} truncated={truncated} />
-        </Suspense>
-      </PreviewBoundary>
-    );
-  }
-
-  return plain;
+  if (!format || (format !== "md" && !CODE_FORMATS.has(format))) return plain;
+  const Source = JSON_FORMATS.has(format) ? JsonPreview : CodePreview;
+  return (
+    <PreviewBoundary resetKey={resetKey} fallback={plain}>
+      <Suspense fallback={plain}>
+        {format === "md" ? <MarkdownPreview text={text} truncated={truncated} /> :
+          <Source text={text} format={format} truncated={truncated} />}
+      </Suspense>
+    </PreviewBoundary>
+  );
 }

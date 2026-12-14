@@ -1,33 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { CodePreview } from "./CodePreview";
 import { JsonTree } from "./json/JsonTree";
 import type { Row } from "./json/rows";
 import "./json/preview.css";
 
 type Props = { text: string; format: string; truncated: boolean };
-
-function Raw({ location, ...props }: Props & { location?: { line: number } }) {
-  const raw = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!location) return undefined;
-    const root = raw.current!;
-    function locate() {
-      const target = root.querySelector(`[data-line="${location!.line}"]`);
-      if (!target) return;
-      target.classList.add("json-error-line");
-      target.scrollIntoView({ block: "center" });
-    }
-    const observer = new MutationObserver(locate);
-    observer.observe(root, { childList: true, subtree: true });
-    locate();
-    return () => observer.disconnect();
-  }, [location]);
-  return (
-    <div ref={raw}>
-      <CodePreview {...props} />
-    </div>
-  );
-}
 
 function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
   const [raw, setRaw] = useState(false);
@@ -58,7 +35,7 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
         </div>
       )}
       {raw || error ? (
-        <Raw {...props} location={location} />
+        <CodePreview {...props} jump={location} />
       ) : (
         <JsonTree rows={rows} text={props.text} showError={showError} />
       )}

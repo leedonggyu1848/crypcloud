@@ -105,11 +105,6 @@ export default function MarkdownPreview({ text, truncated }: Props) {
         <CodePreview text={text} format="md" truncated={truncated} />
       ) : (
         <>
-          {truncated && (
-            <p className="text-preview-notice">
-              원본이 더 길어 앞부분만 표시합니다.
-            </p>
-          )}
           {parsed && ctx ? (
             <div className="md-layout" ref={bodyRef}>
               <TableOfContents

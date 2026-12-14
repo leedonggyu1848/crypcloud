@@ -78,3 +78,19 @@ test("JSON at the preview limit renders a window of rows and reaches the final v
   });
   await expect(tree.getByText("123", { exact: true })).toBeVisible();
 });
+
+test("large malformed JSON jumps to the original source line without rendering all lines", async ({
+  page,
+}) => {
+  await preview(page, "late.json", "\n".repeat(50000) + "]");
+  const previewRoot = page.locator(".json-preview");
+  await previewRoot.getByRole("button", { name: /50001줄 1열 오류/ }).click();
+  await expect(
+    previewRoot.locator('.json-error-line[data-line="50001"]'),
+  ).toContainText("]");
+  expect(await previewRoot.locator(".code-line").count()).toBeLessThan(1000);
+  await previewRoot.getByRole("button", { name: "이전 줄 보기" }).click();
+  await expect(
+    previewRoot.locator('.code-line[data-line="50000"]'),
+  ).toHaveCount(1);
+});
