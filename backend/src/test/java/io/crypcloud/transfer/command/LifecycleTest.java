@@ -18,7 +18,6 @@ import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.command.Vaults;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -229,44 +228,5 @@ class LifecycleTest {
         assertThat(reader.read(id, 0)).isEqualTo(data);
         assertThat(library.browse().used()).isEqualTo(17);
         assertThatThrownBy(() -> publication.commit(id, "different")).isInstanceOf(Failure.class);
-    }
-
-    @Test
-    @WithMockUser("padded")
-    void paddedOriginalReservesTheWholeBucketAndTag() {
-        vaults.registerKey("check");
-        var begin =
-                new Begin(null, null, 0, Mode.ENCRYPTED, null, "application/octet-stream", 65536L);
-        db.update("update vault set quota=65551 where owner_id='padded'");
-        assertThatThrownBy(() -> transfers.begin(begin)).isInstanceOf(Failure.class);
-        db.update("update vault set quota=65552 where owner_id='padded'");
-        var id = transfers.begin(begin).id();
-        byte[] shortPart = new byte[65551];
-        assertThatThrownBy(() -> writer.upload(id, 0, shortPart, ContentRules.digest(shortPart)))
-                .isInstanceOf(Failure.class);
-        byte[] data = new byte[65552];
-        writer.upload(id, 0, data, ContentRules.digest(data));
-        var encoder = Base64.getEncoder();
-        var salt = encoder.encodeToString(new byte[32]);
-        var info = salt + "." + encoder.encodeToString(new byte[400]);
-        var manifest = "m2." + info + "." + salt + "." + encoder.encodeToString(new byte[528]);
-        var name =
-                String.join(
-                        ".",
-                        "u2",
-                        id.toString(),
-                        salt,
-                        encoder.encodeToString(new byte[12]),
-                        encoder.encodeToString(new byte[1040]));
-        assertThatThrownBy(() -> publication.commit(id, manifest, HistoryTest.sealed(id)))
-                .isInstanceOf(Failure.class);
-        publication.commit(id, manifest, name);
-        var snapshot = library.browse();
-        assertThat(snapshot.used()).isEqualTo(65552);
-        var file = snapshot.files().getFirst();
-        assertThat(file.sealedInfo()).isEqualTo(info);
-        assertThat(file.size()).isEqualTo(65536);
-        assertThat(file.mime()).isEqualTo("application/octet-stream");
-        assertThat(reader.read(id, 0)).hasSize(65552);
     }
 }

@@ -38,7 +38,9 @@ public class Library {
             Mode mode,
             long size,
             String mime,
-            String sealedInfo,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    String sealedInfo,
             boolean thumbnail,
             OffsetDateTime modified,
             OffsetDateTime trashed,

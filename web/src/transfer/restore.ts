@@ -2,7 +2,7 @@
 import { pipeline } from "./pipeline";
 import * as api from "../api/generated/client";
 
-import { openManifest } from "../vault/original";
+import { binaryMime, openManifest } from "../vault/original";
 import type { Item } from "../api/schemas";
 import { download } from "../shared/binary";
 import { CHUNK, readPart } from "./parts";
@@ -96,7 +96,13 @@ async function collect(
     else {
       const blob = new Blob(parts, { type: source.mime });
       if (preview) return blob;
-      download(blob, item.name);
+      // Chrome can append a MIME-derived extension to an extensionless name.
+      download(
+        item.sealedInfo && !item.name.includes(".")
+          ? blob.slice(0, blob.size, binaryMime)
+          : blob,
+        item.name,
+      );
     }
   } catch (e) {
     await stream?.abort().catch(() => {});

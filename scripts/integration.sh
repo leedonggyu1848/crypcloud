@@ -13,7 +13,8 @@ export SPRING_FLYWAY_SCHEMAS="$schema"
 export DATABASE_URL="jdbc:postgresql://127.0.0.1:$db_port/$db_name?currentSchema=$schema"
 export ADMIN_PASSWORD
 ADMIN_PASSWORD=$(openssl rand -hex 24)
-export SIGNUP_ENABLED=true
+# All browser fixtures create accounts from the same loopback address.
+export SIGNUP_ENABLED=true AUTH_SOURCE_LIMIT=80
 export SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18084 COOKIE_SECURE=false API_DOCS=true
 export STORAGE=local DATA_DIR="$work/data" E2E_VIDEO="$work/video.mp4"
 export API_ORIGIN="http://$SERVER_ADDRESS:$SERVER_PORT"

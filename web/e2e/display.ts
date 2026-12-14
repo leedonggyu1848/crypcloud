@@ -30,7 +30,7 @@ export async function verifyRename(page: Page, initial: Item) {
   await other.goto(page.url());
   await other
     .getByRole("article")
-    .filter({ hasText: "크기 잠김" })
+    .filter({ hasText: initial.sealedInfo ? "크기 잠김" : "4 MiB" })
     .getByRole("button", { name: "암호화된 파일", exact: true })
     .click();
   const changed = await rename("secret.txt", "label.txt");
