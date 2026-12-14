@@ -3,14 +3,27 @@ import { Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
 import type { Item } from "../api/schemas";
 import { listRenditions, type Copy } from "../media/playback";
+import { originalBytes } from "../transfer/originalReader";
+import {
+  inspectOptions,
+  packageVideo,
+  type VideoOptions,
+} from "../media/packageVideo";
 import { size } from "./library";
 import type { WorkspaceState } from "./useWorkspace";
 
+type Props = Pick<WorkspaceState, "busy" | "run" | "read" | "progress"> & {
+  item: Item;
+  locked: boolean;
+};
 export function CopyActions({
+  locked,
   item,
   busy,
   run,
-}: Pick<WorkspaceState, "busy" | "run"> & { item: Item }) {
+  read,
+  progress,
+}: Props) {
   const [copies, setCopies] = useState<Copy[]>();
   const [failed, fail] = useState(false);
   useEffect(() => {
@@ -25,21 +38,132 @@ export function CopyActions({
   }, [item]);
   if (failed) return <p>재생 사본 목록을 확인할 수 없습니다.</p>;
   if (!copies) return <small>재생 사본 확인 중…</small>;
-  return copies.map(({ id, height, size: bytes }) => {
-    const label = height ? height + "p 재생 사본" : "재생용 사본";
-    return (
-      <button
-        key={id}
-        disabled={busy}
-        aria-label={label + "만 삭제"}
-        onClick={() =>
-          window.confirm("원본을 유지하고 " + label + "만 삭제할까요?") &&
-          run((signal) => removePlayback(id, { signal }))
-        }
-      >
-        <Trash2 />
-        {label}만 삭제 <small>{size(bytes)}</small>
-      </button>
-    );
-  });
+  const total = copies.reduce((n, c) => n + c.size, 0);
+  return (
+    <fieldset className="copy-options">
+      <legend>
+        재생용 사본 · {size(total)} (원본 포함 {size(item.size + total)})
+      </legend>
+      {copies.map(({ id, height, size: bytes }) => {
+        const label = height ? height + "p 재생 사본" : "재생용 사본";
+        return (
+          <button
+            key={id}
+            disabled={busy}
+            aria-label={label + "만 삭제"}
+            onClick={() =>
+              window.confirm("원본을 유지하고 " + label + "만 삭제할까요?") &&
+              run((signal) => removePlayback(id, { signal }))
+            }
+          >
+            <Trash2 />
+            {label}만 삭제 <small>{size(bytes)}</small>
+          </button>
+        );
+      })}
+      {copies.length > 1 && (
+        <button
+          disabled={busy}
+          onClick={() =>
+            window.confirm("원본을 유지하고 모든 재생용 사본을 삭제할까요?") &&
+            run(async (signal) => {
+              for (const copy of copies)
+                await removePlayback(copy.id, { signal });
+            })
+          }
+        >
+          모든 사본 삭제
+        </button>
+      )}
+      {!locked && <Generate {...{ item, busy, run, read, progress, copies }} />}
+    </fieldset>
+  );
+}
+async function withOriginal<T>(
+  item: Item,
+  signal: AbortSignal,
+  job: (source: Awaited<ReturnType<typeof originalBytes>>) => Promise<T>,
+) {
+  const lifetime = new AbortController();
+  const stop = () => lifetime.abort();
+  signal.throwIfAborted();
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    const source = await originalBytes(item, lifetime.signal);
+    return await job(source);
+  } finally {
+    signal.removeEventListener("abort", stop);
+    stop();
+  }
+}
+
+function Generate({
+  item,
+  busy,
+  run,
+  read,
+  progress,
+  copies,
+}: Omit<Props, "locked"> & { copies: Copy[] }) {
+  const [plans, setPlans] = useState<VideoOptions>();
+  const choices = plans
+    ? [{ height: undefined, plan: plans.base }, ...plans.qualities].filter(
+        ({ height }) => !copies.some((c) => c.height === (height ?? 0)),
+      )
+    : [];
+  return (
+    <>
+      {!plans ? (
+        <button
+          disabled={busy}
+          onClick={() =>
+            read(
+              async (signal) => {
+                const options = await withOriginal(item, signal, (source) =>
+                  inspectOptions(source, signal),
+                );
+                signal.throwIfAborted();
+                setPlans(options);
+              },
+              true,
+              [item],
+            )
+          }
+        >
+          사본 추가 생성
+        </button>
+      ) : (
+        <>
+          <small>
+            이 기기에서 변환하며 원본과 같은 보호 방식으로 저장합니다.
+          </small>
+          {!choices.length && <small>추가할 수 있는 화질이 없습니다.</small>}
+          {choices.map(({ plan, height }) => (
+            <button
+              key={height ?? 0}
+              disabled={busy || !!plan.problem}
+              onClick={() =>
+                run((signal) =>
+                  withOriginal(item, signal, (source) =>
+                    packageVideo(
+                      source,
+                      item.version,
+                      item.mode === "ENCRYPTED",
+                      signal,
+                      progress,
+                      plan,
+                      height,
+                    ),
+                  ),
+                )
+              }
+            >
+              {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"}{" "}
+              생성 · {plan.problem ?? "예상 " + size(plan.bytes)}
+            </button>
+          ))}
+        </>
+      )}
+    </>
+  );
 }

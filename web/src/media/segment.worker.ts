@@ -1,19 +1,25 @@
+import { readBytes, type VideoInput, type StoredInput } from "./videoInput";
 import { openRemux } from "./mp4";
 import { inspect, transcode, standard, type Profile } from "./transcode";
 import { expose, transfer, releaseProxy } from "comlink";
 const lifetime = new AbortController().signal;
-function open(file: File) {
+function open(file: VideoInput) {
   return openRemux(
     {
       size: file.size,
-      read: (first, last) => file.slice(first, last).arrayBuffer(),
+      read: (first, last) => readBytes(file, first, last),
     },
     lifetime,
   );
 }
 let plan: Awaited<ReturnType<typeof open>>;
+let stored: StoredInput;
 const worker = {
-  async inspect(file: File, profile?: Profile) {
+  connect(size: number, read: StoredInput["read"]) {
+    stored = { size, read };
+  },
+  async inspect(input: File | null, profile?: Profile) {
+    const file = input ?? stored;
     const result = await inspect(file, profile);
     if (!result.profile && !result.problem) {
       try {
@@ -25,22 +31,22 @@ const worker = {
     return result;
   },
   async transcode(
-    file: File,
+    file: File | null,
     profile: Profile,
     save: ((data: ArrayBuffer, index: number) => Promise<void>) & {
       [releaseProxy]?: () => void;
     },
   ) {
     try {
-      return await transcode(file, profile, (data, i) =>
+      return await transcode(file ?? stored, profile, (data, i) =>
         save(transfer(data, [data]), i),
       );
     } finally {
       save[releaseProxy]?.();
     }
   },
-  async start(file: File) {
-    plan = await open(file);
+  async start(file: File | null) {
+    plan = await open(file ?? stored);
     return transfer({ durations: plan.durations, init: plan.init }, [
       plan.init,
     ]);

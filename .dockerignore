@@ -6,6 +6,7 @@
 !backend/*.gradle
 !web/
 !web/src/**
+!web/public/**
 !web/package*.json
 !web/index.html
 !web/tsconfig*.json

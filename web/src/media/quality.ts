@@ -274,8 +274,13 @@ export function qualitySession(
   rows: Copy[],
   createStream: StreamFactory,
   render: (view: View) => void,
+  initial = "auto",
 ) {
   const session = new Session(file, rows, createStream, render);
-  session.alternate();
+  const selected = rows.find((copy) => copy.id === initial);
+  if (selected) {
+    session.preference = initial;
+    session.prepare(selected);
+  } else session.alternate();
   return session.stop;
 }

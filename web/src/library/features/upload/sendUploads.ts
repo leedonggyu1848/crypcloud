@@ -1,7 +1,7 @@
 import { uploadBatch } from "./uploads";
 import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
-import { generateCopies } from "./generateCopies";
+import { generateCopies, selectedPlans } from "./generateCopies";
 import { folderResolver } from "../../folders";
 import type { UploadState } from "./useUploadDraft";
 import type { VideoOptions } from "../../../media/packageVideo";
@@ -34,7 +34,7 @@ export async function sendUploads(
       const { file: f, secure } = row;
       signal.throwIfAborted();
       const plan = plans?.get(f);
-      const copy = plan && (row.heights?.length || !plan.base.problem);
+      const copy = plan && selectedPlans(row, plan).length > 0;
       const v = await upload(
         f,
         await resolve(f, signal),

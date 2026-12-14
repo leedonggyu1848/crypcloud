@@ -64,7 +64,13 @@ function needsStreamingBrowser(bytes: number) {
 export const Help = fileAction([], function Help({ file }) {
   const video = isVideoItem(file);
   const bytes = file.size;
-  if (needsStreamingBrowser(bytes)) return <small>{largeFileHelp}</small>;
+  if (needsStreamingBrowser(bytes))
+    return (
+      <small>
+        {video && "원본 재생에는 용량 제한이 없습니다. "}
+        {largeFileHelp}
+      </small>
+    );
   if (!video && canStreamSave()) return null;
   return (
     <small>

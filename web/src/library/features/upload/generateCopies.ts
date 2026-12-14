@@ -1,16 +1,25 @@
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import type { UploadRow } from "./uploads";
 
+export function selectedPlans(row: UploadRow, options: VideoOptions) {
+  if (row.skipCopy) return [];
+  const chosen = options.qualities.filter(({ height }) =>
+    row.heights?.includes(height),
+  );
+  if (options.base.problem || (chosen.length && !row.includeBase))
+    return chosen;
+  return [{ height: undefined, plan: options.base }, ...chosen];
+}
+
 export async function generateCopies(
-  { file, secure, heights }: UploadRow,
+  row: UploadRow,
   options: VideoOptions,
   source: string,
   signal: AbortSignal,
   report: (fraction: number) => void,
 ) {
-  const selected = heights?.length
-    ? options.qualities.filter(({ height }) => heights.includes(height))
-    : [{ height: undefined, plan: options.base }];
+  const { file, secure } = row;
+  const selected = selectedPlans(row, options);
   const results: string[] = [];
   for (const [i, { height, plan }] of selected.entries()) {
     try {

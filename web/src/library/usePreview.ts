@@ -2,14 +2,13 @@ import { dashMessage } from "../media/dashMessage";
 import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { useEffect, useState } from "react";
 import type { Item } from "../api/schemas";
-import type { Source } from "../media/stream";
-import { reader, restore, TEXT_LIMIT } from "../transfer/restore";
+import { restore, TEXT_LIMIT } from "../transfer/restore";
 import type { Panel, View } from "./library";
 
 export function isVideoItem(item: View) {
   return (
     mayHaveCopies(item) ||
-    item.mime.startsWith("video/") ||
+    item.mime.toLowerCase().startsWith("video/") ||
     /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(item.display)
   );
 }
@@ -27,7 +26,7 @@ async function discover(item: View, signal: AbortSignal, dash: boolean) {
     if (!(error instanceof PlaybackError)) throw error;
     if (dash) throw new Error(dashMessage(error), { cause: error });
     if (error.kind !== "network") throw error;
-    // The original still goes through restore's manifest, size and part checks.
+    // The original still goes through manifest, size and part checks.
     return [];
   }
 }
@@ -46,7 +45,6 @@ export function usePreview(
     copies?: Copy[];
     dash?: boolean;
     url?: string;
-    video?: Source;
     text?: string;
     truncated?: boolean;
     mime: string;
@@ -65,28 +63,16 @@ export function usePreview(
     void run(
       async (signal) => {
         const copies = await discover(f, signal, dash);
-        if (copies.length) {
+        if (copies.length || (!dash && isVideoItem(f))) {
           display({ mime: "stream", copies, dash });
           show("preview");
           return;
         }
         if (dash)
-          throw Error("DASH 재생 사본이 없습니다. 원본을 다운로드하세요.");
-        const source = await reader(f, signal);
-        if (
-          source.mime.toLowerCase() === "video/mp4" &&
-          typeof MediaSource !== "undefined"
-        ) {
-          const { originalStream } = await import("../media/originalStream");
-          const original = await originalStream(source, signal);
-          signal.throwIfAborted();
-          if (original) {
-            display({ mime: "video/mp4", video: original });
-            show("preview");
-            return;
-          }
-        }
-        const blob = await restore(f, signal, progress, true, source);
+          throw Error(
+            "DASH 재생 사본이 없습니다. 재생 버튼으로 원본을 여세요.",
+          );
+        const blob = await restore(f, signal, progress, true);
         if (!blob) return;
         const mime = blob.type;
         if (mime.startsWith("text/") || mime === "application/json")
@@ -95,10 +81,10 @@ export function usePreview(
             truncated: f.size > TEXT_LIMIT,
             mime,
           });
-        else {
-          const url = URL.createObjectURL(blob);
-          display({ url, mime, video: url });
-        }
+        else if (/^image\/(png|webp|jpeg|avif|gif)$/.test(mime))
+          display({ url: URL.createObjectURL(blob), mime });
+        else
+          throw Error("지원되지 않는 형식입니다. 원본 다운로드를 이용하세요.");
         show("preview");
       },
       true,

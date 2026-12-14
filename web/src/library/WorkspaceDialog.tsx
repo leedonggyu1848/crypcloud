@@ -93,8 +93,16 @@ function FileActions(state: DialogState) {
           더보기
         </summary>
         <ActionSlot name="More" file={item} />
-        {more && mayHaveCopies(item) && (
-          <CopyActions key={item.version} item={item} busy={busy} run={run} />
+        {more && video && (
+          <CopyActions
+            locked={needsKey(item)}
+            key={item.version}
+            item={item}
+            busy={busy}
+            run={run}
+            read={state.read}
+            progress={state.progress}
+          />
         )}
         <button
           className="danger"
@@ -176,7 +184,7 @@ export function WorkspaceDialog({
             />
           )}
           <PanelActions {...state} />
-          {panel === "preview" && (
+          {panel === "preview" && !state.warning && itemCanOpen(state) && (
             <Preview key={state.item?.version} {...state} />
           )}
           {!state.warning && status}
@@ -213,4 +221,8 @@ function PanelActions(state: DialogState) {
       )}{" "}
     </>
   );
+}
+
+function itemCanOpen(state: DialogState) {
+  return state.item && !state.needsKey(state.item);
 }

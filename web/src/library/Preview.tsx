@@ -1,8 +1,8 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense } from "react";
 import { ActionSlot } from "./ActionSlot";
 
 import type { WorkspaceState } from "./useWorkspace";
-import Video from "../media/Video";
+
 const Player = lazy(() => import("../media/Player"));
 
 function TextPreview({
@@ -22,17 +22,6 @@ function TextPreview({
 
 export function Preview(state: Pick<WorkspaceState, "item" | "preview">) {
   const { item, preview } = state;
-  const [failed, setFailed] = useState(false);
-  const onFailure = useCallback(() => setFailed(true), []);
-  if (failed && item)
-    return (
-      <>
-        <p role="alert">
-          영상을 재생할 수 없습니다. 원본을 저장해 다른 플레이어로 열어 보세요.
-        </p>
-        <ActionSlot name="Original" file={item} />
-      </>
-    );
   return (
     preview &&
     (preview.mime === "stream" && item ? (
@@ -47,8 +36,6 @@ export function Preview(state: Pick<WorkspaceState, "item" | "preview">) {
       </Suspense>
     ) : preview.text != null ? (
       <TextPreview text={preview.text} truncated={preview.truncated} />
-    ) : preview.mime.startsWith("video/") ? (
-      <Video key={preview.url} source={preview.video!} onFailure={onFailure} />
     ) : (
       <img alt={item?.display} src={preview.url} />
     ))

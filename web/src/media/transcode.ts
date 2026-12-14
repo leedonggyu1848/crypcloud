@@ -1,6 +1,8 @@
+import type { VideoInput } from "./videoInput";
 import { keyframeIntervalUs } from "./renditions";
 import {
   BlobSource,
+  CustomSource,
   AppendOnlyStreamTarget,
   Mp4OutputFormat,
   Conversion,
@@ -31,11 +33,29 @@ export const standard = { maxHeight: 720, bitrate: 2500000 };
 const unsupported =
   "이 기기에서 변환 불가 · WebCodecs 지원 브라우저 또는 H.264/AAC MP4를 사용하세요.";
 
-function open(file: File) {
+function open(file: VideoInput) {
   // Only self-contained files. Never resolve playlists or external resources.
   return new Input({
     formats: [MP4, QTFF, WEBM, MATROSKA],
-    source: new BlobSource(file, { maxCacheSize: 8 * 1024 * 1024 }),
+    source:
+      file instanceof File
+        ? new BlobSource(file, { maxCacheSize: 8 * 1024 * 1024 })
+        : new CustomSource({
+            getSize: () => file.size,
+            read(start, end) {
+              let pos = start;
+              return new ReadableStream<Uint8Array>({
+                async pull(controller) {
+                  const next = Math.min(end, pos + 4194304);
+                  controller.enqueue(
+                    new Uint8Array(await file.read(pos, next)),
+                  );
+                  pos = next;
+                  if (pos === end) controller.close();
+                },
+              });
+            },
+          }),
   });
 }
 
@@ -200,7 +220,7 @@ function validDuration(duration: number) {
   return duration > 0 && duration <= 19999 * interval;
 }
 export async function inspect(
-  file: File,
+  file: VideoInput,
   profile?: Profile,
 ): Promise<VideoPlan> {
   const input = open(file);
@@ -249,7 +269,11 @@ export async function inspect(
   }
 }
 
-export async function transcode(file: File, profile: Profile, save: Save) {
+export async function transcode(
+  file: VideoInput,
+  profile: Profile,
+  save: Save,
+) {
   const input = open(file);
   try {
     const video = (await input.getPrimaryVideoTrack())!;

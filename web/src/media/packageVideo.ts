@@ -1,3 +1,4 @@
+import type { VideoInput } from "./videoInput";
 import { wrap, transfer, proxy, type Remote } from "comlink";
 
 import { renditionProfiles, renditionScopes, type Quality } from "./renditions";
@@ -8,8 +9,9 @@ import { keys } from "../vault/keys";
 import { put } from "../transfer/parts";
 
 async function inWorker<T>(
+  file: VideoInput,
   signal: AbortSignal,
-  run: (worker: Remote<SegmentWorker>) => Promise<T>,
+  run: (worker: Remote<SegmentWorker>, input: File | null) => Promise<T>,
 ) {
   signal.throwIfAborted();
   const thread = new Worker(new URL("./segment.worker.ts", import.meta.url), {
@@ -26,19 +28,33 @@ async function inWorker<T>(
     rejectAbort(Error("영상 처리기를 시작하지 못했습니다.")),
   );
   try {
-    return await Promise.race([run(worker), aborted]);
+    async function processInput() {
+      if (file instanceof File) return run(worker, file);
+      await worker.connect(
+        file.size,
+        proxy(async (start: number, end: number) => {
+          const data = await file.read(start, end);
+          return transfer(data, [data]);
+        }),
+      );
+      signal.throwIfAborted();
+      return run(worker, null);
+    }
+    return await Promise.race([processInput(), aborted]);
   } finally {
     signal.removeEventListener("abort", stop);
     thread.terminate();
   }
 }
 export async function inspectVideo(
-  file: File,
+  file: VideoInput,
   signal: AbortSignal,
   profile?: Profile,
 ): Promise<VideoPlan> {
   try {
-    return await inWorker(signal, (worker) => worker.inspect(file, profile));
+    return await inWorker(file, signal, (worker, input) =>
+      worker.inspect(input, profile),
+    );
   } catch {
     signal.throwIfAborted();
     return {
@@ -58,7 +74,7 @@ export type VideoOptions = {
 };
 
 export async function inspectOptions(
-  file: File,
+  file: VideoInput,
   signal: AbortSignal,
 ): Promise<VideoOptions> {
   const base = await inspectVideo(file, signal);
@@ -78,7 +94,7 @@ export async function inspectOptions(
 }
 
 export async function packageVideo(
-  file: File,
+  file: VideoInput,
   source: string,
   encrypted: boolean,
   signal: AbortSignal,
@@ -92,8 +108,8 @@ export async function packageVideo(
     throw Error("화질 설정 오류");
   let ticket: string | undefined;
   try {
-    await inWorker(signal, async (worker) => {
-      const remux = profile ? undefined : await worker.start(file);
+    await inWorker(file, signal, async (worker, input) => {
+      const remux = profile ? undefined : await worker.start(input);
       const count = (remux?.durations.length ?? plan.segments!) + 1;
       const { id } = await api.beginPlayback(
         source,
@@ -128,7 +144,7 @@ export async function packageVideo(
       };
       let durations: number[];
       if (profile) {
-        durations = await worker.transcode(file, profile, proxy(save));
+        durations = await worker.transcode(input, profile, proxy(save));
       } else {
         durations = remux!.durations;
         await save(remux!.init, 0);

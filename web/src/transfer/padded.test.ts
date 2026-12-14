@@ -4,6 +4,7 @@ import type { KeyWorker } from "../vault/crypto.worker";
 import { paddedSize } from "../vault/padding";
 import { sha } from "../shared/binary";
 import { upload } from "./upload";
+import { originalBytes } from "./originalReader";
 import { restore } from "./restore";
 import { CHUNK } from "./parts";
 
@@ -85,7 +86,7 @@ async function roundTrip(size: number) {
   expect(parts.reduce((sum, part) => sum + part.byteLength, 0)).toBe(
     item.size + 16 * parts.length,
   );
-  return { parts, read };
+  return { parts, read, item };
 }
 
 test.each([0, 65535, 65536, 65537, CHUNK - 1, CHUNK, CHUNK + 1])(
@@ -111,4 +112,23 @@ test("reject incorrect decrypted length and nonzero padding after authentication
   } finally {
     decrypt.mockRestore();
   }
+});
+
+test("encrypted ranges span chunks, exclude padding and stop after cancellation", async () => {
+  const { item, parts } = await roundTrip(CHUNK + 3);
+  const control = new AbortController();
+  const source = await originalBytes(item, control.signal);
+  expect(source.size).toBe(CHUNK + 3);
+  expect(new Uint8Array(await source.read(CHUNK - 2, CHUNK + 3))).toEqual(
+    new Uint8Array(5).fill(71),
+  );
+  await expect(source.read(CHUNK, CHUNK + 4)).rejects.toThrow();
+  control.abort();
+  await expect(source.read(0, 1)).rejects.toThrow();
+  const damaged = await originalBytes(item, signal);
+  const tail = new Uint8Array(parts[1]!);
+  tail[0] = tail[0]! ^ 1;
+  await expect(damaged.read(CHUNK, CHUNK + 1)).rejects.toThrow(
+    "파일 조각 검증 실패",
+  );
 });

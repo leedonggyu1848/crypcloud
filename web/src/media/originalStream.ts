@@ -1,5 +1,5 @@
 import { CHUNK } from "../transfer/parts";
-import type { reader } from "../transfer/restore";
+import type { reader } from "../transfer/originalReader";
 import { openRemux } from "./mp4";
 import { streamFor } from "./dashStream";
 import { checked, PlaybackError } from "./playback";
@@ -57,7 +57,7 @@ export async function originalStream(source: Original, signal: AbortSignal) {
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof PlaybackError) throw error.cause ?? error;
-    // Unsupported containers and codecs retain the native, size-limited preview.
+    // Unsupported containers and codecs can still use native range playback.
     return undefined;
   }
   const mime = `video/mp4; codecs="${movie.codecs}"`;

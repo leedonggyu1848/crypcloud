@@ -18,7 +18,12 @@ export function useVideoPlans({
     ? Array.from(
         new Set(
           uploads
-            .filter((row) => row.status !== "저장 완료" && isVideo(row.file))
+            .filter(
+              (row) =>
+                !row.skipCopy &&
+                row.status !== "저장 완료" &&
+                isVideo(row.file),
+            )
             .map((row) => row.file),
         ),
       )
