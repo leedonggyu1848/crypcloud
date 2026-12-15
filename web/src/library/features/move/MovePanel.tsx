@@ -1,3 +1,4 @@
+import { operationDiscarded } from "../../operationScope";
 import { useState } from "react";
 import type { Fields } from "../../featureProps";
 import type { View } from "../../library";
@@ -73,6 +74,7 @@ export function MovePanel({
               destination === "root" ? "" : destination,
               signal,
             );
+            if (operationDiscarded(signal)) return;
             mark(
               new Set(batch.filter((file) => failed.has(file.id)).map(fileKey)),
             );

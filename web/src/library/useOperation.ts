@@ -1,3 +1,4 @@
+import { discardOperation } from "./operationScope";
 import { create } from "zustand";
 import { useEffect, useRef, useState } from "react";
 import { lock } from "../vault/keys";
@@ -27,7 +28,7 @@ function useJob(
   // A terminated worker cannot settle pending Comlink calls. Release the UI
   // immediately and ignore completions from the previous operation.
   function interrupt() {
-    control.current.abort();
+    discardOperation(control.current);
     control.current = new AbortController();
     wait(false);
     reportProgress(0);
@@ -113,7 +114,7 @@ export function useOperation(
 }
 function useSessionReset(control: React.RefObject<AbortController>) {
   useEffect(() => {
-    const stop = () => control.current.abort();
+    const stop = () => discardOperation(control.current);
     window.addEventListener("session-reset", stop);
     return () => {
       window.removeEventListener("session-reset", stop);

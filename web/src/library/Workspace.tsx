@@ -28,10 +28,12 @@ function useRemoteLock(state: WorkspaceState) {
   const { account } = state;
   const change = useEffectEvent((forgotten: boolean) => {
     if (!forgotten || (!state.opened && state.panel !== "keys")) return;
-    state.interrupt();
     state.setOpened(false);
     state.mark(new Set());
     state.query("");
+    // A plain preview can hold an unsaved draft or an in-flight save.
+    if (state.panel === "preview" && state.item?.mode === "PLAIN") return;
+    state.interrupt();
     state.notify("");
     state.dismiss();
   });

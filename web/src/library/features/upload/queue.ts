@@ -111,11 +111,11 @@ function createJobs() {
   }
   return { store, update, contains, onLock, reset, cancel, finish };
 }
-function createQueue(initial: Environment) {
+export function createQueue(initial: Environment) {
   let environment = initial;
   const { store, update, contains, onLock, reset, cancel, finish } =
     createJobs();
-  let active = false;
+
   function submit(batch: Batch) {
     const job: Job = {
       batch,
@@ -146,11 +146,13 @@ function createQueue(initial: Environment) {
     void runNext();
   }
   async function runNext() {
-    if (active) return;
-    const job = store.getState().jobs.find((j) => j.state === "queued");
+    // The worker can be terminated without resolving its promise. Only a
+    // running job still in the queue owns the slot, even after a late reply.
+    const { jobs } = store.getState();
+    if (jobs.some((j) => j.state === "running")) return;
+    const job = jobs.find((j) => j.state === "queued");
     if (!job) return;
     const { controller } = job;
-    active = true;
     update(controller, { state: "running" });
     try {
       const result = await execute(job, environment.folders, (progress) =>
@@ -158,7 +160,8 @@ function createQueue(initial: Environment) {
       );
       if (!contains(controller)) return;
       await environment.refetch().catch(() => {
-        store.setState({ message: "목록을 새로 고치지 못했습니다." });
+        if (contains(controller))
+          store.setState({ message: "목록을 새로 고치지 못했습니다." });
       });
       if (!contains(controller)) return;
       if (job.batch.editor) {
@@ -167,7 +170,6 @@ function createQueue(initial: Environment) {
       } else finish(job, result);
     } finally {
       job.detach?.();
-      active = false;
       void runNext();
     }
   }
@@ -182,7 +184,10 @@ function createQueue(initial: Environment) {
     cancel,
     retry,
     reset,
-    onLock,
+    onLock: () => {
+      onLock();
+      void runNext();
+    },
     configure: (next: Environment) => {
       environment = next;
     },
