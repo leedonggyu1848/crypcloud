@@ -1,12 +1,10 @@
 import { useState, useEffect } from "react";
 import type { UploadState } from "./useUploadDraft";
 import { inspectOptions, type VideoOptions } from "../../../media/packageVideo";
+import { isVideoFormat } from "../../../shared/mediaFormat";
 
 export function isVideo(file: File) {
-  return (
-    file.type.startsWith("video/") ||
-    /\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name)
-  );
+  return isVideoFormat(file.type, file.name);
 }
 
 export function useVideoPlans({

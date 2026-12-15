@@ -3,6 +3,7 @@ import { textFormat } from "./textFormat";
 import { mayLeave } from "./text/leave";
 import { dashMessage } from "../media/dashMessage";
 import { listRenditions, PlaybackError, type Copy } from "../media/playback";
+import { isSupportedImageMime, isVideoFormat } from "../shared/mediaFormat";
 import { useEffect, useState } from "react";
 import type { useOperation } from "./useOperation";
 import { restore, TEXT_LIMIT } from "../transfer/restore";
@@ -11,8 +12,8 @@ import type { Panel, View } from "./library";
 export function isVideoItem(item: View) {
   return (
     mayHaveCopies(item) ||
-    item.mime.toLowerCase().startsWith("video/") ||
-    /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(item.display)
+    isVideoFormat(item.mime.toLowerCase(), item.display) ||
+    /\.ogv$/i.test(item.display)
   );
 }
 
@@ -99,7 +100,7 @@ export function usePreview(
 
 async function previewContent(blob: Blob, item: View, edit: boolean) {
   const mime = blob.type;
-  if (/^image\/(png|webp|jpeg|avif|gif)$/.test(mime))
+  if (isSupportedImageMime(mime))
     return { url: URL.createObjectURL(blob), mime };
   const truncated = item.size > TEXT_LIMIT;
   const source = decodeText(

@@ -110,6 +110,27 @@ test("builds file menu and executes reused core & feature actions", async () => 
   expect(trashSpy).toHaveBeenCalledWith(f1.id, { revision: f1.revision });
 });
 
+test.each([
+  [{ mime: "IMAGE/PNG" }, true],
+  [{ mime: "image/webp" }, true],
+  [{ mime: "image/jpeg" }, true],
+  [{ mime: "image/avif" }, true],
+  [{ mime: "image/gif" }, true],
+  [{ mime: "image/svg+xml" }, false],
+  [{ mime: "VIDEO/MP4" }, true],
+  [{ mime: "", display: "movie.OGV" }, true],
+  [{ playback: crypto.randomUUID() }, true],
+  [{ hasRenditions: true }, true],
+  [{ size: 100000 }, false],
+  [{ size: 100001 }, true],
+  [{ mode: "ENCRYPTED" }, true],
+] as const)("edit disabled for %o: %s", (overrides, disabled) => {
+  const file = makeFile("note", overrides);
+  const { core, pub } = createHarness({ items: [file] });
+  const items = buildContextMenu({ kind: "file", file }, core, pub);
+  expect(findItem(items, "편집").disabled).toBe(disabled);
+});
+
 test("disables rename for locked encrypted file and toggles favorite label", () => {
   const lockedFile = makeFile("enc", { mode: "ENCRYPTED", favorite: true });
   const { core, pub } = createHarness({ items: [lockedFile] });

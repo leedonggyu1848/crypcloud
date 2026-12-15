@@ -1,5 +1,6 @@
 import { put } from "../transfer/parts";
 import { getThumbnailUrl } from "../api/generated/client";
+import { isSupportedImageMime, isVideoMime } from "../shared/mediaFormat";
 
 function waitFor(
   source: HTMLVideoElement | HTMLImageElement,
@@ -80,8 +81,8 @@ async function imageFrame(url: string, signal: AbortSignal) {
 }
 
 export async function thumbnail(file: File, id: string, signal: AbortSignal) {
-  const video = file.type.startsWith("video/");
-  if (!video && !/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type)) return;
+  const video = isVideoMime(file.type);
+  if (!video && !isSupportedImageMime(file.type)) return;
   const url = URL.createObjectURL(file);
   try {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
