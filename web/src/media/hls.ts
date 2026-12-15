@@ -6,12 +6,8 @@ import HlsPlayer, {
   type LoaderConfiguration,
   type LoaderCallbacks,
 } from "hls.js";
-import {
-  MAX_PART_BYTES,
-  PlaybackError,
-  type Playback,
-  type TransferSample,
-} from "./playback";
+import { FORWARD_BUFFER_BYTES, hasForwardRoom } from "./forwardBuffer";
+import { PlaybackError, type Playback, type TransferSample } from "./playback";
 import type { Stream, StreamEvents } from "./stream";
 
 function playlist(durations: number[]) {
@@ -93,8 +89,6 @@ function bufferedAhead(video: HTMLVideoElement) {
   return 0;
 }
 
-const forwardBytes = 64 * 1024 * 1024;
-
 // HLS uses maxBufferSize to estimate a duration, so also count actual media
 // payload in the contiguous range. Reserve room for one maximum-size read.
 function limitForward(
@@ -114,8 +108,7 @@ function limitForward(
       if (part.end <= now - 10) fragments.delete(sn);
       else if (part.end > now && part.start < now + ahead) bytes += part.bytes;
     }
-    if (ahead > 0.25 && bytes + MAX_PART_BYTES > forwardBytes)
-      hls.pauseBuffering();
+    if (ahead > 0.25 && !hasForwardRoom(bytes)) hls.pauseBuffering();
     else if (!hls.bufferingEnabled) hls.resumeBuffering();
   }
   hls.on(Events.FRAG_BUFFERED, (_, { frag }) => {
@@ -232,7 +225,7 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
       frontBufferFlushThreshold: 20,
       maxBufferLength: 20,
       maxMaxBufferLength: 20,
-      maxBufferSize: forwardBytes,
+      maxBufferSize: FORWARD_BUFFER_BYTES,
     });
     limitForward(hls, video, checks.signal);
     hls.on(Events.ERROR, (_, data) => {

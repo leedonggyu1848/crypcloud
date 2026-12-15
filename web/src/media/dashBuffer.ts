@@ -1,10 +1,7 @@
 import type { DashPlan, DashPlayback } from "./dashStream";
 import type { StreamEvents as DashEvents } from "./stream";
-import {
-  MAX_PART_BYTES,
-  PlaybackError,
-  type TransferSample as DashSample,
-} from "./playback";
+import { hasForwardRoom } from "./forwardBuffer";
+import { PlaybackError, type TransferSample as DashSample } from "./playback";
 import { retryDashRead } from "./dashRead";
 
 type VideoTarget = EventTarget &
@@ -48,7 +45,7 @@ function bufferWindow(
     for (const [i, size] of sizes) if (i >= current) forward += size;
 
     return (
-      forward + MAX_PART_BYTES <= 64 * 1024 * 1024 &&
+      hasForwardRoom(forward) &&
       next - current < maxForwardSegments &&
       start < now + 20
     );
