@@ -8,7 +8,21 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.text-editor .primary {
+  margin-left: auto;
+}
+
 .text-editor .cm-editor {
+  border-radius: 8px;
   height: 50dvh;
   overflow-wrap: normal;
+}
+
+.text-editor .cm-scroller {
+  border-radius: inherit;
+}
+
+.text-editor .cm-editor.cm-focused {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
 }

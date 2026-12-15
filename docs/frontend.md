@@ -40,7 +40,7 @@
 
 [미리보기](../web/src/library/usePreview.ts)는 검증한 첫 조각에서 최대 100,000바이트를 읽는다. MIME과 확장자를 [공통 함수](../web/src/library/textFormat.ts)로 판별하고 [인코딩 모듈](../web/src/library/text/encoding.ts)에서 UTF-8을 먼저 확인한다. UTF-8이 아니면 브라우저의 EUC-KR 디코더로 CP949를 확인한다. 두 인코딩 모두 유효한 바이트열은 UTF-8로 해석한다. 형식이 불분명하고 제어 문자가 많거나 UTF-8이 아니면 ‘텍스트로 열기’를 제공한다. 잘린 파일, NUL이 들어 있는 파일과 인코딩을 판별할 수 없는 파일은 읽기 전용이다.
 
-‘편집’을 누르면 [CodeMirror 편집기](../web/src/library/text/TextEditor.tsx)와 해당 형식의 문법을 동적으로 읽는다. Markdown은 읽기 전용 미리보기와 같은 렌더러를 사용한다. 데이터 형식의 문법 오류는 경고만 표시한다. 편집 내용은 탭 메모리에만 두며, 변경이 있으면 화면을 떠날 때 `workspace-leave` 이벤트로 취소할 수 있다. 탭 종료에는 `beforeunload` 경고를 쓴다. 키를 잠그거나 세션을 초기화하면 편집 상태를 버린다.
+‘편집’을 누르면 [CodeMirror 편집기](../web/src/library/text/TextEditor.tsx)와 해당 형식의 문법을 동적으로 읽는다. 긴 행은 편집 영역의 폭에 맞춰 표시하고 실제 줄바꿈은 그대로 둔다. Markdown은 읽기 전용 미리보기와 같은 렌더러를 사용한다. 데이터 형식의 문법 오류는 경고만 표시한다. 편집 내용은 탭 메모리에만 두며, 변경이 있으면 화면을 떠날 때 `workspace-leave` 이벤트로 취소할 수 있다. 탭 종료에는 `beforeunload` 경고를 쓴다. 키를 잠그거나 세션을 초기화하면 편집 상태를 버린다.
 
 저장 버튼과 Ctrl/Cmd+S는 [저장 함수](../web/src/library/text/save.ts)를 호출한다. 원래 BOM, 줄바꿈(LF 또는 CRLF), 마지막 줄바꿈 유무를 복원하고 CP949로 표현할 수 없는 글자는 UTF-8 변환 동의를 받는다. 인코딩 후에도 100,000바이트를 넘길 수 없다. 편집한 파일 한 개를 기존 업로드 대기열에 넣고 게시 결과를 기다린다. 오류가 나면 대기열의 재시도 목록에 평문 사본을 남기지 않고 편집기에서 다시 시도한다. 충돌 처리 기준은 [업무 규칙](domain.md)을 따른다.
 ## 컨텍스트 메뉴에 동작 추가
@@ -126,5 +126,7 @@ URL에는 관리자 화면을 나타내는 `#admin`만 사용한다. `history.st
 [형식 판별](../web/src/library/textFormat.ts)은 파일명·확장자·MIME 순으로 [등록표](../web/src/library/textFormatRegistry.ts)의 표준 형식을 찾는다. 등록표는 파일 미리보기 종류, 편집기 문법, 원문과 Markdown 코드 블록에 쓰는 강조 방식을 지정한다. 편집기와 강조 워커는 [문법 로더](../web/src/library/text/grammarLoaders.ts)에서 필요한 문법을 동적으로 가져온다. CSV·TSV·로그는 [전용 강조 함수](../web/src/library/highlightCustom.ts)를 사용한다. 줄 번호는 CSS로 표시해 복사에서 제외한다.
 
 [Markdown](../web/src/library/MarkdownPreview.tsx)은 CommonMark와 GFM 파서의 구문 트리에서 지원하는 노드만 React 요소로 변환한다. 원시 HTML은 렌더링하지 않는다. [URL 검사](../web/src/library/markdownSanitize.ts)를 거친 HTTP·HTTPS·메일 링크만 새 탭에서 열고 문서 내부 링크는 미리보기 안에서 이동한다. CSP의 `img-src`를 유지한다. 외부 HTTPS 이미지는 사용자가 ‘이미지 불러오기’를 누르면 `noopener,noreferrer`로 새 탭에서 연다. 열기 전에 외부 서버에 IP 주소가 전달된다고 안내한다. 내장 이미지는 256 KiB 이하의 Base64 래스터 데이터 URI만 허용한다. SVG와 상대 경로는 표시하지 않는다.
+
+Markdown과 JSON은 원문과 서식 또는 트리 화면 사이를 버튼 하나로 전환한다. 좁은 화면에서 Markdown 목차는 처음에 접혀 있다. JSON의 ‘펼칠 깊이’에는 모두 접기, 모두 펼치기와 단계별 펼치기가 있다.
 
 읽기 한도는 `TEXT_LIMIT`이다. Markdown이 32,768 UTF-16 코드 단위나 1,000줄을 넘으면 원문으로 표시한다. 원문은 500줄씩 표시하며, 강조 워커가 2.5초 안에 응답하지 않거나 한 줄이 8,000자를 초과하면 강조를 생략한다. 한 페이지에 토큰이 6,000개를 넘으면 해당 페이지만 원문으로 표시한다. [JSON 미리보기](../web/src/library/JsonPreview.tsx)는 별도 워커에서 구문 트리를 만들고 값의 시작·끝 위치로 원문 표기를 유지한다. 일부만 읽은 파일은 정렬과 접기를 비활성화한다.

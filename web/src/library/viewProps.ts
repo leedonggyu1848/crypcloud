@@ -65,6 +65,7 @@ export function dialogProps(state: WorkspaceState) {
     "warning",
     "read",
     "preview",
+    "editPreview",
     "guard",
     "enqueue",
     "account",

@@ -29,7 +29,8 @@ async function open(page: Page, buffer: Buffer, plain = false) {
 }
 async function edit(page: Page) {
   await button(page, "편집").click();
-  await page.getByLabel("파일 내용").click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("문서 편집");
+  await expect(page.getByLabel("파일 내용")).toBeFocused();
   await page.keyboard.press("Control+Home");
   await page.keyboard.insertText("edited-");
   await expect(button(page, "저장")).toBeEnabled();
@@ -161,4 +162,31 @@ test("discard consent releases the editor for one turn and session reset clears 
   await expectUnloadWarning(page, true);
   await page.evaluate(() => window.dispatchEvent(new Event("session-reset")));
   await expectUnloadWarning(page, false);
+});
+
+test("a narrow editor wraps a long line without marking it as edited", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 670 });
+  const line =
+    "긴 문장이 화면을 벗어나지 않도록 입력 영역의 폭에 맞춰 표시하는지 확인합니다. ".repeat(
+      5,
+    );
+  await open(page, Buffer.from(line), true);
+  await button(page, "편집").click();
+  const input = page.getByLabel("파일 내용");
+  await expect(input).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("문서 편집");
+  await expect(input.locator(".cm-line")).toHaveCount(1);
+  await expect(button(page, "저장")).toBeDisabled();
+  await expect
+    .poll(() =>
+      page
+        .locator(".cm-scroller")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    )
+    .toBeLessThanOrEqual(1);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
 });

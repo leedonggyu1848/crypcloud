@@ -42,7 +42,9 @@ function CodeInput({
       extensions: [
         basicSetup,
         oneDark,
+        EditorView.lineWrapping,
         EditorView.contentAttributes.of({
+          tabindex: "0",
           "aria-label": "파일 내용",
           spellcheck: "false",
         }),

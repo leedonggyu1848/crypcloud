@@ -54,6 +54,7 @@ export function usePreview(
     url?: string;
     source?: TextSource;
     edit?: boolean;
+    readOnlyReason?: string | null;
     truncated?: boolean;
     mime: string;
   }>();
@@ -92,7 +93,11 @@ export function usePreview(
       [f],
     );
   }
-  return { open, preview, display, needsKey };
+  function editPreview() {
+    if (preview?.source && !preview.readOnlyReason)
+      display({ ...preview, edit: true });
+  }
+  return { open, preview, display, needsKey, editPreview };
 }
 
 async function previewContent(blob: Blob, item: View, edit: boolean) {
@@ -106,5 +111,20 @@ async function previewContent(blob: Blob, item: View, edit: boolean) {
   );
   if (textFormat(item.display, mime) && !source.text.includes("\0"))
     source.ambiguous = false;
-  return { mime, source, truncated, edit };
+  const reason = readOnlyReason(source, truncated);
+  return {
+    mime,
+    source,
+    truncated,
+    readOnlyReason: reason,
+    edit: edit && !reason,
+  };
+}
+
+function readOnlyReason(source: TextSource, truncated: boolean) {
+  return truncated
+    ? `원본이 더 길어 앞부분만 표시합니다. ${TEXT_LIMIT.toLocaleString()}바이트까지 편집할 수 있습니다.`
+    : source.encoding === "unknown" || source.text.includes("\0")
+      ? "지원하지 않는 인코딩이거나 바이너리 데이터가 있어 읽기만 가능합니다."
+      : null;
 }

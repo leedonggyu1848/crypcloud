@@ -118,11 +118,11 @@ function dialogTitle({
   item,
   preview,
 }: Pick<WorkspaceState, "panel" | "item" | "preview">) {
-  return panel === "preview"
-    ? preview?.mime === "stream" || preview?.mime.startsWith("video/")
-      ? "재생"
-      : "미리보기"
-    : panel && panelTitle(panel, !!item);
+  if (panel !== "preview") return panel && panelTitle(panel, !!item);
+  if (preview?.edit) return "문서 편집";
+  return preview?.mime === "stream" || preview?.mime.startsWith("video/")
+    ? "재생"
+    : "미리보기";
 }
 function useDialogFocus() {
   const opener = useRef<HTMLElement | null>(null);
