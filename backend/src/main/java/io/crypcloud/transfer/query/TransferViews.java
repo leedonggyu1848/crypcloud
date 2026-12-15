@@ -34,12 +34,6 @@ class TransferViews {
 
     File lookup(String owner, UUID id) {
         var o = ORIGINAL;
-        var visible =
-                o.STATE
-                        .eq(OriginalState.ACTIVE.name())
-                        .and(ENTRY.TRASHED.isNull())
-                        .and(ENTRY.CURRENT_ID.isNotNull())
-                        .and(ENTRY.CURRENT_ID.eq(DSL.coalesce(o.SOURCE_ID, o.ID)));
         return db.select(
                         o.OPERATION_ID,
                         o.ENTRY_ID,
@@ -47,7 +41,7 @@ class TransferViews {
                         o.STATE.convertFrom(OriginalState.class, OriginalState::valueOf),
                         o.SIZE_BYTES,
                         o.EXPIRES,
-                        visible)
+                        CurrentVersion.flag(owner))
                 .from(o)
                 .leftJoin(ENTRY)
                 .on(ENTRY.ID.eq(o.ENTRY_ID))

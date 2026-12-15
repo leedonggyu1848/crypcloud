@@ -1,6 +1,5 @@
 package io.crypcloud.transfer.query;
 
-import static io.crypcloud.library.OriginalState.ACTIVE;
 import static io.crypdb.Tables.ENTRY;
 import static io.crypdb.Tables.ORIGINAL;
 import static io.crypdb.Tables.PART;
@@ -12,7 +11,6 @@ import java.util.List;
 import java.util.UUID;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
-import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,14 +24,7 @@ class ContentQueries {
     }
 
     private Condition visible(String owner, UUID id) {
-        var o = ORIGINAL;
-        return o.OWNER_ID
-                .eq(owner)
-                .and(o.ID.eq(id))
-                .and(o.STATE.eq(ACTIVE.name()))
-                .and(ENTRY.OWNER_ID.eq(owner))
-                .and(ENTRY.TRASHED.isNull())
-                .and(ENTRY.CURRENT_ID.eq(DSL.coalesce(o.SOURCE_ID, o.ID)));
+        return CurrentVersion.exposed(owner).and(ORIGINAL.ID.eq(id));
     }
 
     record Manifest(String manifest) {}
