@@ -1,6 +1,14 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { compatibleAvc, matchesProfile } from "./copyProfile";
-import { timeline } from "./transcode";
+import {
+  BufferTarget,
+  Conversion,
+  EncodedPacket,
+  EncodedVideoPacketSource,
+  Output,
+  WebMOutputFormat,
+} from "mediabunny";
+import { inspect, standard, timeline } from "./transcode";
 
 test("rendition timing is deterministic through the last fractional frame", () => {
   expect(timeline(4)).toEqual([4]);
@@ -52,4 +60,43 @@ test("copy only avc1 Baseline, Main or High within the target level", () => {
     "avc3.64001f",
   ])
     expect(compatibleAvc(codec, 720)).toBe(false);
+});
+
+async function webm(duration: number) {
+  const target = new BufferTarget();
+  const output = new Output({ format: new WebMOutputFormat(), target });
+  const video = new EncodedVideoPacketSource("vp8");
+  output.addVideoTrack(video);
+  await output.start();
+  await video.add(new EncodedPacket(new Uint8Array([0]), "key", 0, duration), {
+    decoderConfig: { codec: "vp8", codedWidth: 640, codedHeight: 360 },
+  });
+  await output.finalize();
+  return new File([target.buffer!], "test.webm");
+}
+
+test("a WebCodecs initialization error leaves a usable local FFmpeg plan", async () => {
+  const file = await webm(4.25);
+  const init = vi
+    .spyOn(Conversion, "init")
+    .mockRejectedValue(Error("unsupported"));
+  expect(await inspect(file, undefined, true)).not.toHaveProperty("ffmpeg");
+  expect(init).not.toHaveBeenCalled();
+  const plan = await inspect(file);
+  expect(init).toHaveBeenCalledOnce();
+  expect(plan).toMatchObject({
+    ffmpeg: true,
+    profile: standard,
+    segments: 2,
+    audio: false,
+  });
+  expect(plan.problem).toBeUndefined();
+  expect(plan.bytes).toBeGreaterThan(0);
+});
+
+test("unavailable WebAssembly and oversized conversions keep a specific failure reason", async () => {
+  vi.spyOn(Conversion, "init").mockRejectedValue(Error("unsupported"));
+  expect((await inspect(await webm(2000))).problem).toContain("512 MiB");
+  vi.stubGlobal("WebAssembly", undefined);
+  expect((await inspect(await webm(2))).problem).toContain("WebAssembly");
 });

@@ -102,7 +102,7 @@ function QualityOptions({
             }
           />
           <span>최대 {height}p</span>
-          <small>
+          <small title={plan.ffmpeg ? conversion(plan, true) : undefined}>
             {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
           </small>
         </label>
@@ -141,5 +141,5 @@ function conversion(plan: VideoPlan, secure: boolean) {
   const codec = "H.264" + (plan.audio ? "/AAC" : "");
   if (!secure) return `서버 인코딩 · ${plan.audio ? "" : "무음 · "}${codec}`;
   if (!plan.profile) return `${plan.codecs} · 재인코딩 없음`;
-  return `${plan.codecs} · ${codec} 변환`;
+  return `${plan.codecs} · ${codec} 변환${plan.ffmpeg ? " · FFmpeg" : ""}`;
 }

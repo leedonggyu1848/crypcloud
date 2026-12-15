@@ -35,6 +35,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.44.3",
+    "@ffmpeg/core": "^0.12.10",
     "@humanwhocodes/momoa": "^3.3.16",
     "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",

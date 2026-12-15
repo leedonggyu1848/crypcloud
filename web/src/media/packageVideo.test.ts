@@ -10,9 +10,14 @@ import { qualityHeights } from "../shared/playbackQuality";
 import { put } from "../transfer/parts";
 import { sha } from "../shared/binary";
 
-const { inspect, part, next, seal } = vi.hoisted(() => ({
+const { inspect, part, next, seal, start, transcode } = vi.hoisted(() => ({
   inspect: vi.fn(),
-  part: vi.fn(async () => new ArrayBuffer(17)),
+  start: vi.fn(async () => ({ durations: [4, 4], init: new ArrayBuffer(1) })),
+  transcode: vi.fn(),
+  part: vi.fn(
+    async (_mode: string, _context: unknown, _salt: string) =>
+      new ArrayBuffer(17),
+  ),
   next: vi.fn(async () => new ArrayBuffer(1)),
   seal: vi.fn(async (_scope: string, _meta: string) => "manifest"),
 }));
@@ -21,9 +26,11 @@ vi.mock("../vault/keys", () => ({
 }));
 vi.mock("comlink", () => ({
   transfer: (data: ArrayBuffer) => data,
+  proxy: (fn: unknown) => fn,
   wrap: () => ({
     inspect,
-    start: async () => ({ durations: [4, 4], init: new ArrayBuffer(1) }),
+    start,
+    transcode,
     next,
   }),
 }));
@@ -53,7 +60,7 @@ function stubWorker() {
     },
   );
 }
-function setup() {
+function setup(options = {}) {
   stubWorker();
   const controller = new AbortController();
   const result = packageVideo(
@@ -67,6 +74,7 @@ function setup() {
       sourceHeight: 720,
       codecs: "avc",
       audio: false,
+      ...options,
     },
   );
   return { controller, result };
@@ -250,4 +258,57 @@ test("a segment failure aborts the outstanding PUT without waiting for a respons
     blocked.resolve();
     await result.catch(() => {});
   }
+});
+
+const profile = { maxHeight: 360, bitrate: 800000 };
+function encode(ffmpeg = false) {
+  return setup({ profile, segments: 2, ffmpeg }).result;
+}
+
+test("a failed WebCodecs probe selects FFmpeg without starting WebCodecs again", async () => {
+  await encode(true);
+  expect(transcode).not.toHaveBeenCalled();
+  expect(start).toHaveBeenCalledExactlyOnceWith(expect.any(File), profile);
+  expect(commit).toHaveBeenCalledOnce();
+});
+
+function failAfterInit() {
+  transcode.mockImplementationOnce(
+    async (
+      _file: File,
+      _profile: unknown,
+      save: (data: ArrayBuffer, index: number) => Promise<void>,
+    ) => {
+      await save(new ArrayBuffer(1), 0);
+      return null;
+    },
+  );
+}
+
+test("a runtime conversion failure discards partial encrypted output and uses a new ticket and salt", async () => {
+  vi.mocked(beginPlayback).mockResolvedValueOnce({ id: "partial" });
+  failAfterInit();
+  await encode();
+  expect(cancel).toHaveBeenCalledExactlyOnceWith("partial");
+  expect(transcode).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledExactlyOnceWith(expect.any(File), profile);
+  expect(part).toHaveBeenCalledTimes(4);
+  expect(part.mock.calls[0]![2]).not.toBe(part.mock.calls[1]![2]);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(vi.mocked(commit).mock.calls[0]![0]).toBe("copy");
+});
+
+test("a failed upload never triggers the FFmpeg retry", async () => {
+  vi.mocked(put).mockRejectedValueOnce(Error("upload failed"));
+  failAfterInit();
+  await expect(encode()).rejects.toThrow("upload failed");
+  expect(start).not.toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("a failed FFmpeg conversion does not open a ticket or retry", async () => {
+  start.mockRejectedValueOnce(Error("FFmpeg failed"));
+  await expect(encode(true)).rejects.toThrow("FFmpeg failed");
+  expect(start).toHaveBeenCalledOnce();
+  expect(beginPlayback).not.toHaveBeenCalled();
 });

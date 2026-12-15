@@ -14,9 +14,20 @@ function open(file: VideoInput) {
 }
 let plan: Awaited<ReturnType<typeof open>>;
 let stored: StoredInput;
+let readFailed = false;
 const worker = {
   connect(size: number, read: StoredInput["read"]) {
-    stored = { size, read };
+    stored = {
+      size,
+      async read(first, last) {
+        try {
+          return await read(first, last);
+        } catch (error) {
+          readFailed = true;
+          throw error;
+        }
+      },
+    };
   },
   async inspect(input: File | null, profile?: Profile, server = false) {
     const file = input ?? stored;
@@ -38,16 +49,30 @@ const worker = {
       [releaseProxy]?: () => void;
     },
   ) {
+    let saveFailed = false;
     try {
-      return await transcode(file ?? stored, profile, (data, i) =>
-        save(transfer(data, [data]), i),
-      );
+      return await transcode(file ?? stored, profile, async (data, i) => {
+        try {
+          await save(transfer(data, [data]), i);
+        } catch (error) {
+          saveFailed = true;
+          throw error;
+        }
+      });
+    } catch (error) {
+      if (saveFailed || readFailed) throw error;
+      return null;
     } finally {
       save[releaseProxy]?.();
     }
   },
-  async start(file: File | null) {
-    plan = await open(file ?? stored);
+  async start(file: File | null, profile?: Profile) {
+    if (profile) {
+      const { convertWithFFmpeg } = await import("./ffmpeg");
+      plan = await convertWithFFmpeg(file ?? stored, profile, lifetime);
+    } else {
+      plan = await open(file ?? stored);
+    }
     return transfer({ durations: plan.durations, init: plan.init }, [
       plan.init,
     ]);
