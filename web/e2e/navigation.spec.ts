@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { indexFixture } from "./indexFixture.ts";
 import { prepare } from "./prepare.ts";
+import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 const origin = process.env.E2E_ORIGIN!;
@@ -183,11 +184,7 @@ test("back leaves an active operation in place and honors a canceled leave", asy
   const view = () => p.evaluate(() => JSON.stringify(history.state));
   const panel = await view();
   try {
-    expect(
-      await p.evaluate(() =>
-        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
-      ),
-    ).toBe(false);
+    await expectUnloadWarning(p, true);
     await p.goBack();
     await expect.poll(view).toBe(panel);
     await expect(p.getByRole("dialog")).toBeVisible();
@@ -195,6 +192,7 @@ test("back leaves an active operation in place and honors a canceled leave", asy
     release();
   }
   await expect(p.locator(".workspace")).toHaveAttribute("aria-busy", "false");
+  await expectUnloadWarning(p, false);
   await p.evaluate(() =>
     window.addEventListener("workspace-leave", (e) => e.preventDefault(), {
       once: true,

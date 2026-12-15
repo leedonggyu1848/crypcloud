@@ -1,4 +1,5 @@
 import { useWorkspaceHistory } from "./useWorkspaceHistory";
+import { useWarnOnLeave } from "./useWarnOnLeave";
 import { useFileDrag, isInternalFileDrag } from "./fileDrag";
 import { VideoPreferences, usePreferences } from "../media/preferences";
 import {
@@ -139,6 +140,7 @@ export default function Workspace({
   const prefs = usePreferences(state.account);
   useWorkspaceHistory(state, prefs, active);
   const { compact, busy, trash, openFiles, error, panel } = state;
+  useWarnOnLeave(busy);
   const status = (
     <Status
       {...select(state, ["busy", "control", "message", "notify", "warning"])}

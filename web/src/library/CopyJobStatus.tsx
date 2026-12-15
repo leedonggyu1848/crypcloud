@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
+import { useWarnOnLeave } from "./useWarnOnLeave";
 import {
   clearEncryptedJobs,
   cancelCopyJob,
@@ -11,17 +12,14 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
   useLayoutEffect(() => {
     if (!opened) clearEncryptedJobs();
   }, [opened]);
-  const active = jobs.some((job) => job.state === "running" && job.encrypted);
-  useEffect(() => {
-    if (!active) return undefined;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [active]);
+  useWarnOnLeave(jobs.some((job) => job.state === "running"));
+  const encrypting = jobs.some(
+    (job) => job.state === "running" && job.encrypted,
+  );
   if (!jobs.length) return null;
   return (
     <section
-      aria-busy={active}
+      aria-busy={encrypting}
       className="copy-jobs"
       aria-label="사본 생성 작업"
     >
