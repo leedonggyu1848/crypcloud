@@ -1,9 +1,10 @@
 import { Download } from "lucide-react";
 import { menuContributor } from "../../menuContract";
+import { visibleSelection } from "../../selection";
 import { downloadFields, downloadFile, downloadFiles } from "./download";
 
 export default menuContributor(
-  [...downloadFields, "trash", "selected"],
+  [...downloadFields, "trash", "items", "selected"],
   (target, state) => {
     if (state.trash) return [];
     if (target.kind === "file") {
@@ -19,15 +20,18 @@ export default menuContributor(
       ];
     }
     if (target.kind === "selection") {
-      const hidden = state.selected.size !== target.files.length;
+      const { files, hidden } = visibleSelection({
+        items: state.items,
+        selected: state.selected,
+      });
       return [
         {
           id: "feature:download:selection",
           label: "선택 항목 다운로드",
           icon: Download,
-          disabled: state.busy || !target.files.length || hidden,
+          disabled: state.busy || !files.length || hidden > 0,
           order: 10,
-          run: () => downloadFiles(target.files, state),
+          run: () => downloadFiles(files, state),
         },
       ];
     }

@@ -1,6 +1,7 @@
 import { purge, type Revision } from "../../../api/generated/client";
 import type { Folder, Item } from "../../../api/schemas";
 import type { Fields } from "../../featureProps";
+import { visibleSelection } from "../../selection";
 
 export const purgeFields = [
   "trash",
@@ -22,13 +23,17 @@ function ref({ id, revision }: Revision) {
   return { id, revision };
 }
 
-export function purgeTargets(state: PurgeState, all: boolean) {
-  const files = all
-    ? (state.data?.files.filter((f) => f.trashed) ?? [])
-    : state.items.filter((f) => state.selected.has(f.id));
-  const folders = all
-    ? (state.data?.folders.filter((f) => f.trashed) ?? [])
-    : state.dirs.filter((f) => state.selected.has("folder:" + f.id));
+export function purgeTargets(
+  state: Pick<PurgeState, "data" | "items" | "dirs" | "selected" | "trash">,
+  all: boolean,
+) {
+  if (all) {
+    return {
+      files: state.data?.files.filter((f) => f.trashed) ?? [],
+      folders: state.data?.folders.filter((f) => f.trashed) ?? [],
+    };
+  }
+  const { files, folders } = visibleSelection(state);
   return { files, folders };
 }
 

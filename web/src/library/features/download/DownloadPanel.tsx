@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Fields } from "../../featureProps";
+import { visibleSelection } from "../../selection";
 import { readDownloads, type DownloadState } from "./download";
 
 // Each native save picker needs a fresh user gesture. Advance only after
@@ -7,8 +8,9 @@ import { readDownloads, type DownloadState } from "./download";
 export function DownloadPanel(
   state: DownloadState & Fields<"items" | "selected">,
 ) {
-  const [files] = useState(() =>
-    state.items.filter((file) => state.selected.has(file.id)),
+  const [files] = useState(
+    () =>
+      visibleSelection({ items: state.items, selected: state.selected }).files,
   );
   const [index, setIndex] = useState(0);
   const file = files[index];

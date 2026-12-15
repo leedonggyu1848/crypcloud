@@ -1,5 +1,6 @@
 import type { Fields } from "../../featureProps";
 import type { View } from "../../library";
+import { fileKey, visibleSelection } from "../../selection";
 import { panelId } from "./panel";
 
 export const moveActionFields = [
@@ -16,10 +17,10 @@ export type MoveActionState = Fields<(typeof moveActionFields)[number]>;
 export function moveSelectionInfo(
   state: Pick<MoveActionState, "items" | "selected" | "busy">,
 ) {
-  const count = state.items.filter((file) =>
-    state.selected.has(file.id),
-  ).length;
-  const hidden = state.selected.size - count;
+  const { count, hidden } = visibleSelection({
+    items: state.items,
+    selected: state.selected,
+  });
   return {
     count,
     hidden,
@@ -39,6 +40,6 @@ export function openMoveFileDialog(
   state: Pick<MoveActionState, "busy" | "trash" | "mark" | "show">,
 ) {
   if (state.busy || state.trash) return;
-  state.mark(new Set([file.id]));
+  state.mark(new Set([fileKey(file)]));
   state.show(panelId);
 }

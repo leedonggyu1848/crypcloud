@@ -69,19 +69,23 @@ function environment(): FileDragEnvironment {
   };
 }
 test("source uses the full visible selection or one unselected item", () => {
+  const versioned = { ...first, version: "v7", revision: 9 };
+  const other = { ...second, version: "v8", revision: 11 };
   const selection = new Set(["a", "b"]);
-  expect(resolveDragBatch(first, items, selection)).toEqual({
+  expect(resolveDragBatch(versioned, [versioned, other], selection)).toEqual({
     ok: true,
-    batch: items,
+    batch: [versioned, other],
     fromSelection: true,
   });
-  expect(resolveDragBatch(first, [first], selection)).toMatchObject({
+  expect(
+    resolveDragBatch(first, [first], new Set(["a", "folder:d1"])),
+  ).toMatchObject({
     ok: false,
     hidden: 1,
   });
-  expect(resolveDragBatch(second, items, new Set(["a"]))).toEqual({
+  expect(resolveDragBatch(other, [other], new Set(["a", "missing"]))).toEqual({
     ok: true,
-    batch: [second],
+    batch: [other],
     fromSelection: false,
   });
 });
@@ -102,6 +106,8 @@ test("a drag needs a mutable listing and a different existing folder", () => {
 });
 test("preserves revisions and reports stale entries without retries", async () => {
   const env = environment();
+  const runSpy = vi.fn(env.run);
+  env.run = runSpy;
   vi.mocked(moveFiles).mockResolvedValueOnce(["b"]);
   await performDragMove(
     env,
@@ -113,10 +119,22 @@ test("preserves revisions and reports stale entries without retries", async () =
     { id: "a", revision: 2 },
     { id: "b", revision: 2 },
   ]);
+  expect(runSpy).toHaveBeenCalledWith(expect.any(Function), true, items);
   expect(env.mark).toHaveBeenCalledWith(new Set(["b"]));
+  expect(env.toggle).not.toHaveBeenCalled();
   expect(env.notify).toHaveBeenCalledWith(
     expect.stringContaining("b (b) · 파일 변경 또는 삭제"),
   );
+
+  const singleEnv = environment();
+  vi.mocked(moveFiles).mockResolvedValueOnce(["b"]);
+  await performDragMove(
+    singleEnv,
+    { ok: true, batch: [second], fromSelection: false },
+    "other",
+  );
+  expect(singleEnv.mark).not.toHaveBeenCalled();
+  expect(singleEnv.toggle).not.toHaveBeenCalled();
 });
 test("OS files remain uploads, and scrolling is confined to viewport edges", () => {
   expect(isInternalFileDrag({ types: ["Files"] })).toBe(false);
