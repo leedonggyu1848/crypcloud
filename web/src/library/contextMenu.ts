@@ -1,5 +1,6 @@
 import { filePanel } from "./panels";
 import { isVideoItem } from "./usePreview";
+import { isSupportedImageMime } from "../shared/mediaFormat";
 import { TEXT_LIMIT } from "../transfer/restore";
 import {
   Eye,
@@ -173,7 +174,7 @@ function canEdit(file: View, state: CoreMenuState) {
     !state.needsKey(file) &&
     file.size <= TEXT_LIMIT &&
     !isVideoItem(file) &&
-    !/^image\/(png|webp|jpeg|avif|gif)$/i.test(file.mime)
+    !isSupportedImageMime(file.mime.toLowerCase())
   );
 }
 

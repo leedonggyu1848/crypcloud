@@ -5,6 +5,7 @@ import { reader } from "./originalReader";
 import { binaryMime } from "../vault/original";
 import type { Item } from "../api/schemas";
 import { download } from "../shared/binary";
+import { isSupportedImageMime } from "../shared/mediaFormat";
 
 export const TEXT_LIMIT = 100000;
 export const BLOB_LIMIT = 128 * 1024 * 1024;
@@ -27,7 +28,7 @@ export async function restore(
   if (preview) {
     const source = await reader(item, signal);
     const mime = source.mime.toLowerCase();
-    if (!/^image\/(png|webp|jpeg|avif|gif)$/.test(mime)) {
+    if (!isSupportedImageMime(mime)) {
       const bytes = source.count ? await source.read(0) : new ArrayBuffer(0);
       return textPreview(bytes, mime);
     }
