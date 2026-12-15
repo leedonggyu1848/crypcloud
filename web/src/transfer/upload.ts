@@ -1,3 +1,5 @@
+import { failed } from "../api/diagnostics";
+import { during } from "../api/failureStep";
 import { paddedSize, packName } from "../vault/padding";
 import { binaryMime, sealManifest, uploadInfo } from "../vault/original";
 import { sendPart } from "./sendPart";
@@ -47,7 +49,10 @@ export async function upload(
         throw error;
       }
     },
-  );
+  ).catch((error: unknown) => {
+    failed(error, undefined, signal);
+    throw error;
+  });
 }
 async function cancelFailed(
   version: string,
@@ -151,11 +156,8 @@ async function sendFile(
       persist,
     });
     const body = secure
-      ? await sealUpload(
-          entryId,
-          version,
-          file,
-          JSON.stringify({ salt, ranges }),
+      ? await during("ENCRYPT", () =>
+          sealUpload(entryId, version, file, JSON.stringify({ salt, ranges })),
         )
       : {
           manifest: JSON.stringify({ version, mode, mime, size, salt, ranges }),
@@ -163,7 +165,7 @@ async function sendFile(
     await beforeCommit?.();
     signal.throwIfAborted();
     stage = "commit";
-    await api.commit(version, body, { signal });
+    await during("PUBLISH", () => api.commit(version, body, { signal }));
   } catch (e) {
     await cancelFailed(version, checkpoint, signal, e, stage);
     throw e;
@@ -234,7 +236,7 @@ async function sendParts({
     async (i) => {
       signal.throwIfAborted();
       const slice = file.slice(i * CHUNK, (i + 1) * CHUNK);
-      const raw = await slice.arrayBuffer();
+      const raw = await during("FILE_READ", () => slice.arrayBuffer());
       if (!secure) {
         const digest = await sha(raw);
         return { bytes: raw, digest, checksum: digest };
@@ -242,13 +244,15 @@ async function sendParts({
       // Web Crypto snapshots the plaintext before Comlink transfers ownership.
       const [digest, bytes] = await Promise.all([
         fingerprint ? sha(raw) : undefined,
-        encryptPart(version, salt, i, raw, file.size),
+        during("ENCRYPT", () => encryptPart(version, salt, i, raw, file.size)),
       ]);
       return { bytes, digest, checksum: await sha(bytes) };
     },
     async (i, { bytes, digest, checksum }) => {
       if (digest) await persist(i, digest);
-      await sendPart(api.getUploadUrl(version, i), bytes, signal, checksum);
+      await during("UPLOAD", () =>
+        sendPart(api.getUploadUrl(version, i), bytes, signal, checksum),
+      );
       progress((i + 1) / count);
     },
   );

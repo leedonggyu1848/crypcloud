@@ -31,11 +31,15 @@ export class ApiError extends Error {
     this.retry = retry;
   }
 }
-export async function send(url: string, options: RequestInit = {}) {
+function sessionHeaders(url: string, options: RequestInit) {
   const headers = new Headers(options.headers);
-  if (account) headers.set("X-Account", account);
+  if (account && url !== "/api/telemetry") headers.set("X-Account", account);
   if (options.method && options.method !== "GET")
     headers.set("X-CSRF-TOKEN", csrf);
+  return headers;
+}
+export async function send(url: string, options: RequestInit = {}) {
+  const headers = sessionHeaders(url, options);
   const res = await fetch(url, {
     ...options,
     headers,

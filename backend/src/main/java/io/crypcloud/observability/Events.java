@@ -73,7 +73,7 @@ class Events {
     void emit(String event, Result result, Map<String, ?> attrs, Long elapsed, String operation) {
         String source =
                 switch (event) {
-                    case "web.failure" -> "web";
+                    case "web.failure", "web.recovered" -> "web";
                     case "server.started" -> "api";
                     default -> source();
                 };

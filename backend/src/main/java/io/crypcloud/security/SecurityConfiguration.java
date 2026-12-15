@@ -18,6 +18,8 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.header.HeaderWriter;
+import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
 
 @Configuration
 @EnableMethodSecurity
@@ -95,18 +97,24 @@ class SecurityConfiguration {
                                                         res.setStatus(
                                                                 HttpServletResponse.SC_NO_CONTENT)))
                 .requestCache(cache -> cache.disable())
-                .headers(
-                        headers ->
-                                headers.contentSecurityPolicy(
-                                        csp ->
-                                                csp.policyDirectives(
-                                                        "default-src 'self'; frame-ancestors"
-                                                                + " 'none'; object-src 'none'; base-uri"
-                                                                + " 'none'; img-src 'self' blob: data:;"
-                                                                + " media-src 'self' blob:; worker-src"
-                                                                + " 'self' blob:; style-src 'self'"
-                                                                + " 'unsafe-inline'")))
+                .headers(headers -> headers.addHeaderWriter(contentPolicy()))
                 .build();
+    }
+
+    private HeaderWriter contentPolicy() {
+        String policy =
+                "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'";
+        var standard = new ContentSecurityPolicyHeaderWriter(policy);
+        // Only the bundled segment worker instantiates the same-origin FFmpeg module.
+        var worker =
+                new ContentSecurityPolicyHeaderWriter(
+                        policy + "; script-src 'self' 'wasm-unsafe-eval'");
+        var segment =
+                java.util.regex.Pattern.compile("/assets/segment\\.worker-[a-zA-Z0-9_-]+\\.js");
+        return (request, response) -> {
+            var writer = segment.matcher(request.getRequestURI()).matches() ? worker : standard;
+            writer.writeHeaders(request, response);
+        };
     }
 
     private AuthenticationSuccessHandler loginHandler(AccountCommands commands) {

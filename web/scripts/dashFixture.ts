@@ -60,7 +60,9 @@ async function packageFixture(file: File) {
     type: "module",
   });
   const worker = wrap<SegmentWorker>(thread);
-  const { durations, init } = await worker.start(file);
+  const result = await worker.start(file);
+  if ("failure" in result) throw Error(result.failure);
+  const { durations, init } = result;
   const parts = [init];
   for (let i = 0; i < durations.length; i++) parts.push(await worker.next(i));
   thread.terminate();

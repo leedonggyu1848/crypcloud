@@ -123,8 +123,111 @@ export const ReportSite = {
 } as const;
 
 export interface Report {
-  site?: ReportSite;
-  v?: number;
+  site: ReportSite;
+  /**
+     * @minimum 1
+     * @maximum 1
+     */
+  v: number;
+}
+
+export type OperationReportFirst = typeof OperationReportFirst[keyof typeof OperationReportFirst];
+
+
+export const OperationReportFirst = {
+  FILE_READ: 'FILE_READ',
+  DOWNLOAD: 'DOWNLOAD',
+  VERIFY_PART: 'VERIFY_PART',
+  MANIFEST: 'MANIFEST',
+  DECRYPT: 'DECRYPT',
+  PADDING: 'PADDING',
+  ENCRYPT: 'ENCRYPT',
+  UPLOAD: 'UPLOAD',
+  PUBLISH: 'PUBLISH',
+  ANALYZE: 'ANALYZE',
+  VIDEO_WORKER: 'VIDEO_WORKER',
+  CRYPTO_WORKER: 'CRYPTO_WORKER',
+  WEBCODECS_MISSING: 'WEBCODECS_MISSING',
+  DECODE_UNSUPPORTED: 'DECODE_UNSUPPORTED',
+  AVC_UNSUPPORTED: 'AVC_UNSUPPORTED',
+  AAC_UNSUPPORTED: 'AAC_UNSUPPORTED',
+  CONVERSION_SETUP: 'CONVERSION_SETUP',
+  CONVERSION_RUN: 'CONVERSION_RUN',
+  REMUX: 'REMUX',
+  SEGMENT_SIZE: 'SEGMENT_SIZE',
+  SEGMENT_TIME: 'SEGMENT_TIME',
+  FFMPEG_LOAD: 'FFMPEG_LOAD',
+  FFMPEG_MEMORY: 'FFMPEG_MEMORY',
+  FFMPEG_RUN: 'FFMPEG_RUN',
+  FFMPEG_OUTPUT: 'FFMPEG_OUTPUT',
+  COPY_RESERVE: 'COPY_RESERVE',
+  COPY_ENCRYPT: 'COPY_ENCRYPT',
+  COPY_UPLOAD: 'COPY_UPLOAD',
+  COPY_PUBLISH: 'COPY_PUBLISH',
+  COPY: 'COPY',
+  RANGE: 'RANGE',
+  SERVICE_WORKER: 'SERVICE_WORKER',
+  MEDIA_SOURCE: 'MEDIA_SOURCE',
+  HLS_INIT: 'HLS_INIT',
+  DASH_INIT: 'DASH_INIT',
+  SEGMENT_LOAD: 'SEGMENT_LOAD',
+  PLAYBACK: 'PLAYBACK',
+  SEEK: 'SEEK',
+} as const;
+
+export type OperationReportSite = typeof OperationReportSite[keyof typeof OperationReportSite];
+
+
+export const OperationReportSite = {
+  FILE_READ: 'FILE_READ',
+  DOWNLOAD: 'DOWNLOAD',
+  VERIFY_PART: 'VERIFY_PART',
+  MANIFEST: 'MANIFEST',
+  DECRYPT: 'DECRYPT',
+  PADDING: 'PADDING',
+  ENCRYPT: 'ENCRYPT',
+  UPLOAD: 'UPLOAD',
+  PUBLISH: 'PUBLISH',
+  ANALYZE: 'ANALYZE',
+  VIDEO_WORKER: 'VIDEO_WORKER',
+  CRYPTO_WORKER: 'CRYPTO_WORKER',
+  WEBCODECS_MISSING: 'WEBCODECS_MISSING',
+  DECODE_UNSUPPORTED: 'DECODE_UNSUPPORTED',
+  AVC_UNSUPPORTED: 'AVC_UNSUPPORTED',
+  AAC_UNSUPPORTED: 'AAC_UNSUPPORTED',
+  CONVERSION_SETUP: 'CONVERSION_SETUP',
+  CONVERSION_RUN: 'CONVERSION_RUN',
+  REMUX: 'REMUX',
+  SEGMENT_SIZE: 'SEGMENT_SIZE',
+  SEGMENT_TIME: 'SEGMENT_TIME',
+  FFMPEG_LOAD: 'FFMPEG_LOAD',
+  FFMPEG_MEMORY: 'FFMPEG_MEMORY',
+  FFMPEG_RUN: 'FFMPEG_RUN',
+  FFMPEG_OUTPUT: 'FFMPEG_OUTPUT',
+  COPY_RESERVE: 'COPY_RESERVE',
+  COPY_ENCRYPT: 'COPY_ENCRYPT',
+  COPY_UPLOAD: 'COPY_UPLOAD',
+  COPY_PUBLISH: 'COPY_PUBLISH',
+  COPY: 'COPY',
+  RANGE: 'RANGE',
+  SERVICE_WORKER: 'SERVICE_WORKER',
+  MEDIA_SOURCE: 'MEDIA_SOURCE',
+  HLS_INIT: 'HLS_INIT',
+  DASH_INIT: 'DASH_INIT',
+  SEGMENT_LOAD: 'SEGMENT_LOAD',
+  PLAYBACK: 'PLAYBACK',
+  SEEK: 'SEEK',
+  FFMPEG_RECOVERED: 'FFMPEG_RECOVERED',
+} as const;
+
+export interface OperationReport {
+  first: OperationReportFirst;
+  site: OperationReportSite;
+  /**
+     * @minimum 2
+     * @maximum 2
+     */
+  v: number;
 }
 
 export interface Signup {
@@ -780,12 +883,12 @@ export const getReportFailureUrl = () => {
   return `/api/telemetry`
 }
 
-export const reportFailure = async (report: Report, options?: Parameters<typeof request>[1]): Promise<void> => {
+export const reportFailure = async (reportOperationReport: Report | OperationReport, options?: Parameters<typeof request>[1]): Promise<void> => {
 
   return request<void>(getReportFailureUrl(),
   {
     ...options,
-    ...jsonRequestOptions('POST', report, options?.headers)
+    ...jsonRequestOptions('POST', reportOperationReport, options?.headers)
   }
 );}
 

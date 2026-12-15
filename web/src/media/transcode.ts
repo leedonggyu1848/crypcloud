@@ -1,3 +1,5 @@
+import { setupFailure, preparationStep } from "./conversionFailure";
+import { during, mark, type Step } from "../api/failureStep";
 import { MAX_PLAYBACK_SEGMENTS } from "../api/playbackLimits";
 import { videoOptions } from "./copyProfile";
 import { fallbackProblem, type VideoInput } from "./videoInput";
@@ -30,6 +32,7 @@ export type VideoPlan = {
   profile?: Profile;
   problem?: string;
   ffmpeg?: boolean;
+  first?: Step;
 };
 type Save = (data: ArrayBuffer, index: number) => Promise<void>;
 const interval = keyframeIntervalUs / 1_000_000;
@@ -69,7 +72,7 @@ export function open(file: VideoInput) {
 export function timeline(duration: number) {
   const count = Math.ceil(duration / interval);
   if (!Number.isFinite(count) || count < 1 || count > MAX_PLAYBACK_SEGMENTS)
-    throw Error("재생 시간 범위 초과");
+    throw mark(Error("재생 시간 범위 초과"), "SEGMENT_TIME");
   return Array.from({ length: count }, (_, i) =>
     Math.min(interval, duration - i * interval),
   );
@@ -119,7 +122,7 @@ function fragmentedOutput(save: Save, last: number) {
       header.byteLength + data.byteLength > 31 * 1024 * 1024 ||
       pending.length >= 3
     )
-      throw Error("재생 구간 크기 초과");
+      throw mark(Error("재생 구간 크기 초과"), "SEGMENT_SIZE");
     const part = new Uint8Array(header.byteLength + data.byteLength);
     part.set(header);
     part.set(data, header.byteLength);
@@ -131,7 +134,7 @@ function fragmentedOutput(save: Save, last: number) {
       const part = pending.shift()!;
       const data = part.buffer;
       if (next === 0) init = new Blob([part]);
-      else await verifyCut(init, data, next);
+      else await during("SEGMENT_TIME", () => verifyCut(init, data, next));
       await save(data, next++);
     }
   }
@@ -140,17 +143,17 @@ function fragmentedOutput(save: Save, last: number) {
   async function close() {
     await drain();
     if (next !== last || !pending.length || pending.length > 2)
-      throw Error("재생 구간 누락");
+      throw mark(Error("재생 구간 누락"), "SEGMENT_TIME");
     if (
       pending.reduce((size, part) => size + part.byteLength, 0) >
       31 * 1024 * 1024
     )
-      throw Error("재생 구간 크기 초과");
+      throw mark(Error("재생 구간 크기 초과"), "SEGMENT_SIZE");
     const data =
       pending.length === 1
         ? pending[0]!.buffer
         : await new Blob(pending).arrayBuffer();
-    await verifyCut(init, data, last);
+    await during("SEGMENT_TIME", () => verifyCut(init, data, last));
     await save(data, last);
   }
   return new Output({
@@ -198,7 +201,7 @@ async function conversion(
         },
   });
   if (!job.isValid || job.discardedTracks.length)
-    throw Error("영상 변환 준비 실패");
+    throw mark(Error("영상 변환 준비 실패"), setupFailure(job));
   return job;
 }
 
@@ -266,11 +269,12 @@ export async function inspect(
     try {
       await conversion(input, target, duration, () => Promise.resolve());
       return result;
-    } catch {
+    } catch (error) {
+      const first = preparationStep(error);
       const problem = fallbackProblem(file, result.bytes);
       return problem
         ? { ...plan, bytes: 0, problem }
-        : { ...result, ffmpeg: true };
+        : { ...result, ffmpeg: true, first };
     }
   } finally {
     input.dispose();
@@ -287,7 +291,9 @@ export async function transcode(
     const video = (await input.getPrimaryVideoTrack())!;
     const duration = await video.computeDuration();
     const durations = timeline(duration);
-    const job = await conversion(input, profile, duration, save);
+    const job = await during("CONVERSION_SETUP", () =>
+      conversion(input, profile, duration, save),
+    );
     await job.execute();
     return durations;
   } finally {

@@ -531,7 +531,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Report"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Report"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OperationReport"
+                  }
+                ]
               }
             }
           },
@@ -1855,6 +1862,7 @@
       },
       "Report": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "site": {
             "type": "string",
@@ -1869,9 +1877,119 @@
           },
           "v": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1
           }
-        }
+        },
+        "required": [
+          "site",
+          "v"
+        ]
+      },
+      "OperationReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "type": "string",
+            "enum": [
+              "FILE_READ",
+              "DOWNLOAD",
+              "VERIFY_PART",
+              "MANIFEST",
+              "DECRYPT",
+              "PADDING",
+              "ENCRYPT",
+              "UPLOAD",
+              "PUBLISH",
+              "ANALYZE",
+              "VIDEO_WORKER",
+              "CRYPTO_WORKER",
+              "WEBCODECS_MISSING",
+              "DECODE_UNSUPPORTED",
+              "AVC_UNSUPPORTED",
+              "AAC_UNSUPPORTED",
+              "CONVERSION_SETUP",
+              "CONVERSION_RUN",
+              "REMUX",
+              "SEGMENT_SIZE",
+              "SEGMENT_TIME",
+              "FFMPEG_LOAD",
+              "FFMPEG_MEMORY",
+              "FFMPEG_RUN",
+              "FFMPEG_OUTPUT",
+              "COPY_RESERVE",
+              "COPY_ENCRYPT",
+              "COPY_UPLOAD",
+              "COPY_PUBLISH",
+              "COPY",
+              "RANGE",
+              "SERVICE_WORKER",
+              "MEDIA_SOURCE",
+              "HLS_INIT",
+              "DASH_INIT",
+              "SEGMENT_LOAD",
+              "PLAYBACK",
+              "SEEK"
+            ]
+          },
+          "site": {
+            "type": "string",
+            "enum": [
+              "FILE_READ",
+              "DOWNLOAD",
+              "VERIFY_PART",
+              "MANIFEST",
+              "DECRYPT",
+              "PADDING",
+              "ENCRYPT",
+              "UPLOAD",
+              "PUBLISH",
+              "ANALYZE",
+              "VIDEO_WORKER",
+              "CRYPTO_WORKER",
+              "WEBCODECS_MISSING",
+              "DECODE_UNSUPPORTED",
+              "AVC_UNSUPPORTED",
+              "AAC_UNSUPPORTED",
+              "CONVERSION_SETUP",
+              "CONVERSION_RUN",
+              "REMUX",
+              "SEGMENT_SIZE",
+              "SEGMENT_TIME",
+              "FFMPEG_LOAD",
+              "FFMPEG_MEMORY",
+              "FFMPEG_RUN",
+              "FFMPEG_OUTPUT",
+              "COPY_RESERVE",
+              "COPY_ENCRYPT",
+              "COPY_UPLOAD",
+              "COPY_PUBLISH",
+              "COPY",
+              "RANGE",
+              "SERVICE_WORKER",
+              "MEDIA_SOURCE",
+              "HLS_INIT",
+              "DASH_INIT",
+              "SEGMENT_LOAD",
+              "PLAYBACK",
+              "SEEK",
+              "FFMPEG_RECOVERED"
+            ]
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 2,
+            "minimum": 2
+          }
+        },
+        "required": [
+          "first",
+          "site",
+          "v"
+        ]
       },
       "Signup": {
         "type": "object",

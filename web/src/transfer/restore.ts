@@ -1,4 +1,5 @@
 /// <reference types="@types/wicg-file-system-access" />
+import { failed } from "../api/diagnostics";
 import { pipeline } from "./pipeline";
 import { reader } from "./originalReader";
 
@@ -24,6 +25,19 @@ export async function restore(
   signal: AbortSignal,
   progress: (n: number) => void,
   preview = false,
+) {
+  try {
+    return await restoreFile(item, signal, progress, preview);
+  } catch (error) {
+    failed(error, undefined, signal);
+    throw error;
+  }
+}
+async function restoreFile(
+  item: Item,
+  signal: AbortSignal,
+  progress: (n: number) => void,
+  preview: boolean,
 ) {
   if (preview) {
     const source = await reader(item, signal);

@@ -1,3 +1,4 @@
+import { stepOf } from "../api/failureStep";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Item } from "../api/schemas";
 import { sha } from "../shared/binary";
@@ -111,10 +112,10 @@ test("verification and byte limits precede decryption, aborted responses never e
     { generation: 3, onTransfer },
   );
   fetcher.mockResolvedValueOnce(new Response("bad"));
-  await expect(stream.segment(1, signal)).rejects.toMatchObject({
-    kind: "integrity",
-    fatal: true,
-  });
+  const integrity = { kind: "integrity", fatal: true };
+  const corrupt = stream.segment(1, signal);
+  await expect(corrupt).rejects.toMatchObject(integrity);
+  expect(await corrupt.catch(stepOf)).toBe("VERIFY_PART");
   fetcher.mockResolvedValueOnce(
     new Response(data, {
       headers: { "Content-Length": String(MAX_PART_BYTES + 1) },
@@ -127,10 +128,9 @@ test("verification and byte limits precede decryption, aborted responses never e
   expect(part).not.toHaveBeenCalled();
   fetcher.mockResolvedValueOnce(new Response(data));
   part.mockRejectedValueOnce(new TypeError("tag"));
-  await expect(stream.segment(1, signal)).rejects.toMatchObject({
-    kind: "integrity",
-    fatal: true,
-  });
+  const rejected = stream.segment(1, signal);
+  await expect(rejected).rejects.toMatchObject(integrity);
+  expect(await rejected.catch(stepOf)).toBe("DECRYPT");
   fetcher.mockResolvedValueOnce(new Response(data));
   part.mockImplementationOnce(() => {
     life.abort();

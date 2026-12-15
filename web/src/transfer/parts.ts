@@ -1,4 +1,4 @@
-import { report } from "../api/diagnostics";
+import { during, mark } from "../api/failureStep";
 import { transfer } from "comlink";
 import { getPartUrl } from "../api/generated/client";
 import type { Item } from "../api/schemas";
@@ -39,15 +39,17 @@ export async function readPart(
   signal: AbortSignal,
 ) {
   const expected = digests[index];
-  if (!expected) throw Error("파일 조각 검증 정보 없음");
-  const response = await send(getPartUrl(version, index), { signal });
-  const data = await response.arrayBuffer();
+  if (!expected) throw mark(Error("파일 조각 검증 정보 없음"), "VERIFY_PART");
+  const data = await during("DOWNLOAD", async () =>
+    (await send(getPartUrl(version, index), { signal })).arrayBuffer(),
+  );
   if ((await sha(data)) !== expected) {
-    report("VERIFY_PART");
-    throw Error("파일 조각 검증 실패");
+    throw mark(Error("파일 조각 검증 실패"), "VERIFY_PART");
   }
   signal.throwIfAborted();
   return mode === "PLAIN"
     ? data
-    : keys().part("decrypt", version, salt, index, transfer(data, [data]));
+    : during("DECRYPT", () =>
+        keys().part("decrypt", version, salt, index, transfer(data, [data])),
+      );
 }

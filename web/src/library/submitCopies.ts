@@ -1,3 +1,4 @@
+import { failed } from "../api/diagnostics";
 import type { Item } from "../api/schemas";
 import { runCopyPlans, type CopyPlan } from "../media/runCopyPlans";
 import type { VideoInput } from "../media/videoInput";
@@ -18,6 +19,9 @@ export async function withOriginal<T>(
   try {
     const source = await originalBytes(item, lifetime.signal);
     return await job(source);
+  } catch (error) {
+    failed(error, undefined, signal);
+    throw error;
   } finally {
     signal.removeEventListener("abort", stop);
     stop();

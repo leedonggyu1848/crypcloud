@@ -1,3 +1,4 @@
+import { during, mark } from "../api/failureStep";
 import createCore from "@ffmpeg/core";
 import wasmURL from "@ffmpeg/core/wasm?url";
 import { MATROSKA, WEBM } from "mediabunny";
@@ -74,12 +75,14 @@ export async function convertWithFFmpeg(
   profile: Profile,
   signal: AbortSignal,
 ) {
-  const options = await settings(file, profile);
-  const core = await createCore({
-    mainScriptUrlOrBlob: "#" + btoa(JSON.stringify({ wasmURL })),
-  });
+  const options = await during("ANALYZE", () => settings(file, profile));
+  const core = await during("FFMPEG_LOAD", () =>
+    createCore({
+      mainScriptUrlOrBlob: "#" + btoa(JSON.stringify({ wasmURL })),
+    }),
+  );
   const fs = core.FS;
-  const path = await stage(fs, file);
+  const path = await during("FILE_READ", () => stage(fs, file));
   const limit = memoryBudget - (file instanceof File ? 0 : file.size);
   const output = "/copy.mp4";
   const code = core.exec(
@@ -123,8 +126,20 @@ export async function convertWithFFmpeg(
   );
   if (!(file instanceof File)) fs.unlink(path);
   if (code !== 0) throw Error("FFmpeg 영상 변환 실패");
+  return during("FFMPEG_OUTPUT", () =>
+    verifyOutput(fs, output, limit, options.duration, signal),
+  );
+}
+async function verifyOutput(
+  fs: FileSystem,
+  output: string,
+  limit: number,
+  duration: number,
+  signal: AbortSignal,
+) {
   const size = fs.stat(output).size;
-  if (size >= limit) throw Error("FFmpeg 변환 용량 초과");
+  if (size >= limit)
+    throw mark(Error("FFmpeg 변환 용량 초과"), "FFMPEG_MEMORY");
   const stream = fs.open(output, "r");
   const plan = await openRemux(
     {
@@ -138,13 +153,13 @@ export async function convertWithFFmpeg(
     },
     signal,
   );
-  const durations = timeline(options.duration);
+  const durations = timeline(duration);
   if (
     plan.durations.length !== durations.length ||
     plan.durations.some(
       (value, i) => Math.abs(value - durations[i]!) > 1 / 30 + 0.000001,
     )
   )
-    throw Error("FFmpeg 재생 구간 불일치");
+    throw mark(Error("FFmpeg 재생 구간 불일치"), "FFMPEG_OUTPUT");
   return { ...plan, durations };
 }

@@ -1,5 +1,6 @@
 package io.crypcloud.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -17,6 +18,26 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class SessionTest {
     @Autowired MockMvc mvc;
+
+    @Test
+    void wasmIsOnlyEnabledOnTheSegmentWorker() throws Exception {
+        String header = "Content-Security-Policy";
+        String standard =
+                mvc.perform(get("/api/session")).andReturn().getResponse().getHeader(header);
+        assertThat(standard).contains("default-src 'self'").doesNotContain("unsafe-eval");
+        assertThat(
+                        mvc.perform(get("/assets/crypto.worker-a1.js"))
+                                .andReturn()
+                                .getResponse()
+                                .getHeader(header))
+                .isEqualTo(standard);
+        assertThat(
+                        mvc.perform(get("/assets/segment.worker-a1.js"))
+                                .andReturn()
+                                .getResponse()
+                                .getHeader(header))
+                .isEqualTo(standard + "; script-src 'self' 'wasm-unsafe-eval'");
+    }
 
     @Test
     void signupRequiresOptIn() throws Exception {

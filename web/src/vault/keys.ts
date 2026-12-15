@@ -1,4 +1,4 @@
-import { report } from "../api/diagnostics";
+import { failed } from "../api/diagnostics";
 import { wrap } from "comlink";
 import type { KeyWorker } from "./crypto.worker";
 import * as api from "../api/generated/client";
@@ -8,10 +8,19 @@ let instance: Worker | undefined;
 let remote: ReturnType<typeof wrap<KeyWorker>> | undefined;
 export function keys() {
   if (!remote) {
-    instance = new Worker(new URL("./crypto.worker.ts", import.meta.url), {
-      type: "module",
+    try {
+      instance = new Worker(new URL("./crypto.worker.ts", import.meta.url), {
+        type: "module",
+      });
+    } catch (error) {
+      failed(error, "CRYPTO_WORKER");
+      throw error;
+    }
+    instance.addEventListener("error", (event) => {
+      event.preventDefault();
+      if (event.currentTarget === instance)
+        failed(event.error, "CRYPTO_WORKER");
     });
-    instance.addEventListener("error", () => report("WORKER"));
     remote = wrap<KeyWorker>(instance);
   }
   return remote;
