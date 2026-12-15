@@ -5,6 +5,7 @@ import static io.crypdb.Tables.FOLDER;
 import static io.crypdb.Tables.ORIGINAL;
 
 import io.crypcloud.library.OriginalState;
+import io.crypcloud.vault.ManifestFormat;
 import io.crypcloud.vault.Mode;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -115,10 +116,15 @@ public class LibraryQueries {
                         o.MODE.convertFrom(Mode.class, Mode::valueOf),
                         o.SIZE_BYTES,
                         o.MIME,
-                        // m2. followed by a sealed 384-byte header (salt, separator, ciphertext).
+                        // Project only the sealed m2 header; the key-plan body stays out of
+                        // listings.
                         DSL.when(
-                                o.MODE.eq(Mode.ENCRYPTED.name()).and(o.MANIFEST.startsWith("m2.")),
-                                DSL.substring(o.MANIFEST, 4, 581)),
+                                o.MODE.eq(Mode.ENCRYPTED.name())
+                                        .and(o.MANIFEST.startsWith(ManifestFormat.PREFIX)),
+                                DSL.substring(
+                                        o.MANIFEST,
+                                        ManifestFormat.SQL_HEADER_START,
+                                        ManifestFormat.SEALED_HEADER_LENGTH)),
                         o.THUMBNAIL_BYTES.gt(0),
                         page.field(ENTRY.MODIFIED),
                         page.field(ENTRY.TRASHED),
