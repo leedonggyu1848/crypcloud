@@ -95,7 +95,7 @@ function segmentSalt() {
   );
 }
 
-function checkedProfile(plan: VideoPlan, height?: Quality) {
+export function checkedProfile(plan: VideoPlan, height?: Quality) {
   if (plan.problem) throw Error(plan.problem);
   const { profile } = plan;
   if (
@@ -176,30 +176,52 @@ async function reserve(
   return { id, remux, count };
 }
 
-function copyWriter(
+export function copyWriter(
   context: RenditionContext,
   signal: AbortSignal,
   failure: AbortController,
   progress: (index: number) => void,
 ) {
   const salt = segmentSalt();
-  let writing = Promise.resolve();
+  const pending = new Set<Promise<void>>();
+  let completed = 0;
   const save = async (data: ArrayBuffer, index: number) => {
     signal.throwIfAborted();
     const payload = await during("COPY_ENCRYPT", () =>
       keys().part("encrypt", context, salt, index, transfer(data, [data])),
     );
     const digest = await sha(payload);
-    // The worker awaits save before producing another segment.
-    await writing;
+    if (pending.size >= 2) await Promise.race(pending);
     signal.throwIfAborted();
-    writing = during("COPY_UPLOAD", () =>
+    const writing = during("COPY_UPLOAD", () =>
       sendPart(api.getUploadUrl(context.id, index), payload, signal, digest),
-    ).then(() => (signal.aborted ? undefined : progress(index)));
-    // The next worker result may never arrive after a failed write.
+    ).then(() => {
+      pending.delete(writing);
+      return signal.aborted ? undefined : progress(completed++);
+    });
+    pending.add(writing);
     void writing.catch((error: unknown) => failure.abort(error));
   };
-  return { save, salt, drain: () => writing };
+  return { save, salt, drain: () => Promise.all(pending) };
+}
+
+export async function publishCopy(
+  context: RenditionContext,
+  salt: string,
+  durations: number[],
+  count: number,
+  height: Quality | undefined,
+  signal: AbortSignal,
+) {
+  const { id, source } = context;
+  signal.throwIfAborted();
+  if (durations.length + 1 !== count)
+    throw mark(Error("재생 구간 누락"), "SEGMENT_TIME");
+  const meta = JSON.stringify({ id, source, salt, durations, height });
+  const manifest = await during("COPY_ENCRYPT", () =>
+    keys().seal(renditionScopes(context).manifest, meta),
+  );
+  await during("COPY_PUBLISH", () => api.commit(id, { manifest }, { signal }));
 }
 async function packageAttempt(
   file: VideoInput,
@@ -264,15 +286,7 @@ async function packageAttempt(
       await drain();
       signal.throwIfAborted();
       if (!Array.isArray(durations)) throw new WebCodecsFailure(durations);
-      if (durations.length + 1 !== count)
-        throw mark(Error("재생 구간 누락"), "SEGMENT_TIME");
-      const meta = JSON.stringify({ id, source, salt, durations, height });
-      const manifest = await during("COPY_ENCRYPT", () =>
-        keys().seal(renditionScopes(context).manifest, meta),
-      );
-      await during("COPY_PUBLISH", () =>
-        api.commit(id, { manifest }, { signal }),
-      );
+      await publishCopy(context, salt, durations, count, height, signal);
     });
   } catch (e) {
     failure.abort(e);

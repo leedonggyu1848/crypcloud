@@ -34,7 +34,7 @@ export type VideoPlan = {
   ffmpeg?: boolean;
   first?: Step;
 };
-type Save = (data: ArrayBuffer, index: number) => Promise<void>;
+export type Save = (data: ArrayBuffer, index: number) => Promise<void>;
 const interval = keyframeIntervalUs / 1_000_000;
 const audioRate = 128000;
 const standardHeight = 720;
@@ -108,7 +108,7 @@ function projection(duration: number, bitrate: number, audioBitrate: number) {
 }
 // Keep the source clock. HLS muxers may rebase both tracks to whichever
 // encoder emits first, including a negative timestamp for AAC priming.
-function fragmentedOutput(save: Save, last: number) {
+export function fragmentedOutput(save: Save, last: number) {
   let header: Uint8Array | undefined,
     init: Blob,
     next = 0;
@@ -178,6 +178,7 @@ async function conversion(
   profile: Profile,
   duration: number,
   save: Save,
+  accelerate = false,
 ) {
   const audio = await input.getPrimaryAudioTrack();
   const copyAac = (await audio?.getCodec()) === "aac";
@@ -188,7 +189,7 @@ async function conversion(
     tracks: "primary",
     showWarnings: false,
     trim: { start: 0, end: duration },
-    video: await videoOptions(input, profile, duration),
+    video: await videoOptions(input, profile, duration, accelerate),
     // Specifying a bitrate or a new channel layout forces decoding and encoding.
     audio: copyAac
       ? { codec: "aac" }
@@ -285,6 +286,7 @@ export async function transcode(
   file: VideoInput,
   profile: Profile,
   save: Save,
+  accelerate = false,
 ) {
   const input = open(file);
   try {
@@ -292,7 +294,7 @@ export async function transcode(
     const duration = await video.computeDuration();
     const durations = timeline(duration);
     const job = await during("CONVERSION_SETUP", () =>
-      conversion(input, profile, duration, save),
+      conversion(input, profile, duration, save, accelerate),
     );
     await job.execute();
     return durations;

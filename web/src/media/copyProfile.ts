@@ -1,6 +1,7 @@
 import type { Profile } from "./transcode";
 import {
   EncodedPacketSink,
+  canEncodeVideo,
   MP4,
   type ConversionVideoOptions,
   type Input,
@@ -92,6 +93,7 @@ export async function videoOptions(
   input: Input,
   profile: Profile,
   duration: number,
+  accelerate = false,
 ): Promise<ConversionVideoOptions> {
   const video = (await input.getPrimaryVideoTrack())!;
   const height = await video.getDisplayHeight();
@@ -111,6 +113,9 @@ export async function videoOptions(
     : {
         codec: "avc",
         forceTranscode: true,
+        hardwareAcceleration: accelerate
+          ? await acceleration(targetWidth, targetHeight, profile.bitrate)
+          : undefined,
         width: targetWidth,
         height: targetHeight,
         fit: "contain",
@@ -131,4 +136,20 @@ export function targetSize(width: number, height: number, profile: Profile) {
     width: 2 * Math.floor((width * scale) / 2),
     height: 2 * Math.floor((height * scale) / 2),
   };
+}
+
+export async function acceleration(
+  width: number,
+  height: number,
+  bitrate: number,
+) {
+  const hardwareAcceleration = "prefer-hardware";
+  const supported = await canEncodeVideo("avc", {
+    width,
+    height,
+    bitrate,
+    frameRate: fps,
+    hardwareAcceleration,
+  }).catch(() => false);
+  return supported ? hardwareAcceleration : undefined;
 }

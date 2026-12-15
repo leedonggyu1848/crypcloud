@@ -1,3 +1,4 @@
+import { sharedEncode } from "./sharedEncode";
 import { during, stepOf } from "../api/failureStep";
 import { readBytes, type VideoInput, type StoredInput } from "./videoInput";
 import { openRemux } from "./mp4";
@@ -42,6 +43,31 @@ const worker = {
       }
     }
     return result;
+  },
+  async encode(
+    file: File | null,
+    profiles: Profile[],
+    downscale: boolean,
+    save: ((
+      target: number,
+      data: ArrayBuffer,
+      index: number,
+    ) => Promise<void>) & { [releaseProxy]?: () => void },
+  ) {
+    const saves = profiles.map(
+      (_, target) => (data: ArrayBuffer, index: number) =>
+        save(target, transfer(data, [data]), index),
+    );
+    try {
+      return !downscale
+        ? await transcode(file ?? stored, profiles[0]!, saves[0]!, true)
+        : await sharedEncode(file ?? stored, profiles, saves);
+    } catch (error) {
+      if (readFailed) throw error;
+      return null;
+    } finally {
+      save[releaseProxy]?.();
+    }
   },
   async transcode(
     file: File | null,
