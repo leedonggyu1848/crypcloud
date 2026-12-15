@@ -1,3 +1,4 @@
+import { operationDiscarded } from "../../operationScope";
 import type { Folder, Item } from "../../../api/schemas";
 import type { View } from "../../library";
 import type { FileDragEnvironment } from "../../fileDrag";
@@ -67,6 +68,7 @@ export function performDragMove(
   return env.run(
     async (signal) => {
       const failed = await moveSelection(batch, folderId, signal);
+      if (operationDiscarded(signal)) return;
       const failedFiles = batch.filter((file) => failed.has(file.id));
       if (fromSelection) {
         env.mark(new Set(failedFiles.map(fileKey)));

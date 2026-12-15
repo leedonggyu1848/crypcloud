@@ -1,3 +1,4 @@
+import { discardOperation } from "../../operationScope";
 import { autoScrollStep } from "../../autoScrollStep";
 import { test, expect, vi } from "vitest";
 import type { FileDragEnvironment } from "../../fileDrag";
@@ -139,3 +140,34 @@ test("OS files remain uploads, and scrolling is confined to viewport edges", () 
   expect(autoScrollStep(400, 800)).toBe(0);
   expect(autoScrollStep(795, 800)).toBeGreaterThan(0);
 });
+
+test.each([true, false])(
+  "cancelled moves discard names and selections only after a lock (%s)",
+  async (locked) => {
+    const env = environment();
+    const controller = new AbortController();
+    env.run = async (job) => {
+      await job(controller.signal);
+    };
+    vi.mocked(moveFiles).mockImplementationOnce(async () => {
+      controller.abort();
+      if (locked) discardOperation(controller);
+      throw controller.signal.reason;
+    });
+    const file: View = { ...first, mode: "ENCRYPTED", display: "private-name" };
+    await performDragMove(
+      env,
+      { ok: true, batch: [file], fromSelection: true },
+      "other",
+    );
+    if (locked) {
+      expect(env.mark).not.toHaveBeenCalled();
+      expect(env.notify).not.toHaveBeenCalled();
+    } else {
+      expect(env.mark).toHaveBeenCalledWith(new Set(["a"]));
+      expect(env.notify).toHaveBeenCalledWith(
+        expect.stringContaining("private-name"),
+      );
+    }
+  },
+);

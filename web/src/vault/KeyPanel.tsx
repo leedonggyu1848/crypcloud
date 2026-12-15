@@ -1,22 +1,27 @@
 import { KeyRound, FileKey } from "lucide-react";
 import { useState } from "react";
-import { unlock, keyFile } from "./keys";
+import { useKeyLocation } from "./useKeyLocation";
+import { pickLocation, readKeyFile, updateLocation } from "./keyLocation";
+import { unlock, keyFile, lock } from "./keys";
 import type { Library } from "../api/schemas";
-export default function KeyPanel({
-  busy,
-  data,
-  run,
-  read,
-  resume,
-  onUnlock,
-}: {
+
+type Execute = (
+  job: (signal: AbortSignal) => Promise<unknown>,
+  keep: boolean,
+) => Promise<void>;
+type Props = {
+  account: string;
+  notify: (message: string) => void;
   busy: boolean;
   data: Library;
-  read: (job: () => Promise<unknown>, keep: boolean) => Promise<void>;
-  run: (job: () => Promise<unknown>, keep: boolean) => Promise<void>;
+  read: Execute;
+  run: Execute;
   resume: boolean;
   onUnlock: () => void;
-}) {
+};
+
+export default function KeyPanel(props: Props) {
+  const { data, busy, read } = props;
   const [password, setPassword] = useState(""),
     [created, backup] = useState("");
   return (
@@ -35,13 +40,12 @@ export default function KeyPanel({
         <input
           type="password"
           autoComplete="off"
-
           value={password}
           disabled={busy}
           onChange={(e) => setPassword(e.target.value)}
         />
       </label>
-      {!data.keyCheck && !created && (
+      {!data.keyCheck && !created ? (
         <button
           disabled={busy}
           onClick={() =>
@@ -53,29 +57,131 @@ export default function KeyPanel({
         >
           <KeyRound />키 생성
         </button>
+      ) : (
+        <KeyPicker
+          {...props}
+          created={created}
+          password={password}
+          clear={() => setPassword("")}
+        />
       )}
-      {(created || data.keyCheck) && (
-        <label>
-          <span className="picker">
-            <FileKey />
-            {created ? "저장한 키 등록" : "키 파일 선택"}
-          </span>
-          <input
-            className="sr-only"
-            type="file"
-            disabled={busy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file)
-                void (data.keyCheck ? read : run)(async () => {
-                  await unlock(data, file, created, password);
-                  onUnlock();
-                }, resume);
-            }}
-          />
-        </label>
+    </>
+  );
+}
+
+function mismatched(error: unknown) {
+  return error instanceof Error && error.name === "KeyMismatchError";
+}
+
+function KeyPicker({
+  account,
+  data,
+  busy,
+  read,
+  run,
+  resume,
+  created,
+  password,
+  clear,
+  onUnlock,
+  notify,
+}: Props & { created: string; password: string; clear: () => void }) {
+  const { saved, supported, forget } = useKeyLocation(account, data.vaultId);
+  function open(source: File | FileSystemFileHandle | "pick") {
+    void (data.keyCheck ? read : run)(async (signal) => {
+      const selected = source === "pick" ? await pickLocation() : source;
+      const file =
+        selected instanceof File ? selected : await readKeyFile(selected);
+      signal.throwIfAborted();
+      let discard;
+      try {
+        discard = await unlock(data, file, created, password, signal);
+      } catch (error) {
+        if (source === saved && mismatched(error)) await forget(saved);
+        throw error;
+      }
+      if (source === "pick" && selected instanceof FileSystemFileHandle)
+        await remember(selected, signal);
+      if (signal.aborted) discard();
+      signal.throwIfAborted();
+      onUnlock();
+    }, resume);
+  }
+  async function remember(save: FileSystemFileHandle, signal: AbortSignal) {
+    try {
+      await updateLocation(account, data.vaultId, { save, signal });
+    } catch {
+      if (!signal.aborted)
+        notify("잠금을 해제했지만 키 파일 위치는 기억하지 못했습니다.");
+    }
+  }
+  function remove() {
+    void read(async () => {
+      await forget();
+      lock();
+      clear();
+    }, true);
+  }
+  return (
+    <>
+      {supported && (
+        <LocationButtons
+          saved={data.keyCheck ? saved : undefined}
+          busy={busy}
+          open={open}
+          remove={remove}
+        />
       )}
+      <label>
+        <span className="picker">
+          <FileKey />
+          {created ? "저장한 키 등록" : "키 파일 선택"}
+        </span>
+        <input
+          className="sr-only"
+          type="file"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) open(file);
+          }}
+        />
+      </label>
+    </>
+  );
+}
+
+function LocationButtons({
+  saved,
+  busy,
+  open,
+  remove,
+}: {
+  saved?: FileSystemFileHandle;
+  busy: boolean;
+  open: (source: FileSystemFileHandle | "pick") => void;
+  remove: () => void;
+}) {
+  return (
+    <>
+      <small>
+        키 파일 위치만 기억합니다. 읽기 권한이 남아 있으면 이 브라우저에서
+        로그인한 사람이 비밀번호 없는 키 파일을 열 수 있습니다.
+      </small>
+      {saved && (
+        <>
+          <button disabled={busy} onClick={() => open(saved)}>
+            기억한 키 파일 열기
+          </button>
+          <button disabled={busy} onClick={remove}>
+            이 브라우저에서 키 파일 위치 기억 해제
+          </button>
+        </>
+      )}
+      <button disabled={busy} onClick={() => open("pick")}>
+        {saved ? "다른 키 파일 선택 및 위치 변경" : "키 파일 선택 및 위치 기억"}
+      </button>
     </>
   );
 }

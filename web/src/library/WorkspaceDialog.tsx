@@ -168,6 +168,9 @@ export function WorkspaceDialog({
           {state.warning && status}
           {panel === "keys" && data && (
             <KeyPanel
+              key={JSON.stringify([state.account, data.vaultId])}
+              account={state.account}
+              notify={notify}
               busy={busy}
               data={data}
               run={run}

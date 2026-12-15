@@ -47,6 +47,9 @@ export function useWorkspace(logout: () => Promise<void>) {
   if (panel === "preview" && item && preview.needsKey(item)) reset();
   function close() {
     if (!mayLeave()) return;
+    dismiss();
+  }
+  function dismiss() {
     reset();
     display(undefined);
   }
@@ -84,6 +87,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     multi,
     toggle,
     close,
+    dismiss,
     nav,
     openFiles: fileOpener(start, notify, display),
     logout: () => (mayLeave() ? logout() : Promise.resolve()),
