@@ -12,6 +12,7 @@ import {
 } from "../api/schemas";
 import { sha } from "../shared/binary";
 import {
+  listRenditions,
   loadRendition,
   MAX_CACHE_BYTES,
   MAX_PART_BYTES,
@@ -67,6 +68,29 @@ const validDurations = (durations: number[]) =>
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fetcher);
+});
+
+test("listings require distinct IDs and heights including zero for the base copy", async () => {
+  const rows = [0, 360, 720, 1080].map((height) => ({
+    ...copy,
+    id: crypto.randomUUID(),
+    height,
+  }));
+  reply(rows);
+  await expect(listRenditions(item, signal)).resolves.toEqual(rows);
+  for (const invalid of [
+    [{ ...copy, height: undefined }],
+    [{ ...copy, height: null }],
+    [{ ...copy, height: 480 }],
+    [copy, { ...copy, height: 360 }],
+    [copy, { ...copy, id: crypto.randomUUID() }],
+    [rows[0], { ...copy, height: 0 }],
+  ]) {
+    reply(invalid);
+    await expect(listRenditions(item, signal)).rejects.toMatchObject({
+      kind: "integrity",
+    });
+  }
 });
 
 test("playback copy limits derive media segment cap from total parts and init part", () => {

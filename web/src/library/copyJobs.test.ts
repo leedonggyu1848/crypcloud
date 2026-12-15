@@ -33,6 +33,36 @@ test("copy jobs retain published heights on failures and cancellation, and forge
   expect(jobs()).toHaveLength(0);
 });
 
+test("encoding jobs accept one base and each quality once in requests and results", async () => {
+  const send = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", send);
+  const signal = new AbortController().signal;
+  const run = (heights: number[]) =>
+    serverEncoding(item.version, heights, signal, vi.fn());
+  const invalid = [[0, 0], [720, 720], [480]];
+  for (const heights of [[], ...invalid])
+    await expect(run(heights)).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+
+  const all = [0, 360, 720, 1080];
+  const reply = (completed: number[]) =>
+    send.mockResolvedValueOnce(
+      Response.json({
+        job: crypto.randomUUID(),
+        state: "done",
+        progress: 1,
+        completed,
+      }),
+    );
+  reply(all);
+  await expect(run(all)).resolves.toEqual(all);
+  expect(send.mock.calls[0]![1]?.body).toBe(JSON.stringify(all));
+  for (const completed of invalid) {
+    reply(completed);
+    await expect(run(all)).rejects.toThrow();
+  }
+});
+
 test("retrying a status check does not enqueue a second job", async () => {
   vi.useFakeTimers();
   try {

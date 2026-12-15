@@ -9,6 +9,7 @@ import {
 } from "../api/playbackLimits";
 import { playbackSchema, type Item } from "../api/schemas";
 import { sha } from "../shared/binary";
+import { copyHeight, MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
 import { keys } from "../vault/keys";
 import { renditionSchema, renditionScopes } from "./renditions";
 
@@ -81,7 +82,7 @@ export async function checked<T>(
 
 const listing = z
   .array(renditionSchema)
-  .max(4)
+  .max(MAX_PLAYBACK_COPIES)
   .refine(
     (rows) =>
       new Set(rows.map((row) => row.id)).size === rows.length &&
@@ -180,7 +181,7 @@ function descriptor(
     if (
       meta.source !== item.version ||
       meta.id !== copy.id ||
-      (meta.height ?? 0) !== copy.height ||
+      copyHeight(meta.height) !== copy.height ||
       meta.durations.length + PLAYBACK_INIT_PARTS !== digests.length
     )
       throw new PlaybackError("integrity");

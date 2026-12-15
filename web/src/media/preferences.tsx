@@ -3,10 +3,12 @@ import { createContext, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Settings, X } from "lucide-react";
 import { z } from "zod";
+import { qualityHeights } from "../shared/playbackQuality";
 
+const qualities = qualityHeights.toReversed().map((h) => `${h}` as const);
 const schema = z.object({
   copies: z.boolean(),
-  quality: z.enum(["original", "auto", "360", "720", "1080"]),
+  quality: z.enum(["original", "auto", ...qualities]),
   mobile: z.enum(["default", "auto", "360"]),
 });
 type Preferences = z.infer<typeof schema>;
@@ -99,7 +101,7 @@ function settingsDialog({
             >
               <option value="original">원본</option>
               <option value="auto">자동 (사본)</option>
-              {[1080, 720, 360].map((h) => (
+              {qualities.map((h) => (
                 <option key={h} value={h}>
                   {h}p
                 </option>

@@ -36,6 +36,10 @@ test("manifest and part keys bind source, quality and copy while legacy keys sta
   const bytes = new Uint8Array([1, 2, 3]).buffer;
   const cipher = await worker.part("encrypt", context, salt, 1, bytes);
   const scope = renditionScopes(context).manifest;
+  expect(renditionScopes(context)).toEqual({
+    manifest: `rendition/${source}/720/${id}/manifest`,
+    parts: `rendition/${source}/720/${id}/parts`,
+  });
   const sealed = await worker.seal(scope, "playlist");
   expect(await worker.open(scope, sealed)).toBe("playlist");
   expect(await worker.part("decrypt", context, salt, 1, cipher)).toEqual(bytes);
@@ -55,5 +59,8 @@ test("manifest and part keys bind source, quality and copy while legacy keys sta
   const legacy = { source, id, height: 0 as const };
   const old = await worker.part("encrypt", id, salt, 1, bytes);
   expect(await worker.part("decrypt", legacy, salt, 1, old)).toEqual(bytes);
-  expect(renditionScopes(legacy).manifest).toBe("playback/" + id);
+  expect(renditionScopes(legacy)).toEqual({
+    manifest: "playback/" + id,
+    parts: "original/" + id,
+  });
 });

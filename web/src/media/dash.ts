@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { playbackDurationsSchema } from "../api/schemas";
+import { MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
 
 const timescale = 1_000_000;
 const opened = z.object({
@@ -33,7 +34,7 @@ function timeline(durations: number[]) {
 
 // Only supply timelines from loadRendition and codecs from its verified init.
 export function buildDash(copies: readonly z.input<typeof opened>[]) {
-  const rows = z.array(opened).min(1).max(4).parse(copies);
+  const rows = z.array(opened).min(1).max(MAX_PLAYBACK_COPIES).parse(copies);
   const ids = rows.map((row) => row.id);
   if (new Set(ids).size !== ids.length) throw Error("중복된 재생 사본");
   const representations: string[] = [];

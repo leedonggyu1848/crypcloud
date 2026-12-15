@@ -1,4 +1,5 @@
 import { serverEncoding } from "../../../media/serverEncoding";
+import { copyHeight } from "../../../shared/playbackQuality";
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import type { UploadRow } from "./uploads";
 
@@ -23,7 +24,7 @@ export async function generateCopies(
   const selected = selectedPlans(row, options);
   if (!selected.length) return [];
   if (!secure) {
-    const heights = selected.map((c) => c.height ?? 0);
+    const heights = selected.map((c) => copyHeight(c.height));
     try {
       const completed = await serverEncoding(source, heights, signal, report);
       return heights.map(

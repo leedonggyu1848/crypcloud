@@ -1,7 +1,7 @@
 import { MAX_PLAYBACK_SEGMENTS } from "../api/playbackLimits";
 import { videoOptions } from "./copyProfile";
 import type { VideoInput } from "./videoInput";
-import { keyframeIntervalUs } from "./renditions";
+import { keyframeIntervalUs, videoBitrateForHeight } from "./renditions";
 import {
   BlobSource,
   CustomSource,
@@ -33,7 +33,11 @@ export type VideoPlan = {
 type Save = (data: ArrayBuffer, index: number) => Promise<void>;
 const interval = keyframeIntervalUs / 1_000_000;
 const audioRate = 128000;
-export const standard = { maxHeight: 720, bitrate: 2500000 };
+const standardHeight = 720;
+export const standard = {
+  maxHeight: standardHeight,
+  bitrate: videoBitrateForHeight(standardHeight),
+};
 class UnsupportedTrack extends Error {}
 const unsupported =
   "이 기기에서 변환 불가 · WebCodecs 지원 브라우저 또는 H.264/AAC MP4를 사용하세요.";

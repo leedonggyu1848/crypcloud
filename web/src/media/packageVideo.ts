@@ -2,7 +2,13 @@ import { report } from "../api/diagnostics";
 import type { VideoInput } from "./videoInput";
 import { wrap, transfer, proxy, type Remote } from "comlink";
 
-import { renditionProfiles, renditionScopes, type Quality } from "./renditions";
+import { copyHeight, qualityHeights } from "../shared/playbackQuality";
+import {
+  renditionProfiles,
+  renditionScopes,
+  videoBitrateForHeight,
+  type Quality,
+} from "./renditions";
 import type { Profile, VideoPlan } from "./transcode";
 import type { SegmentWorker } from "./segment.worker";
 import * as api from "../api/generated/client";
@@ -78,16 +84,14 @@ export type VideoOptions = {
 };
 
 function serverPlans(input: VideoPlan): VideoOptions {
-  const { duration, audio, sourceHeight: h } = input;
-  const bitrate =
-    h <= 360 ? 800000 : h <= 720 ? 2500000 : h <= 1080 ? 5000000 : 12000000;
+  const { duration, audio, sourceHeight } = input;
   const estimate = (rate: number) => ({
     ...input,
     bytes: Math.ceil((duration * (rate + (input.audioBitrate ?? 0))) / 8),
   });
   return {
-    base: estimate(bitrate),
-    qualities: renditionProfiles(h, duration, audio).map(
+    base: estimate(videoBitrateForHeight(sourceHeight)),
+    qualities: renditionProfiles(sourceHeight, duration, audio).map(
       ({ height, videoBitrate }) => ({ height, plan: estimate(videoBitrate) }),
     ),
   };
@@ -126,6 +130,19 @@ function segmentSalt() {
   );
 }
 
+function checkedProfile(plan: VideoPlan, height?: Quality) {
+  if (plan.problem) throw Error(plan.problem);
+  const { profile } = plan;
+  if (
+    height !== undefined &&
+    (!qualityHeights.includes(height) ||
+      profile?.maxHeight !== height ||
+      height > plan.sourceHeight)
+  )
+    throw Error("화질 설정 오류");
+  return profile;
+}
+
 export async function packageVideo(
   file: VideoInput,
   source: string,
@@ -134,10 +151,7 @@ export async function packageVideo(
   plan: VideoPlan,
   height?: Quality,
 ) {
-  if (plan.problem) throw Error(plan.problem);
-  const { profile } = plan;
-  if (height && (profile?.maxHeight !== height || height > plan.sourceHeight))
-    throw Error("화질 설정 오류");
+  const profile = checkedProfile(plan, height);
   const failure = new AbortController();
   const signal = AbortSignal.any([request, failure.signal]);
   let ticket: string | undefined;
@@ -152,7 +166,7 @@ export async function packageVideo(
       );
       if (!id) throw Error("재생 사본 ID 없음");
       ticket = id;
-      const context = { id, source, height: height ?? (0 as const) };
+      const context = { id, source, height: copyHeight(height) };
       signal.throwIfAborted();
       const salt = segmentSalt();
       let writing = Promise.resolve();

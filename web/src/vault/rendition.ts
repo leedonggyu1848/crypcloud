@@ -1,9 +1,9 @@
 import { z } from "zod";
+import { BASE_COPY_HEIGHT, copyHeights } from "../shared/playbackQuality";
 
-// Zero is a listing sentinel only. Never submit it as a requested height.
 export const renditionSchema = z.object({
   id: z.uuid(),
-  height: z.literal([0, 360, 720, 1080]),
+  height: z.literal(copyHeights),
   size: z.int().positive(),
 });
 export type RenditionContext = Pick<
@@ -12,7 +12,7 @@ export type RenditionContext = Pick<
 > & { source: string };
 
 export function renditionScopes({ source, id, height }: RenditionContext) {
-  if (height === 0)
+  if (height === BASE_COPY_HEIGHT)
     return { manifest: "playback/" + id, parts: "original/" + id };
   const scope = `rendition/${source}/${height}/${id}`;
   return { manifest: scope + "/manifest", parts: scope + "/parts" };
