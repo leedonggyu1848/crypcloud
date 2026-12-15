@@ -70,7 +70,7 @@ function Selection(state: HeaderState) {
   const keys = selectableKeys(state);
   const { files, count } = visibleSelection(state);
   return (
-    <div className="actions flex">
+    <div className="actions selection-actions flex">
       <input
         type="checkbox"
         title="전체 선택"

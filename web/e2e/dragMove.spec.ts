@@ -4,7 +4,10 @@ import { z } from "zod";
 import type { Item } from "../src/api/schemas.ts";
 
 test.use({ channel: "chrome" });
-async function fixture(page: Page) {
+async function fixture(
+  page: Page,
+  { extra = 0, trash = false, locked = false } = {},
+) {
   const vaultId = crypto.randomUUID(),
     accountId = crypto.randomUUID();
   const folder = {
@@ -12,21 +15,26 @@ async function fixture(page: Page) {
     name: "대상",
     parentId: null,
     revision: 1,
-    trashed: false,
+    trashed: trash,
   };
-  const files: Item[] = ["one.txt", "two.txt", "stale.txt"].map((name) => ({
+  const files: Item[] = [
+    "one.txt",
+    "two.txt",
+    "stale.txt",
+    ...Array.from({ length: extra }, (_, i) => i + ".txt"),
+  ].map((name) => ({
     id: crypto.randomUUID(),
     name,
     revision: 1,
     version: crypto.randomUUID(),
     folderId: null,
-    mode: "PLAIN",
+    mode: locked ? "ENCRYPTED" : "PLAIN",
     mime: "text/plain",
     modified: new Date().toISOString(),
     size: 1,
     thumbnail: false,
     favorite: false,
-    trashed: null,
+    trashed: trash ? new Date().toISOString() : null,
     playback: null,
   }));
   const writes: string[][] = [];
@@ -119,4 +127,135 @@ test("OS file drops on a folder still open the upload panel", async ({
     .dispatchEvent("drop", { dataTransfer: transfer });
   await expect(page.getByRole("dialog")).toContainText("external.txt");
   expect(writes).toHaveLength(0);
+});
+
+async function bounds(page: Page, selector: string, index = 0) {
+  const box = await page.locator(selector).nth(index).boundingBox();
+  if (!box) throw Error(selector);
+  return box;
+}
+
+async function selectRows(page: Page, from: number, to: number) {
+  const a = await bounds(page, "article", from);
+  const b = await bounds(page, "article", to);
+  await page.mouse.move(a.x - 5, a.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 25, b.y + 20);
+  await expect(page.locator(".selection-box")).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator(".selection-box")).toBeHidden();
+}
+
+test("empty-space drags replace or extend the selection and preserve history", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await fixture(page);
+  const first = await bounds(page, "article");
+  await page.mouse.click(first.x - 5, first.y + 10);
+  await expect(page.getByLabel("전체 선택")).toBeHidden();
+  await selectRows(page, 1, 0);
+  const selected = page.locator(".filename[aria-pressed=true]");
+  await expect(selected).toHaveCount(2);
+  for (const key of ["Control", "Shift", "Meta"]) {
+    await page.keyboard.down(key);
+    await selectRows(page, 2, 2);
+    await page.keyboard.up(key);
+    await expect(selected).toHaveCount(3);
+    await selectRows(page, 0, 1);
+    await expect(selected).toHaveCount(2);
+  }
+  await page.goBack();
+  await expect(page.getByLabel("전체 선택")).toBeHidden();
+  await page.goForward();
+  await expect(selected).toHaveCount(2);
+});
+
+test("grid gaps start selection in just the intersected column", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await fixture(page, { extra: 3 });
+  await page.getByTitle("격자 보기").click();
+  const second = await bounds(page, ".card", 1);
+  const fifth = await bounds(page, ".card", 4);
+  await page.mouse.move(second.x - 5, second.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(fifth.x + 15, fifth.y + 30);
+  await page.mouse.up();
+  await expect(page.locator(".filename[aria-pressed=true]")).toHaveCount(2);
+  for (const index of [1, 4])
+    await expect(page.locator(".filename").nth(index)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+});
+
+test("edge scrolling includes unmounted rows in the selected count", async ({
+  page,
+}) => {
+  await fixture(page, { extra: 95 });
+  const first = await bounds(page, "article");
+  const id = await page
+    .locator("article")
+    .first()
+    .getAttribute("data-drag-file");
+  const original = page.locator(`article[data-drag-file="${id}"] .filename`);
+  await page.mouse.move(first.x - 5, first.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 60, page.viewportSize()!.height - 4);
+  await expect(original).toHaveCount(0, { timeout: 15000 });
+  await page.mouse.up();
+  await expect(
+    page.locator(".filename[aria-pressed=true]").first(),
+  ).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(original).toHaveAttribute("aria-pressed", "true");
+});
+
+test("trash selection can span folders and files", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await fixture(page, { trash: true });
+  await page.getByTitle("휴지통", { exact: true }).click();
+  const folder = await bounds(page, ".dirs > div");
+  const first = await bounds(page, "article");
+  await page.mouse.move(folder.x - 5, folder.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 35, first.y + 20);
+  await page.mouse.up();
+  await expect(page.getByLabel("폴더 선택")).toBeChecked();
+  await expect(page.locator(".filename[aria-pressed=true]")).toHaveCount(1);
+});
+
+test("locked files alone cannot start a selection drag", async ({ page }) => {
+  await fixture(page, { locked: true });
+  const first = await bounds(page, "article");
+  await page.mouse.move(first.x - 5, first.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 50, first.y + 40);
+  await page.mouse.up();
+  await expect(page.getByTitle("선택", { exact: true })).toBeVisible();
+});
+
+test("empty-space context menu and touch long-press remain available", async ({
+  page,
+}) => {
+  await fixture(page);
+  const first = await bounds(page, "article");
+  const x = first.x - 5,
+    y = first.y + 10;
+  await page.mouse.click(x, y, { button: "right" });
+  const menu = page.getByRole("menu", { name: "목록 작업 메뉴" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page.locator(".file-list").dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    isPrimary: true,
+    pointerId: 7,
+    clientX: x,
+    clientY: y,
+  });
+  await expect(menu).toBeVisible();
+  await expect(page.getByLabel("전체 선택")).toBeHidden();
 });

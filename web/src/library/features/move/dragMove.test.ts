@@ -1,14 +1,10 @@
+import { autoScrollStep } from "../../autoScrollStep";
 import { test, expect, vi } from "vitest";
 import type { FileDragEnvironment } from "../../fileDrag";
 import { isInternalFileDrag, FILE_DRAG_TYPE } from "../../fileDrag";
 import type { View } from "../../library";
 import { moveFiles } from "../../../api/generated/client";
-import {
-  autoScrollStep,
-  canDropOnFolder,
-  performDragMove,
-  resolveDragBatch,
-} from "./dragMove";
+import { canDropOnFolder, performDragMove, resolveDragBatch } from "./dragMove";
 vi.mock("../../../api/generated/client", () => ({ moveFiles: vi.fn() }));
 function item(id: string): View {
   return {

@@ -1291,7 +1291,22 @@ details[open] summary {
   width: min(22vw, 220px);
 }
 
+.selection-box {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid var(--mint);
+  background: color-mix(in srgb, var(--mint) 15%, transparent);
+}
+
+/* Keep the rows under the pointer until the first drag ends. */
+.library:has([data-entering-selection="true"]) .selection-actions {
+  display: none;
+}
+
 .file-list {
+  position: relative;
+  margin-inline: -12px;
+  padding-inline: 12px;
   flex: 1;
   min-height: 200px;
   -webkit-touch-callout: none;

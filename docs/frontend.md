@@ -91,6 +91,12 @@ export default menuContributor(
 
 동기화 중 오류가 나면 이전 결과를 읽기 전용으로 유지한다. [검증 기록](../web/src/shared/highWater.ts)은 선택 후 다른 탭에서 파일이 바뀐 경우를 감지한다. [암호화 구조](encryption.md)에 기록의 범위와 한계를 설명한다.
 
+## 마우스로 여러 항목 선택하기
+
+[영역 선택](../web/src/library/useBoxSelection.ts)은 목록 양옆 여백이나 카드 사이에서 마우스 왼쪽 버튼을 누르고 5픽셀 이상 끌면 시작한다. 사각형과 겹치는 파일을 선택하며 휴지통에서는 폴더도 포함한다. Ctrl, ⌘ 또는 Shift를 누른 채 시작하면 기존 선택에 추가한다. 잠금을 해제해야 하는 항목은 건너뛴다.
+
+화면 위아래에서 자동으로 스크롤할 때도 시작점은 목록 안에 고정된다. [가상 목록](../web/src/library/useWindowedRows.ts)과 같은 행 높이, 간격, 열 수로 [겹치는 항목의 순번](../web/src/library/boxSelection.ts)을 계산하므로 화면 밖으로 사라진 행도 선택할 수 있다.
+
 ## 파일을 끌어 이동하기
 
 [이동 기능](../web/src/library/features/move/fileDrag.tsx)은 파일 행의 `data-drag-file`과 폴더·경로 버튼의 `data-drop-folder`를 사용한다. 루트 폴더 ID는 빈 문자열이다. 마우스로 끌 때만 파일 행을 드래그 대상으로 만든다. 폴더와 다운로드 버튼은 끌 수 없다. 터치나 키보드 사용자는 기존 파일 이동 패널을 쓸 수 있다.
