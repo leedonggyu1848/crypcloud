@@ -35,7 +35,7 @@ test("legacy DASH seeks and stops when its session expires", async ({
 }) => {
   const { open, video } = await upload(page);
   await open();
-  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.1);
@@ -70,7 +70,7 @@ test("report HLS fallback and guide download when neither transport is supported
   const { open, video } = await upload(page);
   await useHlsFallback(page);
   await open();
-  await expect(page.getByText("DASH 미지원 · HLS 재생")).toBeVisible();
+  await expect(page.locator('[data-transport="HLS"]')).toBeVisible();
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.1);
@@ -99,7 +99,7 @@ test("retry transient DASH reads without switching transport", async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.1);
-  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   expect(requests).toBe(2);
 });
 
@@ -117,7 +117,7 @@ test("HLS fallback preserves authorization and stale-source failures", async ({
   await page.keyboard.press("Escape");
   await useHlsFallback(page);
   await open();
-  await expect(page.getByText("DASH 미지원 · HLS 재생")).toBeVisible();
+  await expect(page.locator('[data-transport="HLS"]')).toBeVisible();
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0.1);
@@ -246,7 +246,7 @@ test("native DASH decode failure keeps the paused playhead on another quality, t
   });
   await click("decode.mp4");
   await click("MPEG-DASH");
-  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   const player = page.locator(".video-player > video");
   const quality = page.getByRole("combobox", { name: "화질" });
   await expect
@@ -285,7 +285,7 @@ test("native DASH decode failure keeps the paused playhead on another quality, t
   await expect(
     quality.locator('option[value="' + copies[0]!.id + '"]'),
   ).toBeDisabled();
-  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   await fail();
   await expect(page.getByText("이 영상의 재생을 중지했습니다.")).toBeVisible();
   await expect(originalDownload(page)).toBeVisible();

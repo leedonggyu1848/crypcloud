@@ -22,21 +22,9 @@ function describe(v: View | z.infer<typeof schema>[number]) {
 }
 const date = (time: string) => new Date(time).toLocaleString("ko");
 
-function confirmRestore(file: View, v: z.infer<typeof schema>[number]) {
-  const policy =
-    file.mode === v.mode
-      ? "현재 이름을 유지합니다."
-      : "보호 방식이 바뀌므로 선택한 원본의 업로드 이름을 사용합니다.";
+function confirmRestore(v: z.infer<typeof schema>[number]) {
   return window.confirm(
-    [
-      `현재 원본 · ${describe(file)} · ${date(file.modified)} 수정`,
-      `선택한 원본 · ${describe(v)} · ${date(v.replaced)} 교체`,
-      `복원 기한 · ${date(v.expires)}`,
-      "",
-      "현재 원본은 24시간 보관하며 위치와 즐겨찾기는 유지됩니다.",
-      policy,
-      "선택한 버전을 복원할까요?",
-    ].join("\n"),
+    `${date(v.replaced)} 버전으로 복원할까요?\n현재 원본은 24시간 보관됩니다.`,
   );
 }
 export const Details = fileAction(
@@ -59,7 +47,7 @@ export const Details = fileAction(
       refetchInterval: 60000,
     });
     function restore(v: z.infer<typeof schema>[number]) {
-      if (!confirmRestore(file, v)) return;
+      if (!confirmRestore(v)) return;
       void state.run(async (signal) => {
         try {
           await restoreVersion(
@@ -72,10 +60,9 @@ export const Details = fileAction(
           if (cause instanceof ApiError && [404, 409].includes(cause.status)) {
             // The dialog holds the revision selected before the library refresh.
             state.close();
-            throw Error(
-              "이미 복원되었거나 파일이 변경되었을 수 있습니다. 파일 정보를 다시 열어 현재 버전과 만료 여부를 확인하세요.",
-              { cause },
-            );
+            throw Error("파일이 변경되었습니다. 다시 열어 확인하세요.", {
+              cause,
+            });
           }
           throw cause;
         }

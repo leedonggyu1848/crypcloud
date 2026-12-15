@@ -46,11 +46,6 @@ export async function generateCopies(
     ];
   });
   if (secure && signal.aborted)
-    throw Error(
-      [
-        ...messages,
-        "사본 생성을 취소했습니다. 저장한 원본은 다운로드할 수 있습니다.",
-      ].join(" · "),
-    );
+    throw Error([...messages, "사본 생성을 취소했습니다."].join(" · "));
   return messages;
 }

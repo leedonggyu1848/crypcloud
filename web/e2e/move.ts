@@ -62,7 +62,7 @@ export async function verifyMoves(page: Page, origin: string) {
   await search.fill("first");
   await expect(move).toBeDisabled();
   await expect(move).toHaveAccessibleDescription(
-    /선택한 파일 2개가 보이지 않습니다/,
+    /선택한 파일 2개가 숨겨져 있습니다/,
   );
   await search.clear();
   await expect(page.locator('.filename[aria-pressed="true"]')).toHaveCount(3);

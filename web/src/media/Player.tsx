@@ -25,7 +25,7 @@ function failure(
   const message =
     error && (dash || blocked)
       ? (dash ? "" : "스트리밍 중단 · ") + dashMessage(error)
-      : "재생용 사본을 스트리밍할 수 없습니다. 원본을 저장해 다른 플레이어로 열어 보세요.";
+      : "재생용 사본을 재생할 수 없습니다. 원본을 다운로드하세요.";
   return (
     <>
       <p role="alert">{message}</p>
@@ -38,12 +38,6 @@ const supportedHls: StreamFactory = (playback, events) => {
   if (!hls.default.isSupported()) throw new PlaybackError("unsupported");
   return hlsStream(playback, events);
 };
-
-function transportLabel(transport?: "DASH" | "HLS") {
-  return transport === "HLS"
-    ? "DASH 미지원 · HLS 재생"
-    : (transport ?? "DASH 준비 중…");
-}
 
 export default function Player({
   file,
@@ -119,7 +113,7 @@ function usePlayback(
   const fail = useCallback(
     () =>
       setProblem(
-        "원본을 재생할 수 없습니다. 연결과 코덱을 확인하거나 파일 정보의 더보기에서 호환 사본을 생성하세요. 원본을 저장해 다른 플레이어로 열 수도 있습니다.",
+        "원본을 재생할 수 없습니다. 호환 사본을 만들거나 다운로드하세요.",
       ),
     [],
   );
@@ -183,7 +177,7 @@ function Controls({
 }: State & { dash: boolean }) {
   const blocked = view?.error?.fatal;
   return (
-    <div className="flex">
+    <div className="flex" data-transport={dash ? transport : undefined}>
       {copies.length > 0 && !blocked && (
         <label>
           화질{" "}
@@ -210,7 +204,6 @@ function Controls({
         <output>{originalSource ? "원본" : "원본 준비 중…"}</output>
       ) : (
         <>
-          {dash && <output>{transportLabel(transport)}</output>}
           <Status view={view} failed={failed} />
         </>
       )}

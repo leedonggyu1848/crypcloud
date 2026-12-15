@@ -61,10 +61,7 @@ async function poll(source: string, job: string, signal: AbortSignal) {
       ))
         throw error;
       if (attempt === 3)
-        throw Error(
-          "서버 작업이 계속될 수 있습니다. 파일 정보에서 사본을 확인하세요.",
-          { cause: error },
-        );
+        throw Error("서버에서 계속 처리될 수 있습니다.", { cause: error });
       await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
     }
   }

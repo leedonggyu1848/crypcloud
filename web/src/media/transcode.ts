@@ -39,8 +39,7 @@ export const standard = {
   bitrate: videoBitrateForHeight(standardHeight),
 };
 class UnsupportedTrack extends Error {}
-const unsupported =
-  "이 기기에서 변환 불가 · WebCodecs 지원 브라우저 또는 H.264/AAC MP4를 사용하세요.";
+const unsupported = "이 브라우저에서 변환할 수 없습니다.";
 
 function open(file: VideoInput) {
   // Only self-contained files. Never resolve playlists or external resources.
@@ -264,7 +263,7 @@ export async function inspect(
       return {
         ...plan,
         bytes: 0,
-        problem: "재생 시간이 유효하지 않거나 19,999구간을 초과합니다.",
+        problem: "재생 시간이 너무 길거나 올바르지 않습니다.",
       };
     try {
       const segments = timeline(duration).length;

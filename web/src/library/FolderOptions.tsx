@@ -17,11 +17,7 @@ export function Conversion({
     <button
       disabled={busy || !opened}
       onClick={() => {
-        if (
-          window.confirm(
-            `휴지통을 제외한 저장소 전체의 일반 폴더명 ${count}개를 암호화할까요? 이후 이름 확인에는 키가 필요합니다. 파일은 그대로 유지됩니다. 중단 시 완료한 항목은 유지됩니다.`,
-          )
-        )
+        if (window.confirm(`일반 폴더명 ${count}개를 암호화할까요?`))
           void run(async (signal) => {
             await convertFolders(folders, signal, progress);
             notify(`폴더명 ${count}개 전환 완료`);
@@ -46,13 +42,10 @@ export function FolderOption({
           defaultChecked={!!dir?.sealedName}
           disabled={!opened || !!dir?.sealedName || busy}
         />
-        폴더명 암호화 · 파일 보호와 별개
+        폴더명 암호화
       </label>
       {!opened && (
-        <small>
-          일반 폴더명은 서버에 공개됩니다. 암호화 및 보호된 이름 비교는 키
-          관리에서 잠금을 해제하세요.
-        </small>
+        <small>키 잠금을 해제해야 폴더명을 암호화할 수 있습니다.</small>
       )}
     </>
   );

@@ -180,7 +180,7 @@ test("oversized original offers desktop guidance without a save picker", async (
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();
   await button(page, "다운로드").click();
-  await expect(dialog.getByRole("alert")).toContainText("스트리밍 저장");
+  await expect(dialog.getByRole("alert")).toContainText("데스크톱 브라우저");
   // The manifest returns 404 and a second listing confirms retirement.
   let listed = false;
   await page.route("**/versions/*/playback", (route) => {

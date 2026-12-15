@@ -10,7 +10,7 @@ import { isSupportedImageMime } from "../shared/mediaFormat";
 export const TEXT_LIMIT = 100000;
 export const BLOB_LIMIT = 128 * 1024 * 1024;
 export const largeFileHelp =
-  "128 MiB 초과 원본은 스트리밍 저장이 가능한 데스크톱 브라우저에서 파일 정보의 다운로드 버튼으로 저장하세요.";
+  "128 MiB 초과 원본은 데스크톱 브라우저에서 다운로드하세요.";
 export function canStreamSave() {
   return typeof window.showSaveFilePicker === "function";
 }
