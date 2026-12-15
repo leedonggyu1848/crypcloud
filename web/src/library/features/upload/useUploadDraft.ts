@@ -11,6 +11,7 @@ export const uploadFields = [
   "opened",
   "busy",
   "folder",
+  "path",
   "folders",
   "data",
   "enqueue",
@@ -30,11 +31,20 @@ export function useUploadDraft(
   const [uploads, setUploads] = useState(() => rows(initialFiles));
   const [protectFolders, setProtectFolders] = useState(false);
   const [stream, enableStream] = useState(useContext(VideoPreferences).copies);
-  function start(batch: File[]) {
+  function update(next: UploadRow[]) {
     notify("");
-    if (!batch.some((file) => file.webkitRelativePath))
+    if (!next.some(({ file }) => file.webkitRelativePath))
       setProtectFolders(false);
-    setUploads(rows(batch));
+    setUploads(next);
+  }
+  function start(batch: File[]) {
+    update(rows(batch));
+  }
+  function append(batch: File[]) {
+    update([...uploads, ...rows(batch)]);
+  }
+  function remove(index: number) {
+    update(uploads.filter((_, i) => i !== index));
   }
   return {
     uploads,
@@ -44,5 +54,7 @@ export function useUploadDraft(
     stream,
     enableStream,
     start,
+    append,
+    remove,
   };
 }

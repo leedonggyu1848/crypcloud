@@ -1,10 +1,11 @@
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { activeAccount, ApiError } from "../../../api/http";
 import { versions, restoreVersion } from "../../../api/generated/client";
 import { fileAction } from "../../featureProps";
-import { fileSize, size, type View } from "../../library";
+import { fileSize, originalNameNotice, size, type View } from "../../library";
 const schema = z.array(
   z.object({
     id: z.uuid(),
@@ -15,16 +16,17 @@ const schema = z.array(
   }),
 );
 function describe(v: View | z.infer<typeof schema>[number]) {
-  if (v.mode === "PLAIN") return size(v.size) + " · 일반";
+  if (v.mode === "PLAIN") return size(v.size) + " · 비암호화";
   return (
     "암호화 · " + ("display" in v ? fileSize(v) : "저장 크기 " + size(v.size))
   );
 }
 const date = (time: string) => new Date(time).toLocaleString("ko");
 
-function confirmRestore(v: z.infer<typeof schema>[number]) {
+function confirmRestore(file: View, v: z.infer<typeof schema>[number]) {
   return window.confirm(
-    `${date(v.replaced)} 버전으로 복원할까요?\n현재 원본은 24시간 보관됩니다.`,
+    `${date(v.replaced)} 버전으로 복원할까요?\n현재 원본은 24시간 보관됩니다.` +
+      originalNameNotice(file.mode, v.mode),
   );
 }
 export const Details = fileAction(
@@ -47,7 +49,7 @@ export const Details = fileAction(
       refetchInterval: 60000,
     });
     function restore(v: z.infer<typeof schema>[number]) {
-      if (!confirmRestore(v)) return;
+      if (!confirmRestore(file, v)) return;
       void state.run(async (signal) => {
         try {
           await restoreVersion(
@@ -74,7 +76,9 @@ export const Details = fileAction(
         className="more"
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
-        <summary>이전 버전</summary>
+        <summary>
+          이전 버전 <ChevronDown />
+        </summary>
         {error
           ? "버전을 불러올 수 없습니다."
           : !data

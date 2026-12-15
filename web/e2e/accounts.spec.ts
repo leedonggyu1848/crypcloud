@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { verifyMemberLogout } from "./memberSession.ts";
 import { verifyMoves } from "./move.ts";
 import { test, expect, type Page } from "@playwright/test";
@@ -116,10 +117,10 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   await signup(page, name + "b");
   expect((await page.request.get(part)).status()).toBe(404);
   await expect(page.getByText("member.txt")).toHaveCount(0);
-  await page.click("[title=로그아웃]");
+  await accountAction(page, "로그아웃");
   await login(page, "admin");
   expect((await page.request.get(part)).status()).toBe(404);
-  await page.click('[title="관리 콘솔"]');
+  await accountAction(page, "관리 콘솔");
   await expect(page.locator("dl")).toBeVisible();
   await page.setViewportSize({ width: 375, height: 800 });
   await expect
@@ -159,10 +160,13 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   await login(device, name);
   expect((await device.request.get(part)).status()).toBe(200);
   await device.close();
+  await click(page, "계정 목록");
+  await expect(page.getByLabel("아이디 검색")).toHaveValue(name);
+  await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
   await click(page, "관리 이력");
   // Other accounts can write to the shared audit log at the same time.
   await expect(
-    page.getByText("admin → " + name + " · UPDATE · OK", { exact: true }),
+    page.getByText("admin → " + name + " · 계정 변경 · 성공", { exact: true }),
   ).toHaveCount(2);
 });
 
@@ -205,6 +209,7 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await signup(page, "trash-" + randomBytes(5).toString("hex"));
   const press = (name: string) => click(page, name);
   await prepareTrash(page);
+  await press("정렬 및 필터");
   const scope = page.getByLabel("검색 범위");
   const failIndex = () =>
     page.route(
@@ -237,7 +242,7 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await press("3개 휴지통 이동");
   await expect(page.getByRole("alert")).toContainText("이전 검색 결과");
   await expect(page.locator(".filename").first()).toHaveText("z.txt");
-  await page.getByText("내림차순 ↓").click();
+  await page.getByRole("button", { name: "내림차순" }).click();
   await expect(page.locator(".filename").first()).toHaveText("a.txt");
   await expect(page.locator("article")).toHaveCount(3);
   await press("다시 시도");

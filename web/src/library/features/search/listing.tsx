@@ -1,20 +1,36 @@
 import { useMemo, useState, useRef, useEffect } from "react";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { isEditableTarget } from "../../menuContract";
 import { useBrowse, type Listing, type ListingRequest } from "../../useListing";
 import { sortFiles, type Sort } from "./sort";
 import { emptyFilters, filePredicate, type Filters } from "./search";
 import { SearchControls } from "./SearchControls";
 import type { Panel } from "../../library";
 
+function isSearchShortcut(event: KeyboardEvent) {
+  return (
+    event.key === "/" &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !isEditableTarget(event.target)
+  );
+}
+
 function useShortcut(panel?: Panel) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
-      if (input.current?.closest("[hidden]")) return;
-      if (!panel && event.key === "/" && event.target !== input.current) {
-        event.preventDefault();
-        input.current?.focus();
-      }
+      if (
+        panel ||
+        !isSearchShortcut(event) ||
+        input.current?.closest('[hidden], [inert], [aria-hidden="true"]')
+      )
+        return;
+      event.preventDefault();
+      input.current?.focus();
     };
     window.addEventListener("keydown", focus);
     return () => window.removeEventListener("keydown", focus);
@@ -57,6 +73,7 @@ export default function useSearch(request: ListingRequest): Listing {
     items,
     dirs: filtered ? [] : entries.dirs,
     sorting,
+    filtered,
     search,
     query,
     resetFilters: () => setFilters(emptyFilters),
@@ -89,23 +106,47 @@ function searchBox(
   trash: boolean,
   vaultSearch: boolean,
 ) {
+  const label = trash
+    ? "휴지통 검색"
+    : vaultSearch
+      ? "전체 저장소 검색"
+      : "현재 폴더 검색";
   return (
-    <label className="search flex">
+    <search className="search flex">
       <Search />
       <input
         ref={input}
         value={search}
         onChange={(e) => query(e.target.value)}
-        placeholder={
-          trash
-            ? "휴지통 검색"
-            : vaultSearch
-              ? "전체 저장소 검색"
-              : "현재 폴더 검색"
-        }
+        aria-label={label}
+        placeholder={label}
+        aria-keyshortcuts="/"
+        enterKeyHint="search"
+        onKeyDown={(event) => {
+          if (
+            event.key === "Escape" &&
+            !event.nativeEvent.isComposing &&
+            search
+          ) {
+            event.preventDefault();
+            query("");
+          }
+        }}
       />
-      <kbd>/</kbd>
-    </label>
+      {search ? (
+        <button
+          title="검색어 지우기"
+          onClick={() => {
+            query("");
+            input.current?.focus();
+          }}
+        >
+          <X />
+        </button>
+      ) : (
+        <kbd aria-hidden="true">/</kbd>
+      )}
+    </search>
   );
 }
 

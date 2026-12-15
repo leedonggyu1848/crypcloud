@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 // Keep the page scrollbar and native grid layout. Measure the first rendered
 // row so responsive column counts, gaps and multi-select controls stay aligned.
-export function useWindowedRows<T>(values: T[]) {
+export function useWindowedRows(count: number) {
   const ref = useRef<HTMLElement>(null);
   const [range, setRange] = useState({ start: 0, end: 60, top: 0, bottom: 0 });
   useLayoutEffect(() => {
@@ -12,7 +12,7 @@ export function useWindowedRows<T>(values: T[]) {
       const layout = rowLayout(section);
       if (!layout) return;
       const { columns, pitch } = layout;
-      const rows = Math.ceil(values.length / columns);
+      const rows = Math.ceil(count / columns);
       const offset = -layout.top;
       const first = Math.max(
         0,
@@ -51,20 +51,22 @@ export function useWindowedRows<T>(values: T[]) {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [values]);
-  const valid = range.start < values.length && range.end > 0;
+  }, [count]);
+  const valid = range.start < count && range.end > 0;
   return {
     ref,
     style: valid
       ? { paddingTop: range.top, paddingBottom: range.bottom }
       : undefined,
-    visible: valid ? values.slice(range.start, range.end) : values.slice(0, 60),
+    start: valid ? range.start : 0,
+    end: valid ? range.end : 60,
   };
 }
 
 // Section bounds include the virtual padding above unmounted rows.
 export function rowLayout(section: HTMLElement) {
-  const child = section.firstElementChild;
+  // The folder group uses display: contents so folders and files share a grid.
+  const child = section.querySelector("[data-kind]");
   if (!child) return undefined;
   const style = getComputedStyle(section);
   const columns =

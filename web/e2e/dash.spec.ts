@@ -1,3 +1,4 @@
+import { playDash } from "./workspace.ts";
 import { verifySwitchDuringLoad, useHlsFallback } from "./dashSwitch.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
@@ -25,7 +26,7 @@ async function upload(page: Page) {
   await expect(page.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   async function open() {
     await page.getByText("video.mp4", { exact: true }).first().click();
-    await click("MPEG-DASH");
+    await playDash(page);
   }
   return { open, video: page.locator(".video-player > video") };
 }
@@ -145,7 +146,7 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
   const quality = page.getByRole("combobox", { name: "화질" });
   const open = async () => {
     await click("movie.mp4");
-    await click("MPEG-DASH");
+    await playDash(page);
   };
   for (const response of [{ status: 404 }, { body: "bad" }]) {
     await page.route(
@@ -245,7 +246,7 @@ test("native DASH decode failure keeps the paused playhead on another quality, t
     });
   });
   await click("decode.mp4");
-  await click("MPEG-DASH");
+  await playDash(page);
   await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   const player = page.locator(".video-player > video");
   const quality = page.getByRole("combobox", { name: "화질" });

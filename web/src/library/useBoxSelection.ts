@@ -72,16 +72,16 @@ function updateSelection(state: State, drag: Drag) {
     top: bounds.top + box.top,
   };
   const selected = new Set(drag.base);
-  const files = drag.list.querySelector(".rows, .cards");
-  for (const i of hits(files, screen, state.items.length)) {
-    const file = state.items[i]!;
-    if (!state.needsKey(file)) selected.add(fileKey(file));
-  }
-  if (state.trash) {
-    const folders = drag.list.querySelector(".dirs");
-    for (const i of hits(folders, screen, state.dirs.length)) {
-      const dir = state.dirs[i]!;
-      if (!dir.sealedName || state.opened) selected.add(folderKey(dir));
+  const entries = drag.list.querySelector(".rows, .cards");
+  const offset = state.dirs.length;
+  for (const i of hits(entries, screen, offset + state.items.length)) {
+    if (i < offset) {
+      const folder = state.dirs[i]!;
+      if (state.trash && (!folder.sealedName || state.opened))
+        selected.add(folderKey(folder));
+    } else {
+      const file = state.items[i - offset]!;
+      if (!state.needsKey(file)) selected.add(fileKey(file));
     }
   }
   if (!state.multi) state.toggle(true);

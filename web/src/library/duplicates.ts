@@ -27,6 +27,10 @@ export async function hasDuplicate(
   opened: boolean,
   signal: AbortSignal,
 ) {
+  const paths = new Set(
+    files.map((file) => file.webkitRelativePath || file.name),
+  );
+  if (paths.size < files.length) return true;
   for (const [folder, names] of targets(files, root, folders)) {
     for await (const page of filePages(folder, false, signal)) {
       const local = page.filter(

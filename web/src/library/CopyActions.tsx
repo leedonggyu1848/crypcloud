@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
 import { useCopyJobs } from "./copyJobs";
 import { submitSelected, withOriginal } from "./submitCopies";
@@ -14,7 +14,22 @@ type Props = Pick<WorkspaceState, "busy" | "run" | "read"> & {
   item: View;
   locked: boolean;
 };
-export function CopyActions({ locked, item, busy, run, read }: Props) {
+export function CopyActions(props: Props) {
+  const [expanded, expand] = useState(false);
+  return (
+    <details
+      className="copy-management"
+      onToggle={(event) => expand(event.currentTarget.open)}
+    >
+      <summary>
+        재생 사본 관리 <ChevronDown />
+      </summary>
+      {expanded && <CopyList {...props} />}
+    </details>
+  );
+}
+
+function CopyList({ locked, item, busy, run, read }: Props) {
   const [copies, setCopies] = useState<Copy[]>();
   const [failed, fail] = useState(false);
   const jobs = useCopyJobs((state) => state.jobs);

@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { indexFixture } from "./indexFixture.ts";
 import { prepare } from "./prepare.ts";
@@ -111,7 +112,7 @@ test("traversal follows visits, search, selection, panels and admin", async ({
     window.scrollTo(0, 420);
   });
   await expect.poll(() => p.evaluate(() => scrollY)).toBe(420);
-  await button(p, "관리 콘솔").click();
+  await accountAction(p, "관리 콘솔");
   await expect(p.locator(".console")).toBeVisible();
   expect(
     await p.evaluate(() =>
@@ -158,7 +159,7 @@ test("locked folders prompt for keys and history stays private after sign out", 
   await expect(p.getByRole("dialog")).toBeVisible();
   await unlock();
   await expect(p.locator(".path")).toContainText("private-node");
-  await p.getByTitle("로그아웃").click();
+  await accountAction(p, "로그아웃");
   await expect(p.locator("[name=password]")).toBeVisible();
   await p.goBack();
   await expect(p.locator("[name=password]")).toBeVisible();

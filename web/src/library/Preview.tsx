@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from "react";
+import { FileText, Pencil } from "lucide-react";
 import { ActionSlot } from "./ActionSlot";
 import { textFormat } from "./textFormat";
 import { TextContent } from "./TextContent";
@@ -71,11 +72,16 @@ function TextPreview({
     );
   return (
     <>
-      {reason ? (
-        <p>{reason}</p>
-      ) : (
-        filePanel && <button onClick={() => start(true)}>편집</button>
-      )}
+      <div className="flex preview-name">
+        <FileText />
+        <strong>{item.display}</strong>
+        {!reason && filePanel && (
+          <button title="편집" onClick={() => start(true)}>
+            <Pencil />
+          </button>
+        )}
+      </div>
+      {reason && <p>{reason}</p>}
       <TextContent text={source.text} format={format} truncated={truncated} />
     </>
   );

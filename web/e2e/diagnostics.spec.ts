@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { expect, test } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { sample } from "./transcodeFixtures.ts";
@@ -27,7 +28,7 @@ for (const scenario of [
     async ({ page }, info) => {
       test.setTimeout(90000);
       await prepare(page);
-      await page.getByRole("button", { name: "동영상 설정" }).click();
+      await accountAction(page, "동영상 설정");
       await page.getByRole("checkbox", { name: /오류 진단/ }).check();
       await page.keyboard.press("Escape");
       await page.route(/\/segment\.worker-.*\.js$/, async (route) => {

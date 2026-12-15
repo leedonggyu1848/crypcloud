@@ -28,7 +28,7 @@ export const criteria = [
     label: "보호",
     input: [
       { id: "ENCRYPTED", label: "암호화" },
-      { id: "PLAIN", label: "일반" },
+      { id: "PLAIN", label: "비암호화" },
     ],
     compile: (value) => (file) => file.mode === value,
   },
@@ -70,6 +70,27 @@ export type Filters = Record<string, string>;
 export const emptyFilters: Filters = Object.fromEntries(
   criteria.map(({ id }) => [id, ""]),
 );
+
+export function filterProblem(filters: Filters) {
+  const { min, max, since, until } = filters;
+  const invalid = ["min", "max"].filter((key) => {
+    const value = filters[key];
+    return value && (!Number.isSafeInteger(Number(value)) || Number(value) < 0);
+  });
+  if (invalid.length)
+    return { fields: invalid, message: "크기는 0 이상의 정수로 입력하세요." };
+  if (min && max && Number(min) > Number(max))
+    return {
+      fields: ["min", "max"],
+      message: "최대 크기를 최소 크기 이상으로 입력하세요.",
+    };
+  if (since && until && since > until)
+    return {
+      fields: ["since", "until"],
+      message: "수정 종료일을 시작일과 같거나 이후로 선택하세요.",
+    };
+  return undefined;
+}
 
 export function filePredicate(filters: Filters) {
   const tests = criteria.flatMap(({ id, compile }) => {

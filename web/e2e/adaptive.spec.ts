@@ -1,3 +1,4 @@
+import { playDash } from "./workspace.ts";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { setTimeout as delay } from "node:timers/promises";
 import { encodeFixture, setup, upload } from "./renditionFixtures.ts";
@@ -44,7 +45,8 @@ async function verifyAdaptive(
     );
   const open = async () => {
     await click("adaptive.mp4");
-    await click(transport);
+    if (transport === "MPEG-DASH") await playDash(page);
+    else await click(transport);
   };
 
   // Fetch real ciphertext from the packaged server before delaying delivery.

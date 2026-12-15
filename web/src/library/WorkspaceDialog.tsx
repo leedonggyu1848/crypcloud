@@ -6,21 +6,22 @@ import { ActionSlot } from "./ActionSlot";
 import { panelEntries, panelTitle } from "./panels";
 import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   X,
+  ArrowLeft,
   Trash2,
   Play,
   Eye,
-  Ellipsis,
+  ChevronDown,
   Pencil,
-  File,
   Folder,
 } from "lucide-react";
 import KeyPanel from "../vault/KeyPanel";
 
 import { fileSize } from "./library";
+import { category } from "./sections";
 import { trashFile } from "./libraryActions";
 
 import { Preview } from "./Preview";
@@ -38,17 +39,17 @@ function DashAction({
   );
 }
 function FileActions(state: DialogState) {
-  const { item, busy, run, open, folders, needsKey } = state;
+  const { item, busy, run, open, path, needsKey } = state;
   const [editing, setEditing] = useState(() => state.dialogSection === "edit");
-  const [more, setMore] = useState(false);
   if (!item) return null;
 
   const video = isVideoItem(item);
+  const { icon: Icon, id } = category(item);
 
   return (
     <>
-      <div className="file-summary">
-        <File />
+      <div className="file-summary" data-kind={id}>
+        <Icon />
         <div>
           <strong>{item.display}</strong>
           <div className="flex">
@@ -73,27 +74,23 @@ function FileActions(state: DialogState) {
           <Pencil />
         </button>
       </div>
-      <DashAction {...state} />
       <ActionSlot name="Help" file={item} />
       {editing ? (
         <Editor {...state} />
       ) : (
         <div className="flex location">
           <Folder />
-          {folders.find((f) => f.id === item.folderId)?.name || "내 저장소"}
+          {path(item.folderId)}
         </div>
       )}
       <ActionSlot name="Details" file={item} />
-      <details
-        className="more"
-        onToggle={(event) => setMore(event.currentTarget.open)}
-      >
+      <details className="more">
         <summary>
-          <Ellipsis />
-          더보기
+          더보기 <ChevronDown />
         </summary>
+        <DashAction {...state} />
         <ActionSlot name="More" file={item} />
-        {more && video && (
+        {video && (
           <CopyActions
             locked={needsKey(item)}
             key={item.version}
@@ -127,6 +124,107 @@ function dialogTitle({
       : "미리보기"
     : panel && panelTitle(panel, !!item);
 }
+function useDialogFocus() {
+  const opener = useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus(event: Event) {
+      const active = document.activeElement;
+      opener.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
+      if (!(event.currentTarget instanceof HTMLElement)) return;
+      const input = event.currentTarget.querySelector<HTMLElement>(
+        '[data-initial-focus="true"]:enabled',
+      );
+      if (input) {
+        event.preventDefault();
+        input.focus();
+      }
+    },
+    onCloseAutoFocus(event: Event) {
+      event.preventDefault();
+      const target = opener.current;
+      opener.current = null;
+      if (target?.isConnected && !target.matches(":disabled")) {
+        target.focus({ preventScroll: true });
+      } else {
+        document
+          .querySelector<HTMLElement>(".file-list")
+          ?.focus({ preventScroll: true });
+      }
+    },
+  };
+}
+
+function Keys(state: DialogState) {
+  const {
+    account,
+    data,
+    busy,
+    notify,
+    run,
+    read,
+    resumePanel,
+    setOpened,
+    resumeDialog,
+  } = state;
+  if (!data)
+    return (
+      <output>
+        {state.error
+          ? "목록을 다시 불러온 후 키를 관리할 수 있습니다."
+          : "키 정보를 불러오는 중…"}
+      </output>
+    );
+  return (
+    <KeyPanel
+      key={JSON.stringify([account, data.vaultId])}
+      account={account}
+      notify={notify}
+      busy={busy}
+      data={data}
+      run={run}
+      read={read}
+      resume={!!resumePanel}
+      onUnlock={() => {
+        setOpened(true);
+        resumeDialog();
+      }}
+    />
+  );
+}
+
+function returnToDraft(state: DialogState) {
+  state.notify("");
+  state.resumeDialog();
+}
+
+function DialogHeading(state: DialogState) {
+  return (
+    <div className="modal-heading">
+      {state.resumePanel && (
+        <button
+          disabled={state.busy}
+          title={panelTitle(state.resumePanel, !!state.item) + "로 돌아가기"}
+          onClick={() => returnToDraft(state)}
+        >
+          <ArrowLeft />
+        </button>
+      )}
+      <Dialog.Title>
+        {dialogTitle(state)}
+        {state.panel === "preview" && !state.preview?.source && state.item && (
+          <span title={state.item.display}>{state.item.display}</span>
+        )}
+      </Dialog.Title>
+      <Dialog.Close disabled={state.busy} title="닫기">
+        <X />
+      </Dialog.Close>
+    </div>
+  );
+}
+
 export function WorkspaceDialog({
   state,
   status,
@@ -134,17 +232,8 @@ export function WorkspaceDialog({
   state: DialogState;
   status: ReactNode;
 }) {
-  const {
-    panel,
-    busy,
-    close,
-    notify,
-    data,
-    run,
-    resumePanel,
-    setOpened,
-    resumeAfterUnlock,
-  } = state;
+  const { panel, busy, close, notify } = state;
+  const focus = useDialogFocus();
   return (
     <Dialog.Root
       open={!!panel}
@@ -160,28 +249,17 @@ export function WorkspaceDialog({
         <Dialog.Content
           aria-describedby={state.warning ? "metadata-warning" : undefined}
           className="box modal"
+          onEscapeKeyDown={(event) => {
+            if (state.resumePanel && !busy) {
+              event.preventDefault();
+              returnToDraft(state);
+            }
+          }}
+          {...focus}
         >
-          <Dialog.Title>{dialogTitle(state)}</Dialog.Title>
-          <Dialog.Close disabled={busy} title="닫기">
-            <X />
-          </Dialog.Close>
+          <DialogHeading {...state} />
           {state.warning && status}
-          {panel === "keys" && data && (
-            <KeyPanel
-              key={JSON.stringify([state.account, data.vaultId])}
-              account={state.account}
-              notify={notify}
-              busy={busy}
-              data={data}
-              run={run}
-              read={state.read}
-              resume={!!resumePanel}
-              onUnlock={() => {
-                setOpened(true);
-                resumeAfterUnlock();
-              }}
-            />
-          )}
+          {panel === "keys" && <Keys {...state} />}
           <PanelActions {...state} />
           {panel === "preview" && !state.warning && itemCanOpen(state) && (
             <Preview key={state.item?.version} {...state} />

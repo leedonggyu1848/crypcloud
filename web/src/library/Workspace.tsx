@@ -11,11 +11,10 @@ import {
 } from "./viewProps";
 import { FeatureProvider, featureProps } from "./featureProps";
 import { MotionConfig } from "motion/react";
-import { Layers, PanelLeft, Lock, KeyRound, LogOut, X } from "lucide-react";
+import { X } from "lucide-react";
+import { Sidebar } from "./Sidebar";
 import { usePercent } from "./useOperation";
 import { useWorkspace, type WorkspaceState } from "./useWorkspace";
-import { sections, trashSection } from "./sections";
-import { useLayout } from "./library";
 import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
@@ -43,68 +42,6 @@ function useRemoteLock(state: WorkspaceState) {
   }, [account, vault]);
 }
 
-function Sidebar({
-  admin,
-  settings,
-  ...state
-}: { admin: boolean; settings: React.ReactNode } & ReturnType<
-  typeof sidebarProps
->) {
-  const { compact, filter, nav, folder, busy } = state;
-  return (
-    <>
-      {" "}
-      <aside>
-        <h1>
-          <Layers />
-          <span>CrypCloud</span>
-          <button
-            title="사이드바 전환"
-            aria-expanded={!compact}
-            onClick={() => useLayout.setState({ compact: !compact })}
-          >
-            <PanelLeft />
-          </button>
-        </h1>
-        <nav>
-          {sections.map((section) => {
-            const { icon: Icon, title, id } = section;
-            return (
-              <button
-                key={id}
-                title={title}
-                aria-label={title}
-                className={id === filter.id ? "active" : ""}
-                onClick={() =>
-                  nav(id === trashSection.id ? "" : folder, section)
-                }
-              >
-                <Icon />
-                <span>{title}</span>
-              </button>
-            );
-          })}
-          {admin && (
-            <button
-              disabled={busy}
-              title="관리 콘솔"
-              onClick={() => {
-                if (state.uploadQueue.hasJobs())
-                  window.open("#admin", "_blank", "noopener");
-                else location.hash = "admin";
-              }}
-            >
-              <Layers />
-              <span>관리 콘솔</span>
-            </button>
-          )}
-        </nav>
-        <SessionButtons {...state} settings={settings} />
-      </aside>
-    </>
-  );
-}
-
 function Status({
   busy,
   control,
@@ -125,7 +62,7 @@ function Status({
     );
   const status = busy ? (
     <div className="notice">
-      <progress max="1" value={percent} />
+      <progress aria-label="작업 진행률" max="1" value={percent || undefined} />
       <button title="취소" onClick={() => control.current.abort()}>
         <X />
       </button>
@@ -178,7 +115,7 @@ export default function Workspace({
             className={"workspace " + (compact ? "compact" : "")}
           >
             <Sidebar
-              settings={prefs.settings}
+              preferences={prefs}
               admin={admin}
               {...sidebarProps(state)}
             />{" "}
@@ -197,9 +134,7 @@ export default function Workspace({
                   openFiles([...e.dataTransfer.files]);
               }}
             >
-              {error && !state.warning && (
-                <p role="alert">목록을 불러올 수 없습니다.</p>
-              )}
+              {error && !state.warning && <LoadError {...state} />}
               {drag.preview}
               <LibraryHeader {...headerProps(state)} />
               {!panel && status}
@@ -219,58 +154,17 @@ export default function Workspace({
     </MotionConfig>
   );
 }
-function SessionButtons({
-  settings,
+function LoadError({
   busy,
-  opened,
-  setOpened,
-  mark,
-  query,
-  notify,
-  close,
-  show,
-  control,
-  logout,
-}: Pick<
-  WorkspaceState,
-  | "busy"
-  | "opened"
-  | "setOpened"
-  | "mark"
-  | "query"
-  | "notify"
-  | "close"
-  | "show"
-  | "control"
-  | "logout"
-> & { settings: React.ReactNode }) {
+  isFetching,
+  refetch,
+}: Pick<WorkspaceState, "busy" | "isFetching" | "refetch">) {
   return (
-    <section>
-      {settings}
-      <button
-        disabled={busy}
-        title={opened ? "키 잠금" : "키 관리"}
-        onClick={() => {
-          if (opened) {
-            setOpened(false);
-            mark(new Set());
-            query("");
-            notify("");
-            close();
-          } else show("keys");
-        }}
-      >
-        {opened ? <Lock /> : <KeyRound />}
+    <div className="notice" role="alert">
+      목록을 불러올 수 없습니다.
+      <button disabled={busy || isFetching} onClick={() => void refetch()}>
+        다시 시도
       </button>
-      <button
-        title="로그아웃"
-        onClick={() => {
-          control.current.abort();
-          void logout().catch(() => location.reload());
-        }}
-      >
-        <LogOut />
-      </button>
-    </section>
+    </div>
   );
 }

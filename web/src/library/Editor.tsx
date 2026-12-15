@@ -93,38 +93,24 @@ function DeleteFolder(state: Pick<WorkspaceState, "dir" | "run" | "busy">) {
   );
 }
 
-function useEditorFocus(
-  dialogSection: WorkspaceState["dialogSection"],
-  locked: boolean,
-) {
-  const titleRef = useRef<HTMLInputElement>(null);
-  const locationRef = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
-    if (dialogSection === "location") locationRef.current?.focus();
-    else if (dialogSection === "edit" && !locked) titleRef.current?.focus();
-  }, [dialogSection, locked]);
-  return { titleRef, locationRef };
-}
-
-export function Editor(
-  state: Pick<
-    WorkspaceState,
-    | "run"
-    | "item"
-    | "dir"
-    | "folder"
-    | "folders"
-    | "nav"
-    | "path"
-    | "opened"
-    | "busy"
-    | "progress"
-    | "notify"
-    | "panel"
-    | "dialogSection"
-    | "needsKey"
-  >,
-) {
+type EditorState = Pick<
+  WorkspaceState,
+  | "run"
+  | "item"
+  | "dir"
+  | "folder"
+  | "folders"
+  | "nav"
+  | "path"
+  | "opened"
+  | "busy"
+  | "progress"
+  | "notify"
+  | "panel"
+  | "dialogSection"
+  | "needsKey"
+>;
+export function Editor(state: EditorState) {
   const { panel, dir, item, folder, folders, busy, needsKey, dialogSection } =
     state;
   const { parent, locked, name, maxLength } = fieldsFor({
@@ -133,7 +119,11 @@ export function Editor(
     folder,
     needsKey,
   });
-  const { titleRef, locationRef } = useEditorFocus(dialogSection, locked);
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // The inline file editor can open inside an already focused dialog.
+    if (panel === "file" && !dialogSection) titleRef.current?.focus();
+  }, [panel, dialogSection]);
 
   const isEdit = !!dir || panel === "file";
 
@@ -152,8 +142,17 @@ export function Editor(
             이름
             <input
               ref={titleRef}
+              data-initial-focus={dialogSection !== "location"}
               name="title"
               required
+              onChange={(event) => {
+                const input = event.currentTarget;
+                input.setCustomValidity(
+                  input.value && !input.value.trim()
+                    ? "공백 이외의 문자를 입력하세요."
+                    : "",
+                );
+              }}
               maxLength={maxLength}
               disabled={locked}
               defaultValue={name}
@@ -163,7 +162,11 @@ export function Editor(
           {isEdit && (
             <label>
               위치
-              <select ref={locationRef} name="location" defaultValue={parent}>
+              <select
+                data-initial-focus={dialogSection === "location"}
+                name="location"
+                defaultValue={parent}
+              >
                 <option value="">내 저장소</option>
                 {folderTargets(folders, dir).map((f) => (
                   <option key={f.id} value={f.id}>

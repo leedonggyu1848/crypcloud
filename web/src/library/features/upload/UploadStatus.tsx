@@ -1,16 +1,37 @@
 import { CopyProgress } from "../../CopyProgress";
 import { useEffect } from "react";
 import { useStore } from "zustand";
-import { X, Upload } from "lucide-react";
+import { X, Upload, CircleCheck } from "lucide-react";
 import { useWarnOnLeave } from "../../useWarnOnLeave";
 import type { Queue } from "./queue";
-import { ProtectionRow } from "./Protection";
+import { UploadResult } from "./Protection";
+import type { UploadRow } from "./uploads";
 
 const labels = {
   queued: "업로드 대기",
-  failed: "업로드 실패",
   running: "업로드 중",
 };
+function JobLabel({
+  state,
+  files,
+}: {
+  state: keyof typeof labels | "failed";
+  files: UploadRow[];
+}) {
+  if (state === "failed")
+    return <strong className="danger">업로드 실패</strong>;
+  return (
+    <>
+      <Upload />
+      <span className="truncate" title={files[0]?.file.name}>
+        {labels[state]}
+        {files.length > 0 && " · " + files[0]?.file.name}
+        {files.length > 1 && " 외 " + (files.length - 1) + "개"}
+      </span>
+    </>
+  );
+}
+
 export function UploadStatus({ queue }: { queue: Queue }) {
   const { jobs, message, completed } = useStore(queue.store);
   const active = jobs.some((job) => job.state !== "failed");
@@ -29,12 +50,8 @@ export function UploadStatus({ queue }: { queue: Queue }) {
         const files = batch.uploads.filter((r) => r.status !== "저장 완료");
         return (
           <div key={i}>
-            <div className="flex">
-              <Upload />
-              <span className="truncate">
-                {labels[state]} · {files[0]?.file.name}
-                {files.length > 1 && " 외 " + (files.length - 1) + "개"}
-              </span>
+            <div className="upload-progress flex">
+              <JobLabel files={files} state={state} />
               {state === "running" && <UploadProgress progress={progress} />}
               {state === "failed" && (
                 <button onClick={() => queue.retry(job)}>
@@ -56,18 +73,14 @@ export function UploadStatus({ queue }: { queue: Queue }) {
             </div>
             {state === "running" && <CopyProgress rows={job.activities} />}
             {error && (
-              <div role="alert">
-                {error}
-                {batch.uploads.map((row, index) => (
-                  <ProtectionRow
-                    key={index}
-                    row={row}
-                    busy
-                    offer={false}
-                    change={() => {}}
-                  />
-                ))}
-              </div>
+              <>
+                <div role="alert">{error}</div>
+                <ul className="upload-report">
+                  {batch.uploads.map((row, index) => (
+                    <UploadResult key={index} row={row} />
+                  ))}
+                </ul>
+              </>
             )}
           </div>
         );
@@ -96,7 +109,10 @@ function Completed({ queue, count }: { queue: Queue; count: number }) {
     return () => clearTimeout(timer);
   }, [queue]);
   return (
-    <output className="upload-status block">파일 {count}개 업로드 완료</output>
+    <output className="upload-status flex">
+      <CircleCheck />
+      파일 {count}개 업로드 완료
+    </output>
   );
 }
 

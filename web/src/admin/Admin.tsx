@@ -1,3 +1,8 @@
+import { HardDrive, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import { size } from "../shared/size";
+import { Pagination } from "./Pagination";
+import { RangeControls } from "./RangeControls";
+import { period, timestamp, rangeProblem } from "./dates";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,9 +15,6 @@ import {
 } from "../api/generated/client";
 import Accounts from "./Accounts";
 import "./admin.css";
-const date = (back = 0) =>
-  new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
-const period = (n: number) => ({ from: date(n - 1), to: date() });
 type Props = {
   returnToWorkspace: boolean;
   self: string;
@@ -23,73 +25,61 @@ export default function Admin({ self, logout, returnToWorkspace }: Props) {
   const [id, open] = useState("");
   const [range, change] = useState(period(7));
   const client = useQueryClient();
+  const problem = rangeProblem(range);
   function go(next: string) {
     select(next);
     open("");
   }
   return (
     <main className="console">
-      <div className="tools">
-        <h1>CrypCloud · 관리 콘솔</h1>
+      <div className="tools console-heading">
+        <h1>
+          <ShieldCheck />
+          관리 콘솔
+        </h1>
         <ReturnLink visited={returnToWorkspace} />
-        <button onClick={logout}>로그아웃</button>
+        <button title="로그아웃" onClick={logout}>
+          <LogOut />
+        </button>
       </div>
-      <div className="tools">
+      <div className="tools console-tabs">
         {["개요", "계정", "관리 이력"].map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
+          <button
+            key={t}
+            aria-pressed={(id ? "계정" : tab) === t}
+            onClick={() => go(t)}
+          >
             {t}
           </button>
         ))}
         <button
+          className="ml-auto"
+          title="새로고침"
           onClick={() => client.invalidateQueries({ queryKey: ["admin"] })}
         >
-          새로고침
+          <RefreshCw />
         </button>
       </div>
       {tab === "관리 이력" ? (
         <History />
       ) : (
         <>
-          <div className="tools">
-            {[7, 30].map((n) => (
-              <button key={n} onClick={() => change(period(n))}>
-                최근 {n}일
-              </button>
-            ))}
-            <label>
-              시작일
-              <input
-                type="date"
-                max={range.to}
-                value={range.from}
-                onChange={(e) => change({ ...range, from: e.target.value })}
-              />
-            </label>
-            <label>
-              종료일
-              <input
-                type="date"
-                min={range.from}
-                max={date()}
-                value={range.to}
-                onChange={(e) => change({ ...range, to: e.target.value })}
-              />
-            </label>
-            <small>UTC · 최대 366일</small>
-          </div>
-          {tab === "개요" && <Report range={range} id="" />}
+          <RangeControls range={range} change={change} invalid={!!problem} />
+          {problem && (
+            <p role="alert" id="range-error">
+              {problem}
+            </p>
+          )}
+          {!problem && !id && tab === "개요" && <Report range={range} id="" />}
           <Accounts
             key={tab}
             overview={tab === "개요"}
             range={range}
             id={id}
             self={self}
-            open={(next) => {
-              select("계정");
-              open(next);
-            }}
+            open={open}
           />
-          {id && <Report range={range} id={id} />}
+          {!problem && id && <Report range={range} id={id} />}
         </>
       )}
     </main>
@@ -119,18 +109,19 @@ function Metrics({ summary: s }: { summary: Summary }) {
     ["현재 정지", c.suspended + "명"],
     [
       "현재 저장량",
-      c.used!.toLocaleString() + " / " + c.capacity!.toLocaleString() + " B",
+      [size(c.used!), size(c.capacity!)]
+        .map((value) => value.replace(" ", "\u00a0"))
+        .join(" / "),
     ],
     ["현재 파일", c.files + "개"],
     ["기간 가입", s.signups + "명"],
     ["원본 완료", s.uploads + "건"],
-    ["기간 전송", s.transferred!.toLocaleString() + " B"],
+    ["기간 전송", size(s.transferred!)],
   ];
   return (
     <>
       <p>
-        기준 {new Date(s.asOf!).toISOString()} · 수집 시작{" "}
-        {new Date(s.started!).toISOString()}
+        기준 {timestamp(s.asOf)} · 수집 시작 {timestamp(s.started)} (UTC)
       </p>
       <dl>
         {metrics.map(([label, value]) => (
@@ -147,102 +138,152 @@ function Trends({ days }: { days: Day[] }) {
   const series = [
     ["signups", "가입"],
     ["active", "활동"],
-    ["transferred", "전송 B"],
+    ["transferred", "전송"],
   ] as const;
   if (!days.some((d) => d.collected)) return <p>미수집 기간입니다.</p>;
   return (
     <>
       <h2>일별 추이</h2>
-      {series.map(([key, label]) => {
-        const max = Math.max(1, ...days.map((d) => d[key]!));
-        return (
-          <div key={key} aria-hidden="true">
-            {label}
-            <div className="bars">
-              {days.map((d) => (
-                <span
-                  key={d.date}
-                  title={d.date + " · " + d[key]}
-                  style={{ height: (100 * d[key]!) / max + "%" }}
-                />
-              ))}
-            </div>
-          </div>
-        );
-      })}
-      <div className="scroll">
-        <table>
-          <caption>일별 집계 (UTC)</caption>
-          <thead>
-            <tr>
-              <th>날짜</th>
-              <th>가입</th>
-              <th>활동</th>
-              <th>원본 완료</th>
-              <th>전송 B</th>
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((d) => (
-              <tr key={d.date}>
-                <th>{d.date}</th>
-                {d.collected ? (
-                  <>
-                    <td>{d.signups}</td>
-                    <td>{d.active}</td>
-                    <td>{d.uploads}</td>
-                    <td>{d.transferred}</td>
-                  </>
-                ) : (
-                  <td colSpan={4}>미수집</td>
+      <div className="trends">
+        {series.map(([key, label]) => {
+          const max = Math.max(...days.map((d) => d[key]!));
+          return (
+            <div key={key} aria-hidden="true">
+              <div className="flex">
+                {label}
+                <small className="ml-auto">
+                  최대{" "}
+                  {key === "transferred" ? size(max) : max.toLocaleString()}
+                </small>
+              </div>
+              <div className="bars">
+                {days.map((d) => (
+                  <span
+                    key={d.date}
+                    title={
+                      d.date +
+                      " · " +
+                      (d.collected
+                        ? d[key] + (key === "transferred" ? " B" : "")
+                        : "미수집")
+                    }
+                    className={d.collected ? undefined : "uncollected"}
+                    style={
+                      d.collected
+                        ? { height: (100 * d[key]!) / Math.max(1, max) + "%" }
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+              <div className="flex">
+                <small>{days[0]?.date}</small>
+                {days.length > 1 && (
+                  <small className="ml-auto">{days.at(-1)?.date}</small>
                 )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </div>
+            </div>
+          );
+        })}
       </div>
+      <DailyTotals days={days} />
     </>
   );
 }
+function DailyTotals({ days }: { days: Day[] }) {
+  return (
+    <div className="scroll">
+      <table>
+        <caption>일별 집계 (UTC)</caption>
+        <thead>
+          <tr>
+            <th>날짜</th>
+            <th>가입</th>
+            <th>활동</th>
+            <th>원본 완료</th>
+            <th>전송 B</th>
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.date}>
+              <th>{d.date}</th>
+              {d.collected ? (
+                <>
+                  <td>{d.signups}</td>
+                  <td>{d.active}</td>
+                  <td>{d.uploads}</td>
+                  <td>{d.transferred!.toLocaleString()}</td>
+                </>
+              ) : (
+                <td colSpan={4}>미수집</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+const auditLabels: Record<string, string> = {
+  UPDATE: "계정 변경",
+  REVOKE: "세션 종료",
+  OK: "성공",
+  CONFLICT: "충돌",
+  DENIED: "거절",
+};
+function auditState(value = "") {
+  return value
+    .replace("ACTIVE", "정상")
+    .replace("SUSPENDED", "정지")
+    .replace("default", "기본 한도");
+}
+
 function History() {
   const [page, set] = useState(0);
   const { data, isError } = useQuery({
     queryKey: ["admin", "audit", page],
     queryFn: ({ signal }) => audit({ page }, { signal }),
   });
-  if (isError) return <p role="alert">이력 조회 실패 · 새로고침하세요.</p>;
-  if (!data) return <p>이력 불러오는 중…</p>;
   return (
     <section>
-      <h2>관리 이력</h2>
-      {!data.length && <p>이력이 없습니다.</p>}
-      {data.map((a, i) => (
+      <h2 tabIndex={-1}>관리 이력</h2>
+      {isError ? (
+        <p role="alert">이력 조회 실패 · 새로고침하세요.</p>
+      ) : !data ? (
+        <p>이력 불러오는 중…</p>
+      ) : (
+        !data.length && <p>이력이 없습니다.</p>
+      )}
+      {data?.map((a, i) => (
         <article key={a.time + "-" + i}>
-          <strong>
-            {a.actor} → {a.target} · {a.action} · {a.result}
+          <strong title={a.action + " · " + a.result}>
+            {a.actor} → {a.target} · {auditLabels[a.action!] ?? a.action} ·{" "}
+            {auditLabels[a.result!] ?? a.result}
           </strong>
           <p>
-            {a.time} · {a.reason}
+            {timestamp(a.time)} UTC · {a.reason}
           </p>
-          {a.before} → {a.after}
+          <span title={a.before + " → " + a.after}>
+            {auditState(a.before)} → {auditState(a.after)}
+          </span>
         </article>
       ))}
-      <div className="tools">
-        <button disabled={!page} onClick={() => set(page - 1)}>
-          이전
-        </button>
-        <button disabled={data.length < 25} onClick={() => set(page + 1)}>
-          다음
-        </button>
-      </div>
+      <Pagination page={page} count={data?.length} change={set} />
     </section>
   );
 }
 
 function ReturnLink({ visited }: { visited: boolean }) {
   return visited ? (
-    <button onClick={() => history.back()}>내 저장소</button>
+    <button title="내 저장소" onClick={() => history.back()}>
+      <HardDrive />
+      <span>내 저장소</span>
+    </button>
   ) : (
-    <a href="/">내 저장소</a>
+    <a href="/" title="내 저장소">
+      <HardDrive />
+      <span>내 저장소</span>
+    </a>
   );
 }

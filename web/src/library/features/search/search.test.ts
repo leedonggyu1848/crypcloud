@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { emptyFilters, filePredicate } from "./search";
+import { emptyFilters, filePredicate, filterProblem } from "./search";
 import type { Item } from "../../../api/schemas";
 
 test("combine inclusive local modification days, byte bounds, type and protection", () => {
@@ -41,4 +41,24 @@ test("combine inclusive local modification days, byte bounds, type and protectio
     expect(matches({ ...file, ...patch })).toBe(false);
     expect(filePredicate(emptyFilters)({ ...file, ...patch })).toBe(true);
   }
+});
+
+test("range errors distinguish impossible filters from an empty result", () => {
+  expect(
+    filterProblem({
+      min: "0",
+      max: "0",
+      since: "2026-01-01",
+      until: "2026-01-01",
+    }),
+  ).toBeUndefined();
+  expect(filterProblem({ min: "-1" })?.fields).toEqual(["min"]);
+  expect(filterProblem({ max: "1.5" })?.message).toContain("정수");
+  expect(filterProblem({ min: "100", max: "20" })?.fields).toEqual([
+    "min",
+    "max",
+  ]);
+  expect(
+    filterProblem({ since: "2026-01-02", until: "2026-01-01" })?.message,
+  ).toContain("종료일");
 });

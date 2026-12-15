@@ -49,6 +49,7 @@ test("folder protection, mixed siblings, paths, local and global search", async 
   await expect(p.locator(".dirs")).toContainText("private-import");
   await p.locator(".search input").fill("private-import");
   await expect(p.locator(".dirs")).toContainText("private-import");
+  await click(p, "정렬 및 필터");
   await p.getByLabel("검색 범위").selectOption("vault");
   await expect(p.locator(".dirs .location")).toContainText("private-node");
   await p.locator(".search input").fill("private-display");
@@ -217,6 +218,10 @@ test("locked plain import asks for the key before any writes and resumes the sel
     await row.selectOption("plain");
   await expect(p.getByRole("alert")).toContainText("폴더명을 비교");
   await expect(p.getByRole("button", { name: "2개 업로드" })).toHaveCount(0);
+  await click(p, "키 잠금 해제");
+  await click(p, "업로드로 돌아가기");
+  await expect(p.locator(".upload-row select")).toHaveCount(2);
+  await expect(p.locator(".upload-row select").first()).toHaveValue("plain");
   await click(p, "키 잠금 해제");
   await unlock();
   await expect(p.getByRole("alert")).toHaveCount(0);

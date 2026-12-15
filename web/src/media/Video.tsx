@@ -126,7 +126,7 @@ export default function Video({
           }}
         />
       )}
-      <div className="flex">
+      <div className="flex playback-controls">
         <button aria-label={playing ? "일시정지" : "재생"} onClick={toggle}>
           {playing ? <Pause /> : <Play />}
         </button>

@@ -35,8 +35,16 @@ export default function KeyPanel(props: Props) {
       <p className="warning">
         키 분실 시 암호화 파일과 보호된 폴더명을 복구할 수 없습니다.
       </p>
+      {created && (
+        <output>
+          내려받은 키 파일을 안전한 곳에 보관한 뒤 같은 파일을 선택해
+          등록하세요. 생성할 때 비밀번호를 설정했다면 다시 입력하세요.
+        </output>
+      )}
       <label>
-        키 파일 비밀번호 · 선택
+        {created || data.keyCheck
+          ? "키 파일 비밀번호"
+          : "키 파일 비밀번호 · 선택"}
         <input
           type="password"
           autoComplete="off"
