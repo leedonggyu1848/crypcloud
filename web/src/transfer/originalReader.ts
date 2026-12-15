@@ -4,6 +4,8 @@ import { openManifest } from "../vault/original";
 import type { Item } from "../api/schemas";
 
 import { CHUNK, readPart } from "./parts";
+import { verifiedRanges } from "./verifiedRanges";
+
 export async function reader(item: Item, signal: AbortSignal) {
   const { version, mode } = item;
   const size = item.storedSize ?? item.size;
@@ -30,8 +32,6 @@ export async function reader(item: Item, signal: AbortSignal) {
   };
 }
 
-// Cache only verified plaintext in the owning tab. Never transfer a cache
-// entry directly: a transferred ArrayBuffer becomes detached.
 export async function originalBytes(item: Item, signal: AbortSignal) {
   return rangeReader(await reader(item, signal), signal);
 }
@@ -39,42 +39,21 @@ export function rangeReader(
   source: Awaited<ReturnType<typeof reader>>,
   signal: AbortSignal,
 ) {
-  const cache = new Map<number, ArrayBuffer>();
-  signal.addEventListener("abort", () => cache.clear(), { once: true });
-  async function part(index: number, request: AbortSignal) {
-    signal.throwIfAborted();
-    request.throwIfAborted();
-    const bytes = cache.get(index) ?? (await source.read(index, request));
-    signal.throwIfAborted();
-    request.throwIfAborted();
-    cache.delete(index);
-    cache.set(index, bytes);
-    if (cache.size > 8) cache.delete(cache.keys().next().value!);
-    return bytes;
-  }
+  const ranges = verifiedRanges({
+    size: source.size,
+    capacity: 8,
+    readPart: (index, request) => source.read(index, request),
+    error: (reason) =>
+      Error(reason === "range" ? "잘못된 영상 범위" : "파일 길이 불일치"),
+  });
+  signal.addEventListener("abort", ranges.clear, { once: true });
   return {
     size: source.size,
     mime: source.mime,
-    async read(start: number, end: number, request = signal) {
-      if (
-        !Number.isSafeInteger(start) ||
-        !Number.isSafeInteger(end) ||
-        start < 0 ||
-        end > source.size ||
-        start >= end ||
-        end - start > 32 * 1024 * 1024
-      )
-        throw Error("잘못된 영상 범위");
-      const out = new Uint8Array(end - start);
-      for (let pos = start; pos < end;) {
-        const bytes = await part(Math.floor(pos / CHUNK), request);
-        const offset = pos % CHUNK;
-        const length = Math.min(bytes.byteLength - offset, end - pos);
-        if (length <= 0) throw Error("파일 길이 불일치");
-        out.set(new Uint8Array(bytes, offset, length), pos - start);
-        pos += length;
-      }
-      return out.buffer;
+    read(start: number, end: number, request = signal) {
+      const abort =
+        request === signal ? signal : AbortSignal.any([signal, request]);
+      return ranges.read(start, end, abort);
     },
   };
 }
