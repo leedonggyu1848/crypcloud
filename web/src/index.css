@@ -336,9 +336,46 @@ button[aria-pressed="true"] {
 }
 
 .library-top {
+  position: relative;
   justify-content: space-between;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
+}
+
+.library-refresh {
+  appearance: none;
+  width: 100%;
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--mint), transparent)
+    center / 50% 100% no-repeat;
+  animation: refresh-list 1.4s ease-in-out 240ms infinite both;
+}
+
+.library-refresh::-webkit-progress-bar {
+  background: transparent;
+}
+
+.library-refresh::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes refresh-list {
+  0% {
+    background-position: left;
+    opacity: 0;
+  }
+
+  20%,
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    background-position: right;
+    opacity: 0;
+  }
 }
 
 .capacity {

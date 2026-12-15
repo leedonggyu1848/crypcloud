@@ -191,3 +191,35 @@ test("retry commits each original once and keeps plain protection", async ({
   await page.locator("input[type=file]").setInputFiles(files);
   await expect(page.getByText("동일 이름 · 새 파일로 추가")).toBeVisible();
 });
+
+test("returning to a tab shows an in-place indicator until its folder is verified", async ({
+  page,
+}) => {
+  await prepare(page);
+  const progress = page.getByRole("progressbar", { name: "파일 목록 확인 중" });
+  await expect(progress).toHaveCount(0);
+  const search = page.getByRole("textbox", { name: "현재 폴더 검색" });
+  const before = await search.boundingBox();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/library*",
+    async (route) => {
+      await hold;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect(progress).toBeVisible();
+    expect(await search.boundingBox()).toEqual(before);
+  } finally {
+    release();
+  }
+  await expect(progress).toHaveCount(0);
+});

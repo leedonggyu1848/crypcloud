@@ -254,6 +254,12 @@ export function LibraryHeader(state: HeaderState) {
       <div className="library-top">
         <Breadcrumbs key={state.folder} nav={nav} trail={trail} trash={trash} />
         <Capacity {...state} />
+        {state.data && (state.isFetching || state.validating) && (
+          <progress
+            className="library-refresh"
+            aria-label="파일 목록 확인 중"
+          />
+        )}
       </div>
       <div className="tools flex">
         <div className="section-heading">

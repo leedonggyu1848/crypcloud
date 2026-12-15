@@ -97,10 +97,14 @@ export async function check() {
 }
 /** @typedef {()=>import("../src/library/useWorkspace").WorkspaceState} ReadWorkspace */
 /** @param {ReadWorkspace} read */
+function waitForWritablePage(read) {
+  return until(() => read().data && !read().displayOnly && !read().busy);
+}
+/** @param {ReadWorkspace} read */
 async function checkMutations(read) {
   const file = files.at(-1);
   const mutate = async (change) => {
-    await until(() => read().data && !read().displayOnly && !read().busy);
+    await waitForWritablePage(read);
     const old = read().index;
     await read().run(async () => {
       change();
@@ -272,6 +276,8 @@ async function checkRefresh(read, mock) {
   onlineManager.setOnline(true);
   focusManager.setFocused(true);
   await new Promise((resolve) => setTimeout(resolve, 50));
+  // Returning to the tab also refreshes the current folder, which is read-only until verified.
+  await waitForWritablePage(read);
   assert(
     mock.requests === requests,
     "Focus or reconnect triggered global traversal",

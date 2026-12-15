@@ -14,6 +14,8 @@ export function select<T extends object>(
 export function headerProps(state: WorkspaceState) {
   return select(state, [
     "data",
+    "isFetching",
+    "validating",
     "opened",
     "setOpened",
     "query",
