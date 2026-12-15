@@ -1,6 +1,8 @@
-import { report } from "../api/diagnostics";
+import { failed, recovered } from "../api/diagnostics";
+import { during, mark, type Step } from "../api/failureStep";
 import { fallbackProblem, type VideoInput } from "./videoInput";
-import { wrap, transfer, proxy, type Remote } from "comlink";
+import { inWorker } from "./segmentWorker";
+import { transfer, proxy, type Remote } from "comlink";
 
 import { copyHeight, qualityHeights } from "../shared/playbackQuality";
 import {
@@ -8,6 +10,7 @@ import {
   renditionScopes,
   videoBitrateForHeight,
   type Quality,
+  type RenditionContext,
 } from "./renditions";
 import type { Profile, VideoPlan } from "./transcode";
 import type { SegmentWorker } from "./segment.worker";
@@ -16,45 +19,6 @@ import { keys } from "../vault/keys";
 import { sendPart } from "../transfer/sendPart";
 import { sha } from "../shared/binary";
 
-async function inWorker<T>(
-  file: VideoInput,
-  signal: AbortSignal,
-  run: (worker: Remote<SegmentWorker>, input: File | null) => Promise<T>,
-) {
-  signal.throwIfAborted();
-  const thread = new Worker(new URL("./segment.worker.ts", import.meta.url), {
-    type: "module",
-  });
-  thread.addEventListener("error", () => report("WORKER"));
-  const worker = wrap<SegmentWorker>(thread);
-  let rejectAbort: (reason: unknown) => void;
-  const aborted = new Promise<never>((_, reject) => {
-    rejectAbort = reject;
-  });
-  const stop = () => rejectAbort(signal.reason);
-  signal.addEventListener("abort", stop, { once: true });
-  thread.addEventListener("error", () =>
-    rejectAbort(Error("영상 처리기를 시작하지 못했습니다.")),
-  );
-  try {
-    async function processInput() {
-      if (file instanceof File) return run(worker, file);
-      await worker.connect(
-        file.size,
-        proxy(async (start: number, end: number) => {
-          const data = await file.read(start, end);
-          return transfer(data, [data]);
-        }),
-      );
-      signal.throwIfAborted();
-      return run(worker, null);
-    }
-    return await Promise.race([processInput(), aborted]);
-  } finally {
-    signal.removeEventListener("abort", stop);
-    thread.terminate();
-  }
-}
 export async function inspectVideo(
   file: VideoInput,
   signal: AbortSignal,
@@ -65,8 +29,9 @@ export async function inspectVideo(
     return await inWorker(file, signal, (worker, input) =>
       worker.inspect(input, profile, server),
     );
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
+    failed(error, "ANALYZE", signal);
     return {
       sourceHeight: 0,
       codecs: "형식 미확인",
@@ -151,28 +116,91 @@ export async function packageVideo(
   plan: VideoPlan,
   height?: Quality,
 ) {
+  let first = plan.first;
   try {
-    await packageAttempt(file, source, request, progress, plan, height);
+    try {
+      await packageAttempt(file, source, request, progress, plan, height);
+    } catch (error) {
+      if (!(error instanceof WebCodecsFailure)) throw error;
+      first = error.step;
+      request.throwIfAborted();
+      const problem = fallbackProblem(file, plan.bytes);
+      if (problem)
+        throw mark(
+          Error(problem),
+          typeof WebAssembly === "undefined" ? "FFMPEG_LOAD" : "FFMPEG_MEMORY",
+        );
+      // Never reuse a ticket or encryption salt after sending partial results.
+      progress(0);
+      await packageAttempt(
+        file,
+        source,
+        request,
+        progress,
+        { ...plan, ffmpeg: true },
+        height,
+      );
+    }
+    if (first && !request.aborted) recovered(first);
   } catch (error) {
-    if (!(error instanceof WebCodecsFailure)) throw error;
-    request.throwIfAborted();
-    const problem = fallbackProblem(file, plan.bytes);
-    if (problem) throw Error(problem, { cause: error });
-    // Never reuse a ticket or encryption salt after sending partial results.
-    progress(0);
-    await packageAttempt(
-      file,
-      source,
-      request,
-      progress,
-      { ...plan, ffmpeg: true },
-      height,
-    );
+    failed(error, "COPY", request, first);
+    throw error;
   }
 }
 
-class WebCodecsFailure extends Error {}
+class WebCodecsFailure extends Error {
+  readonly step: Step;
+  constructor(step: Step) {
+    super();
+    this.step = step;
+  }
+}
 
+async function reserve(
+  worker: Remote<SegmentWorker>,
+  input: File | null,
+  webCodecs: boolean,
+  source: string,
+  plan: VideoPlan,
+  height: Quality | undefined,
+  signal: AbortSignal,
+) {
+  const remux = webCodecs ? undefined : await worker.start(input, plan.profile);
+  if (remux && "failure" in remux)
+    throw mark(Error("영상 처리 실패"), remux.failure);
+  const count = (remux?.durations.length ?? plan.segments!) + 1;
+  const { id } = await during("COPY_RESERVE", () =>
+    api.beginPlayback(source, { count, height }, { signal }),
+  );
+  if (!id) throw mark(Error("재생 사본 ID 없음"), "COPY_RESERVE");
+  return { id, remux, count };
+}
+
+function copyWriter(
+  context: RenditionContext,
+  signal: AbortSignal,
+  failure: AbortController,
+  progress: (index: number) => void,
+) {
+  const salt = segmentSalt();
+  let writing = Promise.resolve();
+  const save = async (data: ArrayBuffer, index: number) => {
+    signal.throwIfAborted();
+    const payload = await during("COPY_ENCRYPT", () =>
+      keys().part("encrypt", context, salt, index, transfer(data, [data])),
+    );
+    const digest = await sha(payload);
+    // The worker awaits save before producing another segment.
+    await writing;
+    signal.throwIfAborted();
+    writing = during("COPY_UPLOAD", () =>
+      sendPart(api.getUploadUrl(context.id, index), payload, signal, digest),
+    ).then(() => (signal.aborted ? undefined : progress(index)));
+    // The next worker result may never arrive after a failed write.
+    void writing.catch((error: unknown) => failure.abort(error));
+  };
+  return { save, salt, drain: () => writing };
+}
 async function packageAttempt(
   file: VideoInput,
   source: string,
@@ -188,64 +216,63 @@ async function packageAttempt(
   let ticket: string | undefined;
   try {
     await inWorker(file, signal, async (worker, input) => {
-      const remux = webCodecs ? undefined : await worker.start(input, profile);
-      const count = (remux?.durations.length ?? plan.segments!) + 1;
-      const { id } = await api.beginPlayback(
+      const { id, remux, count } = await reserve(
+        worker,
+        input,
+        !!webCodecs,
         source,
-        { count, height },
-        { signal },
+        plan,
+        height,
+        signal,
       );
-      if (!id) throw Error("재생 사본 ID 없음");
       ticket = id;
       const context = { id, source, height: copyHeight(height) };
       signal.throwIfAborted();
-      const salt = segmentSalt();
-      let writing = Promise.resolve();
-      const save = async (data: ArrayBuffer, index: number) => {
-        signal.throwIfAborted();
-        const payload = await keys().part(
-          "encrypt",
-          context,
-          salt,
-          index,
-          transfer(data, [data]),
-        );
-        const digest = await sha(payload);
-        // The worker awaits save before producing another segment.
-        await writing;
-        signal.throwIfAborted();
-        writing = sendPart(
-          api.getUploadUrl(id, index),
-          payload,
-          signal,
-          digest,
-        ).then(() =>
-          signal.aborted ? undefined : progress((index + 1) / count),
-        );
-        // The next worker result may never arrive after a failed write.
-        void writing.catch((error: unknown) => failure.abort(error));
-      };
-      let durations: number[] | null;
+      const { save, salt, drain } = copyWriter(
+        context,
+        signal,
+        failure,
+        (index) => progress((index + 1) / count),
+      );
+      let durations: number[] | Step;
       if (webCodecs) {
-        durations = await worker.transcode(input, profile, proxy(save));
+        durations = await worker.transcode(
+          input,
+          profile,
+          proxy(async (data: ArrayBuffer, index: number) => {
+            try {
+              await save(data, index);
+            } catch (error) {
+              failure.abort(error);
+              throw error;
+            }
+          }),
+        );
       } else {
         durations = remux!.durations;
         await save(remux!.init, 0);
         for (let i = 0; i < durations.length; i++) {
           signal.throwIfAborted();
-          await save(await worker.next(i), i + 1);
+          await save(
+            await during(profile ? "FFMPEG_OUTPUT" : "REMUX", () =>
+              worker.next(i),
+            ),
+            i + 1,
+          );
         }
       }
-      await writing;
+      await drain();
       signal.throwIfAborted();
-      if (!durations) throw new WebCodecsFailure();
-      if (durations.length + 1 !== count) throw Error("재생 구간 누락");
+      if (!Array.isArray(durations)) throw new WebCodecsFailure(durations);
+      if (durations.length + 1 !== count)
+        throw mark(Error("재생 구간 누락"), "SEGMENT_TIME");
       const meta = JSON.stringify({ id, source, salt, durations, height });
-      const manifest = await keys().seal(
-        renditionScopes(context).manifest,
-        meta,
+      const manifest = await during("COPY_ENCRYPT", () =>
+        keys().seal(renditionScopes(context).manifest, meta),
       );
-      await api.commit(id, { manifest }, { signal });
+      await during("COPY_PUBLISH", () =>
+        api.commit(id, { manifest }, { signal }),
+      );
     });
   } catch (e) {
     failure.abort(e);

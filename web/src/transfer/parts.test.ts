@@ -1,3 +1,4 @@
+import { stepOf } from "../api/failureStep";
 import { beforeEach, expect, test, vi } from "vitest";
 import { sha } from "../shared/binary";
 import { readPart, put } from "./parts";
@@ -64,4 +65,14 @@ test("upload the digest of the transmitted bytes", async () => {
   const headers = new Headers(options?.headers);
   expect(headers.get("X-SHA256")).toBe(source.digests[0]);
   expect(headers.get("Content-Type")).toBe("image/webp");
+});
+
+test("original verification and decryption keep separate failure codes", async () => {
+  expect(
+    await readPart({ ...source, digests: ["invalid"] }, 0, signal).catch(
+      stepOf,
+    ),
+  ).toBe("VERIFY_PART");
+  decrypt.mockRejectedValueOnce(Error("private"));
+  expect(await readPart(source, 0, signal).catch(stepOf)).toBe("DECRYPT");
 });

@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { Timeline } from "./Timeline";
 import { clock } from "./clock";
-import type { PlaybackError } from "./playback";
+import { mark } from "../api/failureStep";
+import { PlaybackError } from "./playback";
 import type { Source } from "./stream";
 
 function useStream(
@@ -53,6 +54,15 @@ function useStream(
   }, [ref, source, onFailure]);
 }
 
+function nativeFailure(onFailure?: (error?: PlaybackError) => void) {
+  return ({ currentTarget }: React.SyntheticEvent<HTMLVideoElement>) =>
+    onFailure?.(
+      mark(
+        new PlaybackError("media"),
+        currentTarget.seeking ? "SEEK" : "PLAYBACK",
+      ),
+    );
+}
 export default function Video({
   source,
   onFailure,
@@ -82,7 +92,9 @@ export default function Video({
         ref={ref}
 
         playsInline
-        onError={typeof source === "string" ? () => onFailure?.() : undefined}
+        onError={
+          typeof source === "string" ? nativeFailure(onFailure) : undefined
+        }
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

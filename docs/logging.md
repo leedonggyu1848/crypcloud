@@ -102,9 +102,36 @@ UTF-8 JSON 객체 하나를 한 줄에 쓴다. 최대 4 KiB다. 공통 필드와
 | `encoding.finished` | 서버 작업 종료당 한 번. 일부 높이만 게시되면 API 상태 failed와 함께 outcome partial로 기록 | `requested`, `completed`(개수), `state` |
 | `cleanup.finished` | 비어 있지 않은 정리 계획당 한 번. 보류가 있으면 WARN | `deleted`, `deferred`(개수) |
 | `usage.write_failed` | 성공한 요청의 별도 활동 집계가 실패했을 때 | `action`(activity/download) |
-| `web.failure` | React 오류 경계, 미처리 예외, 워커 실패, 다운로드 검증 실패, 재생 시작 실패 | `stage`, `site`(빌드에 등록한 위치 코드) |
+| `web.failure` | React 오류 경계, 미처리 예외, 브라우저 작업의 최종 실패 | v1은 `stage`, `site`, v2는 `first`, `site` |
+| `web.recovered` | 대체 변환 후 사본 게시 성공 | `first`, `site` |
 
 [트랜잭션 수집기](../backend/src/main/java/io/crypcloud/library/projection/TransactionEvents.java)의 커밋 전 단계에서는 ID를 제거한 요약만 준비하고, 커밋 후 콜백으로 전달한다. 이때 실패해도 요청 결과를 바꾸지 않는다. 이미 활성화된 원본의 확정 재호출, 롤백, 재생 사본은 원본 게시로 세지 않는다. 경합 패배 시 취소가 커밋되고 요청은 409가 될 수 있다. 두 결과를 별도로 기록한다.
+
+### 브라우저 작업의 첫 실패와 최종 결과
+
+웹 보고 본문 버전과 서버 이벤트 버전은 독립적이다. 기존 `{"v":1,"site":"VERIFY_PART"}`도 받는다. v2는 `{"v":2,"first":"AAC_UNSUPPORTED","site":"FFMPEG_RECOVERED"}`처럼 최초 실패와 최종 결과를 한 번에 보낸다. 대체 경로가 없으면 두 코드가 같다. 서버가 허용 목록 외의 값과 추가 필드를 거절한다.
+
+| 코드 | 확인한 단계 |
+|---|---|
+| `FILE_READ`, `DOWNLOAD`, `VERIFY_PART` | 로컬 파일 읽기, 원본 정보·조각 받기, 검증 정보·해시·길이 검사 |
+| `MANIFEST`, `DECRYPT`, `PADDING` | 매니페스트 열기와 인증, 조각 복호화, 원본 패딩 검사 |
+| `ENCRYPT`, `UPLOAD`, `PUBLISH` | 원본 암호화, 재시도 정책 적용 후 조각 전송 실패, 원본 게시 |
+| `ANALYZE`, `VIDEO_WORKER`, `CRYPTO_WORKER` | 컨테이너·트랙 분석, 영상 워커 시작·동작, 암호화 워커 시작·동작 |
+| `WEBCODECS_MISSING`, `DECODE_UNSUPPORTED`, `AVC_UNSUPPORTED`, `AAC_UNSUPPORTED` | 필요한 API 없음, 입력 디코딩 미지원, H.264 영상·AAC 오디오 인코딩 미지원 |
+| `CONVERSION_SETUP`, `CONVERSION_RUN` | 더 좁은 원인을 확인할 수 없는 변환 준비·실행 오류 |
+| `REMUX`, `SEGMENT_SIZE`, `SEGMENT_TIME` | MP4 재포장, 구간 크기·대기열 한도, 시간표·키프레임·구간 수 검증 |
+| `FFMPEG_LOAD`, `FFMPEG_MEMORY`, `FFMPEG_RUN`, `FFMPEG_OUTPUT` | 대체 모듈 로딩, 메모리 예산, 변환 실행, 출력 검사와 분할 |
+| `COPY_RESERVE`, `COPY_ENCRYPT`, `COPY_UPLOAD`, `COPY_PUBLISH`, `COPY` | 사본 예약, 암호화, 재시도 정책 적용 후 조각 전송 실패, 확정, 기타 사본 처리 |
+| `RANGE`, `SERVICE_WORKER`, `MEDIA_SOURCE` | 원본 범위 읽기, 서비스 워커 연결, MediaSource 처리 |
+| `HLS_INIT`, `DASH_INIT`, `SEGMENT_LOAD`, `PLAYBACK`, `SEEK` | HLS·DASH 초기화, 재생 구간 로드, 일반 재생, 탐색 중 오류 |
+| `FFMPEG_RECOVERED` | 대체 변환으로 사본 게시까지 성공한 경우의 최종 코드 |
+
+Grafana Explore에서 복구와 실패를 나눠 조회한다. `web.recovered`는 지문과 오류 카운터를 만들지 않는다. 6초 이내에 다른 작업도 끝나면 그 보고는 생략될 수 있으므로 전체 변환의 성공률로 해석하지 않는다.
+
+```logql
+{service_name="crypcloud", source="web"} | json | event="web.recovered" | attrs_site="FFMPEG_RECOVERED"
+{service_name="crypcloud", source="web"} | json | event="web.failure" | attrs_first="CONVERSION_RUN" | attrs_site="FFMPEG_LOAD"
+```
 
 ### 오류를 묶고 알리는 기준
 
@@ -132,7 +159,7 @@ UTF-8 JSON 객체 하나를 한 줄에 쓴다. 최대 4 KiB다. 공통 필드와
 ## 수집 범위와 운영 한도
 
 - **민감 정보** — 평문과 암호문 모두 파일명·폴더명·검색어·본문·매니페스트·키 확인값·해시를 수집하지 않는다. 계정명·계정/파일/버전/객체 ID·IP·쿠키·토큰·헤더 원문·URL·쿼리·SQL 바인딩·저장소 경로·FFmpeg 출력을 제외한다. 전체 예외, 브라우저 스택, 화면 녹화도 제외한다. 서버의 일반 프레임워크 로그는 WARN 이상 시각·레벨·로거 이름과 예외 클래스명만 표준 오류에 쓴다. 시작 실패 진단 시 메시지가 제한된다. 배포 환경의 프록시 로그는 따로 점검한다.
-- **웹 보고** — 기본값은 끔이다. 운영자가 `WEB_DIAGNOSTICS=true`를 설정하고 로그인한 사용자가 동영상 설정에서 전송에 동의한 경우에만 현재 탭에서 전송한다. 새로고침·로그아웃으로 동의가 해제된다. [수집 API](../backend/src/main/java/io/crypcloud/observability/WebReports.java)는 기존 세션과 CSRF 검사를 적용하고 `POST /api/telemetry`로 `{"v":1,"site":"VERIFY_PART"}`처럼 버전과 지정된 위치 코드만 받는다. 서버가 나머지 필드를 채운다. 클라이언트는 6초에 한 건, 서버는 세션당 1분에 10건, 본문 1 KiB로 제한한다. 수락 202, 잘못된 형식 400, 비활성화 404, 크기 초과 413, 횟수 초과 429로 응답한다. 수집 요청은 일반 API 지표와 활동 통계에서 분리하고 실패 시 재시도하지 않는다.
+- **웹 보고** — 기본값은 끔이다. 운영자가 `WEB_DIAGNOSTICS=true`를 설정하고 로그인한 사용자가 동영상 설정에서 전송에 동의한 경우에만 현재 탭에서 전송한다. 새로고침·로그아웃으로 동의가 해제된다. [수집 API](../backend/src/main/java/io/crypcloud/observability/WebReports.java)는 기존 세션과 CSRF 검사를 적용하고 `POST /api/telemetry`로 보고 버전과 지정한 코드만 받는다. 서버가 나머지 필드를 채운다. 클라이언트는 6초에 한 건, 서버는 세션당 1분에 10건, 본문 1 KiB로 제한한다. 수락 202, 잘못된 형식 400, 비활성화 404, 크기 초과 413, 횟수 초과 429로 응답한다. 수집 요청은 일반 API 지표와 활동 통계에서 분리하고 실패 시 재시도하지 않는다.
 - **부하** — 기본적으로 실패·경고·작업 종료는 모두 출력 대상으로 삼고 일반 HTTP 성공은 1%만 남긴다. 조각·진행률 조회·저장소 성공은 지표만 남긴다. 거절은 사유별 분당 최초 10건까지 남긴다. 2초 이상 걸린 요청은 표본과 무관하게 기록한다. 2,048건 큐 중 256건은 WARN/ERROR용으로 확보한다. 가득 차면 대기 없이 버리고 독립 카운터를 올린다. 로깅 실패를 같은 큐에 다시 기록하지 않는다. 이 정책은 DB 감사·업로드 정산에는 적용하지 않는다.
 - **보존** — 앱 컨테이너 로그와 선택형 이벤트 파일은 각각 20 MiB × 5개로 순환한다. Loki 상세 로그는 14일, Prometheus 지표는 90일간 보관한다. 기존 감사·사용량 데이터에는 이 삭제 주기가 적용되지 않는다.
 

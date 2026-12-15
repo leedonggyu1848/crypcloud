@@ -1,3 +1,4 @@
+import { mark } from "../api/failureStep";
 import type { DashPlan, DashPlayback } from "./dashStream";
 import type { StreamEvents as DashEvents } from "./stream";
 import { hasForwardRoom } from "./forwardBuffer";
@@ -247,7 +248,7 @@ export function attachDash(
       controller.abort();
       clearTimeout(timer);
     }
-    onFailure?.(failure);
+    onFailure?.(mark(failure, video.seeking ? "SEEK" : "MEDIA_SOURCE"));
   }
   function decodeError() {
     fail(new PlaybackError("media", video.error));

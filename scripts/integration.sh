@@ -50,6 +50,8 @@ if [[ -n ${LEGACY_JAR:-} ]]; then
   wait "$pid" || true
   unset pid
   export E2E_LEGACY="$work/legacy"
+else
+  export WEB_DIAGNOSTICS=true
 fi
 start_server backend/build/libs/crypcloud.jar
 npm --prefix web run api

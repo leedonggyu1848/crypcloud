@@ -1,7 +1,9 @@
+import { mark } from "../api/failureStep";
 import HlsPlayer, {
   ErrorTypes,
   Events,
   LoadStats,
+  type ErrorData,
   type LoaderContext,
   type LoaderConfiguration,
   type LoaderCallbacks,
@@ -172,6 +174,21 @@ function measureTransfers(
   }
   return { read, track };
 }
+function hlsError(data: ErrorData, video: HTMLVideoElement) {
+  return mark(
+    new PlaybackError(
+      data.type === ErrorTypes.NETWORK_ERROR ? "network" : "media",
+      data.error,
+    ),
+    video.seeking
+      ? "SEEK"
+      : data.frag
+        ? "SEGMENT_LOAD"
+        : video.readyState
+          ? "PLAYBACK"
+          : "HLS_INIT",
+  );
+}
 export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
   const { timeline, segment } = playback;
   const list = playlist(timeline.map(({ duration }) => duration));
@@ -229,12 +246,7 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
     });
     limitForward(hls, video, checks.signal);
     hls.on(Events.ERROR, (_, data) => {
-      if (data.fatal)
-        fatal(
-          data.type === ErrorTypes.NETWORK_ERROR
-            ? new PlaybackError("network", data.error)
-            : undefined,
-        );
+      if (data.fatal) fatal(hlsError(data, video));
     });
     track(hls);
     hls.attachMedia(video);

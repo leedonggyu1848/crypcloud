@@ -1,3 +1,4 @@
+import { during } from "../api/failureStep";
 import { checkpointSchema } from "../api/schemas";
 import { uploadProgress } from "../api/generated/client";
 import { activeAccount, ApiError } from "../api/http";
@@ -75,7 +76,11 @@ export async function withCheckpoint(
         signal.throwIfAborted();
         chain = await hash([
           chain,
-          await sha(await file.slice(i * chunk, (i + 1) * chunk).arrayBuffer()),
+          await sha(
+            await during("FILE_READ", () =>
+              file.slice(i * chunk, (i + 1) * chunk).arrayBuffer(),
+            ),
+          ),
         ]);
       }
       if (chain === record.fingerprint) return start(key);

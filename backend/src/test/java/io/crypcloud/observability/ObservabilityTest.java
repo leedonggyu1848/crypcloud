@@ -140,6 +140,43 @@ class ObservabilityTest {
         reject(reports, session, "{}", 429);
     }
 
+    @Test
+    void webRecoveryIsNotAFailureAndReportsCannotIncludeFreeText() throws IOException {
+        var reports = new WebReports(events, true);
+        var session = new MockHttpSession();
+        reject(reports, session, "{\"v\":2,\"first\":\"COPY\",\"site\":\"secret\"}", 400);
+        reject(reports, session, "{\"v\":2,\"first\":\"secret\",\"site\":\"COPY\"}", 400);
+        reject(
+                reports,
+                session,
+                "{\"v\":2,\"first\":\"COPY\",\"site\":\"COPY\",\"secret\":1}",
+                400);
+        reject(reports, session, "{\"v\":2,\"first\":\"FFMPEG_RECOVERED\",\"site\":\"COPY\"}", 400);
+        reject(reports, session, "{\"v\":2,\"site\":\"COPY\"}", 400);
+        send(
+                reports,
+                session,
+                "{\"v\":2,\"first\":\"AAC_UNSUPPORTED\",\"site\":\"FFMPEG_RECOVERED\"}");
+        var captor = ArgumentCaptor.forClass(Object.class);
+        verify(queue).offer(captor.capture(), eq(false));
+        var mapper = new ObjectMapper();
+        assertThat(mapper.writeValueAsString(captor.getValue()))
+                .contains(
+                        "web.recovered",
+                        "success",
+                        "AAC_UNSUPPORTED",
+                        "FFMPEG_RECOVERED",
+                        "\"source\":\"web\"")
+                .doesNotContain("secret", "error", "request_id", "operation_id");
+        assertThat(meters.find("errors").counter()).isNull();
+        send(reports, session, "{\"v\":2,\"first\":\"CONVERSION_RUN\",\"site\":\"FFMPEG_MEMORY\"}");
+        verify(queue).offer(captor.capture(), eq(true));
+        assertThat(mapper.writeValueAsString(captor.getValue()))
+                .contains("web.failure", "failed", "CONVERSION_RUN", "FFMPEG_MEMORY")
+                .doesNotContain("secret", "request_id", "operation_id");
+        assertThat(meters.get("errors").counter().count()).isEqualTo(1);
+    }
+
     private void reject(WebReports reports, MockHttpSession session, String body, int status) {
         assertThatThrownBy(() -> send(reports, session, body))
                 .isInstanceOfSatisfying(

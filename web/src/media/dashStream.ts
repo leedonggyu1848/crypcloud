@@ -1,3 +1,4 @@
+import { mark } from "../api/failureStep";
 import { MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
 import { buildDash } from "./dash";
 import { attachDash, type Reader } from "./dashBuffer";
@@ -215,6 +216,7 @@ export function withDash<P extends DashPlayback>(
       const { signal } = controller;
       let detach: (() => void) | undefined;
       async function prepare() {
+        let stage: "HLS_INIT" | "DASH_INIT" = "DASH_INIT";
         try {
           const dash = await dashStream(
             [playback],
@@ -223,6 +225,7 @@ export function withDash<P extends DashPlayback>(
             events,
           );
           if (signal.aborted) return;
+          if (!dash) stage = "HLS_INIT";
           const current = dash ?? fallback(playback, events);
           preview = async (seconds, request) => {
             const abort = AbortSignal.any([request, signal]);
@@ -249,9 +252,12 @@ export function withDash<P extends DashPlayback>(
         } catch (error) {
           if (!signal.aborted)
             onFailure?.(
-              error instanceof PlaybackError
-                ? error
-                : new PlaybackError("media", error),
+              mark(
+                error instanceof PlaybackError
+                  ? error
+                  : new PlaybackError("media", error),
+                stage,
+              ),
             );
         }
       }

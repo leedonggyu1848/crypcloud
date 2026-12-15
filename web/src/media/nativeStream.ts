@@ -1,3 +1,5 @@
+import { failed } from "../api/diagnostics";
+import { during } from "../api/failureStep";
 import type { Item } from "../api/schemas";
 import { reader, rangeReader } from "../transfer/originalReader";
 import { CHUNK } from "../transfer/parts";
@@ -41,10 +43,12 @@ export async function openOriginal(item: Item, signal: AbortSignal) {
     typeof MediaSource !== "undefined"
   ) {
     const { originalStream } = await import("./originalStream");
-    const stream = await originalStream(source, signal);
+    const stream = await during("MEDIA_SOURCE", () =>
+      originalStream(source, signal),
+    );
     if (stream) return stream;
   }
-  await control(signal);
+  await during("SERVICE_WORKER", () => control(signal));
   return nativeStream(rangeReader(source, signal), signal);
 }
 
@@ -53,6 +57,7 @@ function nativeStream(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
+  let reported = false;
   const url = location.origin + "/__original/" + crypto.randomUUID();
   const mime = /^video\/[a-z0-9.+-]+$/i.test(source.mime)
     ? source.mime
@@ -98,7 +103,13 @@ function nativeStream(
               if (!request.signal.aborted) port.postMessage(bytes, [bytes]);
               return undefined;
             })
-            .catch(stop);
+            .catch((error: unknown) => {
+              if (!request.signal.aborted && !reported) {
+                reported = true;
+                failed(error, "RANGE", signal);
+              }
+              stop();
+            });
         },
       );
       port.start();

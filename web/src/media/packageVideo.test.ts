@@ -280,7 +280,7 @@ function failAfterInit() {
       save: (data: ArrayBuffer, index: number) => Promise<void>,
     ) => {
       await save(new ArrayBuffer(1), 0);
-      return null;
+      return "CONVERSION_RUN";
     },
   );
 }

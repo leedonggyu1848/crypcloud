@@ -1,3 +1,5 @@
+import { during, mark } from "../api/failureStep";
+import { segmentCache } from "./segmentCache";
 import { transfer } from "comlink";
 import { z } from "zod";
 import { describe, getPartUrl, renditions } from "../api/generated/client";
@@ -11,7 +13,11 @@ import { playbackSchema, type Item } from "../api/schemas";
 import { sha } from "../shared/binary";
 import { copyHeight, MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
 import { keys } from "../vault/keys";
-import { renditionSchema, renditionScopes } from "./renditions";
+import {
+  renditionSchema,
+  renditionScopes,
+  type RenditionContext,
+} from "./renditions";
 
 export type Copy = z.infer<typeof renditionSchema>;
 export type TransferSample = {
@@ -22,7 +28,7 @@ export type TransferSample = {
   elapsedMs: number;
 };
 export const MAX_PART_BYTES = MAX_PLAYBACK_PART_BYTES;
-export const MAX_CACHE_BYTES = 32 * 1024 * 1024;
+export { MAX_CACHE_BYTES } from "./segmentCache";
 type Kind =
   | "auth"
   | "integrity"
@@ -189,33 +195,17 @@ function descriptor(
   });
 }
 
-function segmentCache(signal: AbortSignal) {
-  const cached = new Map<number, Blob>();
-  let retained = 0;
-  function clear() {
-    cached.clear();
-    retained = 0;
-  }
-  signal.addEventListener("abort", clear, { once: true });
-  function retain(index: number, data: ArrayBuffer) {
-    if (cached.has(index)) return;
-    while (retained + data.byteLength > MAX_CACHE_BYTES) {
-      const oldest = cached.keys().next().value;
-      if (oldest === undefined) return;
-      retained -= cached.get(oldest)!.size;
-      cached.delete(oldest);
-    }
-    cached.set(index, new Blob([data]));
-    retained += data.byteLength;
-  }
-  return {
-    get: (index: number) => cached.get(index),
-    retain,
-    clear,
-    get bytes() {
-      return retained;
-    },
-  };
+function decrypt(
+  context: RenditionContext,
+  salt: string,
+  index: number,
+  bytes: ArrayBuffer,
+) {
+  return during("DECRYPT", () =>
+    authenticated(() =>
+      keys().part("decrypt", context, salt, index, transfer(bytes, [bytes])),
+    ),
+  );
 }
 function buildTimeline(durations: number[]) {
   let duration = 0;
@@ -253,50 +243,47 @@ export async function loadRendition(
     onListing?.(rows);
     return !!row;
   }
-  const { meta, digests } = await descriptor(item, copy, signal, visible);
+  const { meta, digests } = await during("MANIFEST", () =>
+    descriptor(item, copy, signal, visible),
+  );
   const { duration, timeline } = buildTimeline(meta.durations);
   const cache = segmentCache(signal);
   function segment(index: number, request: AbortSignal, measurement = options) {
     const abort = AbortSignal.any([signal, request]);
-    return checked(abort, visible, async () => {
-      const expected = digests[index];
-      if (!Number.isInteger(index) || !expected)
-        throw new PlaybackError("integrity");
-      const hit = cache.get(index);
-      if (hit) {
-        if (!(await visible(abort))) throw new PlaybackError("missing-copy");
-        return hit.arrayBuffer();
-      }
-      const start = performance.now();
-      const response = await send(getPartUrl(copy.id, index), {
-        signal: abort,
-      });
-      const { end, bytes, length } = await bounded(response, abort);
-      if ((await sha(bytes)) !== expected) throw new PlaybackError("integrity");
-      abort.throwIfAborted();
-      const data = encrypted
-        ? await authenticated(() =>
-            keys().part(
-              "decrypt",
-              context,
-              meta.salt,
-              index,
-              transfer(bytes, [bytes]),
-            ),
-          )
-        : bytes;
-      abort.throwIfAborted();
-      measurement?.onTransfer({
-        generation: measurement.generation,
-        id: copy.id,
-        index,
-        bytes: length,
-        elapsedMs: end - start,
-      });
-      abort.throwIfAborted();
-      cache.retain(index, data);
-      return data;
-    });
+    return during("SEGMENT_LOAD", () =>
+      checked(abort, visible, async () => {
+        const expected = digests[index];
+        if (!Number.isInteger(index) || !expected)
+          throw new PlaybackError("integrity");
+        const hit = cache.get(index);
+        if (hit) {
+          if (!(await visible(abort))) throw new PlaybackError("missing-copy");
+          return hit.arrayBuffer();
+        }
+        const start = performance.now();
+        const response = await send(getPartUrl(copy.id, index), {
+          signal: abort,
+        });
+        const { end, bytes, length } = await bounded(response, abort);
+        if ((await sha(bytes)) !== expected)
+          throw mark(new PlaybackError("integrity"), "VERIFY_PART");
+        abort.throwIfAborted();
+        const data = encrypted
+          ? await decrypt(context, meta.salt, index, bytes)
+          : bytes;
+        abort.throwIfAborted();
+        measurement?.onTransfer({
+          generation: measurement.generation,
+          id: copy.id,
+          index,
+          bytes: length,
+          elapsedMs: end - start,
+        });
+        abort.throwIfAborted();
+        cache.retain(index, data);
+        return data;
+      }),
+    );
   }
   return {
     copy,

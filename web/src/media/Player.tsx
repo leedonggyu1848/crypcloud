@@ -1,4 +1,4 @@
-import { report } from "../api/diagnostics";
+import { failed as reportFailure } from "../api/diagnostics";
 import { VideoPreferences, preferredQuality } from "./preferences";
 import { openOriginal } from "./nativeStream";
 import { useContext, useCallback, useEffect, useState, useMemo } from "react";
@@ -55,8 +55,8 @@ export default function Player({
   const state = usePlayback(file, initial, dash, createStream);
   const { view, problem, failed } = state;
   useEffect(() => {
-    if (failed) report("PLAYBACK");
-  }, [failed]);
+    if (failed) reportFailure(view?.error, "PLAYBACK");
+  }, [failed, view?.error]);
   const controls = <Controls {...state} dash={dash} />;
   if (failed)
     return (
@@ -110,13 +110,12 @@ function usePlayback(
     [dash, createStream],
   );
   const original = selection === "original";
-  const fail = useCallback(
-    () =>
-      setProblem(
-        "원본을 재생할 수 없습니다. 호환 사본을 만들거나 다운로드하세요.",
-      ),
-    [],
-  );
+  const fail = useCallback((error?: PlaybackError) => {
+    reportFailure(error, "PLAYBACK");
+    setProblem(
+      "원본을 재생할 수 없습니다. 호환 사본을 만들거나 다운로드하세요.",
+    );
+  }, []);
   useEffect(() => {
     if (problem) return undefined;
     if (!original)
@@ -129,10 +128,12 @@ function usePlayback(
         return undefined;
       })
       .catch((error: unknown) => {
-        if (!signal.aborted)
+        if (!signal.aborted) {
+          reportFailure(error, "PLAYBACK");
           setProblem(
             error instanceof Error ? error.message : "원본을 열 수 없습니다.",
           );
+        }
       });
     return () => controller.abort();
   }, [file, initial, factory, original, selection, problem]);

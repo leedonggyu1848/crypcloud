@@ -1,3 +1,4 @@
+import { during, stepOf } from "../api/failureStep";
 import { readBytes, type VideoInput, type StoredInput } from "./videoInput";
 import { openRemux } from "./mp4";
 import { inspect, transcode, standard, type Profile } from "./transcode";
@@ -61,17 +62,28 @@ const worker = {
       });
     } catch (error) {
       if (saveFailed || readFailed) throw error;
-      return null;
+      return stepOf(error) ?? "CONVERSION_RUN";
     } finally {
       save[releaseProxy]?.();
     }
   },
   async start(file: File | null, profile?: Profile) {
-    if (profile) {
-      const { convertWithFFmpeg } = await import("./ffmpeg");
-      plan = await convertWithFFmpeg(file ?? stored, profile, lifetime);
-    } else {
-      plan = await open(file ?? stored);
+    try {
+      if (profile) {
+        const { convertWithFFmpeg } = await during(
+          "FFMPEG_LOAD",
+          () => import("./ffmpeg"),
+        );
+        plan = await convertWithFFmpeg(file ?? stored, profile, lifetime);
+      } else {
+        plan = await open(file ?? stored);
+      }
+    } catch (error) {
+      return {
+        failure:
+          stepOf(error) ??
+          (profile ? ("FFMPEG_RUN" as const) : ("REMUX" as const)),
+      };
     }
     return transfer({ durations: plan.durations, init: plan.init }, [
       plan.init,
