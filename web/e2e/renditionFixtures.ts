@@ -2,10 +2,10 @@ import { verifyAacCopy } from "./audioPackets.ts";
 import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { keySchema, snapshotSchema } from "../src/api/schemas.ts";
 import { disposableOrigin } from "./origin.ts";
+import { prepareVault } from "./prepare.ts";
 
 const ticket = z.object({ id: z.uuid() });
 
@@ -43,29 +43,10 @@ function fixtureCipher(key: { secret: string; vault: string }) {
 }
 
 export async function setup(page: Page, preferCopies = true) {
-  const origin = disposableOrigin();
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  const password = randomBytes(16).toString("hex");
   const name = "stream-" + randomBytes(5).toString("hex");
-  await page.goto(origin);
-  await click("회원가입");
-  await page.fill("[name=username]", name.toUpperCase());
-  await page.fill("[name=password]", password);
-  await page.fill("[name=confirm]", password);
-  await click("가입하기");
-  await expect(page.locator("[name=username]")).toHaveValue(name);
-  await page.fill("[name=password]", password);
-  await click("로그인");
-  await page.click('[title="키 관리"]');
-  const download = page.waitForEvent("download");
-  await click("키 생성");
-  const path = await (await download).path();
-  const key = keySchema.parse(JSON.parse((await readFile(path)).toString()));
+  const { click, buffer } = await prepareVault(page, name, name.toUpperCase());
+  const key = keySchema.parse(JSON.parse(buffer.toString()));
   if (key.format !== 1) throw Error("Expected ephemeral test key");
-  const chooser = page.locator("input[type=file]");
-  await chooser.setInputFiles(path);
-  await expect(page.locator('[title="키 잠금"]')).toBeVisible();
   if (preferCopies) {
     await click("동영상 설정");
     await page.getByLabel("기본 재생 화질").selectOption("auto");
