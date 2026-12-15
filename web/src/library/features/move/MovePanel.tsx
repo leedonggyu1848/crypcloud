@@ -1,7 +1,40 @@
 import { useState } from "react";
-import { moveSelection } from "./move";
 import type { Fields } from "../../featureProps";
+import type { View } from "../../library";
+import { fileKey, visibleSelection } from "../../selection";
+import { moveSelection } from "./move";
 import type { moveFields } from "./panel";
+
+function MoveFailures({
+  batch,
+  failures,
+  busy,
+  close,
+}: {
+  batch: readonly View[];
+  failures: ReadonlyMap<string, string>;
+  busy: boolean;
+  close: () => void;
+}) {
+  return (
+    <section role="alert">
+      <p>이동 실패 또는 확인 필요 · {failures.size}개</p>
+      <ul>
+        {batch
+          .filter((file) => failures.has(file.id))
+          .map((file) => (
+            <li key={file.id}>
+              {file.display} ({file.id.slice(0, 8)}) · {failures.get(file.id)}
+            </li>
+          ))}
+      </ul>
+      <button disabled={busy} onClick={close}>
+        목록으로 돌아가기
+      </button>
+    </section>
+  );
+}
+
 export function MovePanel({
   items,
   selected,
@@ -13,25 +46,16 @@ export function MovePanel({
   busy,
   close,
 }: Fields<(typeof moveFields)[number]>) {
-  const [batch] = useState(() => items.filter((file) => selected.has(file.id)));
+  const [batch] = useState(() => visibleSelection({ items, selected }).files);
   const [failures, report] = useState(new Map<string, string>());
   if (failures.size)
     return (
-      <section role="alert">
-        <p>이동 실패 또는 확인 필요 · {failures.size}개</p>
-        <ul>
-          {batch
-            .filter((file) => failures.has(file.id))
-            .map((file) => (
-              <li key={file.id}>
-                {file.display} ({file.id.slice(0, 8)}) · {failures.get(file.id)}
-              </li>
-            ))}
-        </ul>
-        <button disabled={busy} onClick={close}>
-          목록으로 돌아가기
-        </button>
-      </section>
+      <MoveFailures
+        batch={batch}
+        failures={failures}
+        busy={busy}
+        close={close}
+      />
     );
   return (
     <form
@@ -49,7 +73,9 @@ export function MovePanel({
               destination === "root" ? "" : destination,
               signal,
             );
-            mark(new Set(failed.keys()));
+            mark(
+              new Set(batch.filter((file) => failed.has(file.id)).map(fileKey)),
+            );
             if (failed.size) report(failed);
             else {
               toggle(false);

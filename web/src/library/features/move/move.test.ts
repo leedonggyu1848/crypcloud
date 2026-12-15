@@ -1,7 +1,14 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { moveSelection } from "./move";
 import { moveFiles } from "../../../api/generated/client";
 import { ApiError } from "../../../api/http";
+import { makeFile, makeFolder } from "../../menuFixture";
+import { fileKey, folderKey } from "../../selection";
+import { moveSelection } from "./move";
+import { moveSelectionInfo, openMoveFileDialog } from "./moveAction";
+import { MovePanel } from "./MovePanel";
+import { panelId } from "./panel";
 
 vi.mock("../../../api/generated/client", () => ({ moveFiles: vi.fn() }));
 
@@ -43,4 +50,58 @@ test("a deleted destination retains all unresolved files", async () => {
     ["a", "대상 폴더 없음"],
     ["b", "대상 폴더 없음"],
   ]);
+});
+
+test("moveSelectionInfo and openMoveFileDialog reuse shared selection visibility", () => {
+  const f1 = makeFile("a", { version: "v2", revision: 4 });
+  const f2 = makeFile("b", { version: "v3", revision: 5 });
+  const dir = makeFolder("d1");
+  expect(
+    moveSelectionInfo({
+      items: [f1, f2],
+      selected: new Set([fileKey(f1), fileKey(f2)]),
+      busy: false,
+    }),
+  ).toEqual({ count: 2, hidden: 0, disabled: false });
+  expect(
+    moveSelectionInfo({
+      items: [f1],
+      selected: new Set([fileKey(f1), folderKey(dir)]),
+      busy: false,
+    }),
+  ).toEqual({ count: 1, hidden: 1, disabled: true });
+  expect(
+    moveSelectionInfo({
+      items: [f1],
+      selected: new Set([fileKey(f1)]),
+      busy: true,
+    }),
+  ).toEqual({ count: 1, hidden: 0, disabled: true });
+
+  const mark = vi.fn();
+  const show = vi.fn();
+  openMoveFileDialog(f1, { busy: false, trash: false, mark, show });
+  expect(mark).toHaveBeenCalledWith(new Set([fileKey(f1)]));
+  expect(show).toHaveBeenCalledWith(panelId);
+
+  mark.mockClear();
+  show.mockClear();
+  openMoveFileDialog(f1, { busy: false, trash: true, mark, show });
+  expect(mark).not.toHaveBeenCalled();
+  expect(show).not.toHaveBeenCalled();
+
+  const html = renderToStaticMarkup(
+    createElement(MovePanel, {
+      items: [f1, f2],
+      selected: new Set([fileKey(f1), fileKey(f2), "hidden"]),
+      folders: [dir],
+      path: (id) => id ?? "내 저장소",
+      run: vi.fn(),
+      mark,
+      toggle: vi.fn(),
+      busy: false,
+      close: vi.fn(),
+    }),
+  );
+  expect(html).toContain("2개 이동");
 });

@@ -1,6 +1,7 @@
 import type { Folder, Item } from "../../../api/schemas";
 import type { View } from "../../library";
 import type { FileDragEnvironment } from "../../fileDrag";
+import { fileKey, visibleSelection } from "../../selection";
 import { moveSelection } from "./move";
 
 type Availability = Pick<
@@ -28,10 +29,9 @@ export function resolveDragBatch(
   items: readonly View[],
   selected: ReadonlySet<string>,
 ): ResolvedDragBatch {
-  if (!selected.has(file.id))
+  if (!selected.has(fileKey(file)))
     return { ok: true, batch: [file], fromSelection: false };
-  const batch = items.filter((entry) => selected.has(entry.id));
-  const hidden = selected.size - batch.length;
+  const { files: batch, hidden } = visibleSelection({ items, selected });
   if (hidden > 0)
     return {
       ok: false,
@@ -83,24 +83,23 @@ export function performDragMove(
   return env.run(
     async (signal) => {
       const failed = await moveSelection(batch, folderId, signal);
+      const failedFiles = batch.filter((file) => failed.has(file.id));
       if (fromSelection) {
-        env.mark(new Set(failed.keys()));
+        env.mark(new Set(failedFiles.map(fileKey)));
         if (!failed.size) env.toggle(false);
       }
       if (!failed.size) {
         env.notify(batch.length + "개 파일을 이동했습니다.");
         return;
       }
-      const details = batch
-        .filter((file) => failed.has(file.id))
-        .map(
-          (file) =>
-            file.display +
-            " (" +
-            file.id.slice(0, 8) +
-            ") · " +
-            failed.get(file.id),
-        );
+      const details = failedFiles.map(
+        (file) =>
+          file.display +
+          " (" +
+          file.id.slice(0, 8) +
+          ") · " +
+          failed.get(file.id),
+      );
       env.notify(
         "이동 실패 또는 확인 필요 · " +
           failed.size +
