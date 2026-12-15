@@ -16,9 +16,30 @@ const infoSchema = z
   })
   .strict();
 
+// m2.{sealed header}.{sealed key plan}; the list carries only the sealed header.
+const paddedPrefix = "m2.";
+const headerBytes = 384;
+// keys().seal output for headerBytes: Base64(32-byte salt).Base64(ciphertext and tag).
+const sealedHeaderLength = 581;
+const separatorAt = paddedPrefix.length + sealedHeaderLength;
+
 // Printable ASCII makes JSON character and byte counts identical.
 function header(info: z.infer<typeof infoSchema>) {
-  return JSON.stringify(infoSchema.parse(info)).padEnd(384);
+  return JSON.stringify(infoSchema.parse(info)).padEnd(headerBytes);
+}
+
+function joinPadded(info: string, body: string) {
+  if (info.length !== sealedHeaderLength) throw Error("잘못된 파일 정보");
+  return paddedPrefix + info + "." + body;
+}
+
+export function splitPadded(manifest: string) {
+  if (!manifest.startsWith(paddedPrefix) || manifest[separatorAt] !== ".")
+    throw Error("파일 정보 불일치");
+  return {
+    info: manifest.slice(paddedPrefix.length, separatorAt),
+    body: manifest.slice(separatorAt + 1),
+  };
 }
 
 export function uploadInfo(file: File, secure: boolean) {
@@ -43,7 +64,7 @@ export async function sealManifest(
     "manifest/2/" + version + "/" + info,
     text.padEnd(Math.ceil(text.length / 512) * 512),
   );
-  return "m2." + info + "." + body;
+  return joinPadded(info, body);
 }
 
 export async function openInfo(
@@ -51,7 +72,7 @@ export async function openInfo(
   storedSize: number,
   sealed: string,
 ) {
-  if (sealed.length !== 581) throw Error("잘못된 파일 정보");
+  if (sealed.length !== sealedHeaderLength) throw Error("잘못된 파일 정보");
   const text = await keys().open("info/2/" + version, sealed);
   const parsed = infoSchema.safeParse(JSON.parse(text));
   if (
@@ -67,10 +88,10 @@ export async function openInfo(
 export async function openManifest(item: Item, manifest: string) {
   const { version, mode, sealedInfo } = item;
   const stored = item.storedSize ?? item.size;
-  if (mode === "ENCRYPTED" && manifest.startsWith("m2.")) {
-    if (manifest[584] !== "." || sealedInfo !== manifest.slice(3, 584))
-      throw Error("파일 정보 불일치");
-    return openPadded(version, stored, sealedInfo, manifest.slice(585));
+  if (mode === "ENCRYPTED" && manifest.startsWith(paddedPrefix)) {
+    const { info, body } = splitPadded(manifest);
+    if (sealedInfo !== info) throw Error("파일 정보 불일치");
+    return openPadded(version, stored, info, body);
   }
   return openLegacy(item, manifest, stored);
 }
