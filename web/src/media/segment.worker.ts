@@ -64,7 +64,7 @@ const worker = {
         : await sharedEncode(file ?? stored, profiles, saves);
     } catch (error) {
       if (readFailed) throw error;
-      return null;
+      return stepOf(error) ?? "CONVERSION_RUN";
     } finally {
       save[releaseProxy]?.();
     }
@@ -91,6 +91,32 @@ const worker = {
       return stepOf(error) ?? "CONVERSION_RUN";
     } finally {
       save[releaseProxy]?.();
+    }
+  },
+  async stream(
+    file: File | null,
+    profile: Profile,
+    shared: SharedArrayBuffer,
+    exchange: MessagePort,
+    threads: number,
+  ) {
+    try {
+      const { streamFFmpeg } = await during(
+        "FFMPEG_LOAD",
+        () => import("./ffmpeg"),
+      );
+      return await streamFFmpeg(
+        file ?? stored,
+        profile,
+        shared,
+        exchange,
+        threads,
+      );
+    } catch (error) {
+      if (readFailed) throw error;
+      return stepOf(error) ?? "FFMPEG_RUN";
+    } finally {
+      exchange.close();
     }
   },
   async start(file: File | null, profile?: Profile) {

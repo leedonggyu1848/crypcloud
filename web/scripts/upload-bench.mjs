@@ -10,23 +10,30 @@ const vite = await createServer({
   server: { host: "127.0.0.1", port: 0 },
 });
 await vite.listen();
-const useFirefox = process.argv[5] === "encode-firefox";
+const force = process.argv[5]?.startsWith("fallback");
+const useFirefox = process.argv[5]?.endsWith("-firefox");
 const browser = useFirefox
   ? await firefox.launch()
   : await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
-
   await page.route("**/probe", (r) =>
-    r.fulfill({ contentType: "text/html", body: "<input type=file>" }),
+    r.fulfill({
+      headers: {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+      },
+      contentType: "text/html",
+      body: "<input type=file>",
+    }),
   );
   await page.goto(vite.resolvedUrls.local[0] + "probe");
   await page.unrouteAll();
   await page.locator("input").setInputFiles(path);
   await page.evaluate(
-    async (password) =>
-      (await import("../scripts/uploadFixture.ts")).setup(password),
-    process.env.ADMIN_PASSWORD,
+    async ([password, fallback]) =>
+      (await import("../scripts/uploadFixture.ts")).setup(password, fallback),
+    [process.env.ADMIN_PASSWORD, force],
   );
   /** @param {string} mode @param {number} delay */
   async function measure(mode, delay) {
@@ -46,8 +53,14 @@ try {
     process.stdout.write(JSON.stringify({ ...data, memory }) + "\n");
   }
   const once = useFirefox || process.argv[5] === "encode-long";
-  const encode = once || process.argv[5] === "encode";
-  for (const delay of once ? [0] : [0, 0, 0, 50, 50, 50])
+  const encode = force || once || process.argv[5] === "encode";
+  for (const delay of force && useFirefox
+    ? [100]
+    : force
+      ? [0, 0, 0]
+      : once
+        ? [0]
+        : [0, 0, 0, 50, 50, 50])
     for (const mode of encode
       ? ["multi"]
       : ["plain", "encrypted", "base", "single", "multi"])

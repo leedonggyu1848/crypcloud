@@ -1,3 +1,4 @@
+import type { Observe } from "../../../media/copyActivity";
 import { uploadBatch } from "./uploads";
 import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
@@ -13,6 +14,7 @@ export async function sendUploads(
   signal: AbortSignal,
   progress: (n: number) => void,
   setUploads: (rows: UploadRow[]) => void,
+  observe?: Observe,
 ) {
   const { uploads, folder, plans, item } = state;
   if (item) await state.guard([item], signal);
@@ -48,6 +50,7 @@ export async function sendUploads(
             original,
             AbortSignal.any([signal, controller.signal]),
             (n) => report(0.5 + n / 2),
+            observe,
           )
         : undefined;
       void copies?.catch(() => {});
@@ -58,6 +61,7 @@ export async function sendUploads(
       saved();
       if (copies) {
         const outcomes = await copies;
+        observe?.([]);
         if (outcomes.length)
           results.push(f.name + " · " + outcomes.join(" · "));
       }

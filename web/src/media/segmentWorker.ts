@@ -6,6 +6,7 @@ export async function inWorker<T>(
   file: VideoInput,
   signal: AbortSignal,
   run: (worker: Remote<SegmentWorker>, input: File | null) => Promise<T>,
+  progress?: (seconds: number) => void,
 ) {
   signal.throwIfAborted();
   let thread: Worker;
@@ -16,6 +17,14 @@ export async function inWorker<T>(
   } catch (error) {
     throw mark(error, "VIDEO_WORKER");
   }
+  if (progress)
+    thread.addEventListener(
+      "message",
+      (event: MessageEvent<{ type?: string; seconds: number }>) => {
+        if (event.data?.type === "copy-time" && !signal.aborted)
+          progress(event.data.seconds);
+      },
+    );
   const worker = wrap<SegmentWorker>(thread);
   let rejectAbort: (reason: unknown) => void;
   const aborted = new Promise<never>((_, reject) => {

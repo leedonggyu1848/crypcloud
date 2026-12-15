@@ -83,6 +83,7 @@ test("no explicit selection retains the single unlabelled copy", async () => {
     expect.any(Function),
     base,
     undefined,
+    undefined,
   );
 });
 
@@ -177,4 +178,27 @@ test("unknown server status shows the lookup hint without resubmitting", async (
   ]);
   expect(serverEncoding).toHaveBeenCalledTimes(1);
   expect(encode).not.toHaveBeenCalled();
+});
+
+test("retry only the failed quality against the already published source", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  const { useCopyJobs, clearEncryptedJobs } = await import("../../copyJobs");
+  encode
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(Error("offline"))
+    .mockResolvedValueOnce(undefined);
+  const signal = new AbortController().signal;
+  await generateCopies(row, options, source, signal, vi.fn(), vi.fn());
+  const [job] = useCopyJobs.getState().jobs;
+  expect(job?.heights).toEqual([720]);
+  encode.mockClear();
+  job?.retry?.();
+  await vi.waitFor(() =>
+    expect(useCopyJobs.getState().jobs.at(-1)?.state).toBe("done"),
+  );
+  expect(encode).toHaveBeenCalledOnce();
+  expect(encode.mock.calls[0]?.[1]).toBe(source);
+  expect(encode.mock.calls[0]?.[5]).toBe(720);
+  clearEncryptedJobs();
+  expect(useCopyJobs.getState().jobs).toHaveLength(0);
 });

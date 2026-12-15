@@ -1,3 +1,4 @@
+import { reason } from "../../../media/copyActivity";
 import type { ProtectionProps } from "./Protection";
 import { size } from "../../library";
 import type { VideoOptions } from "../../../media/packageVideo";
@@ -105,6 +106,12 @@ function QualityOptions({
           <small title={plan.ffmpeg ? conversion(plan, true) : undefined}>
             {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
           </small>
+          {plan.first && (
+            <small>
+              {reason(plan.first)}
+              {plan.ffmpeg && " · FFmpeg 사용"}
+            </small>
+          )}
         </label>
       ))}
       {[...new Set(options.qualities.map(({ plan }) => plan.problem))].map(
@@ -130,11 +137,20 @@ function VideoAdvice({
   selected: boolean;
 }) {
   if (!plan) return <small>확인 중…</small>;
-  if (plan.problem) return <small>{plan.problem} 원본만 저장합니다.</small>;
+  if (plan.problem)
+    return (
+      <small>
+        {plan.first && reason(plan.first) + " · "}
+        {plan.problem} 원본만 저장합니다.
+      </small>
+    );
   if (selected) return null;
   // Keep codec details out of the layout but available on hover and to tests.
   return (
-    <small title={conversion(plan, secure)}>추가 예상 {size(plan.bytes)}</small>
+    <small title={conversion(plan, secure)}>
+      {plan.first && reason(plan.first) + " · FFmpeg 사용 · "}추가 예상{" "}
+      {size(plan.bytes)}
+    </small>
   );
 }
 function conversion(plan: VideoPlan, secure: boolean) {

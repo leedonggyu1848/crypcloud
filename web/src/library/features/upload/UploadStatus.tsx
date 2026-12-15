@@ -1,3 +1,4 @@
+import { CopyProgress } from "../../CopyProgress";
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { X, Upload } from "lucide-react";
@@ -53,6 +54,7 @@ export function UploadStatus({ queue }: { queue: Queue }) {
                 <X />
               </button>
             </div>
+            {state === "running" && <CopyProgress rows={job.activities} />}
             {error && (
               <div role="alert">
                 {error}

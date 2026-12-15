@@ -105,13 +105,15 @@ class SecurityConfiguration {
         String policy =
                 "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'";
         var standard = new ContentSecurityPolicyHeaderWriter(policy);
-        // Only the bundled segment worker instantiates the same-origin FFmpeg module.
+        // Only the media worker and its bundled FFmpeg pthreads instantiate Wasm.
         var worker =
                 new ContentSecurityPolicyHeaderWriter(
                         policy + "; script-src 'self' 'wasm-unsafe-eval'");
         var segment =
                 java.util.regex.Pattern.compile("/assets/segment\\.worker-[a-zA-Z0-9_-]+\\.js");
         return (request, response) -> {
+            response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+            response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
             var writer = segment.matcher(request.getRequestURI()).matches() ? worker : standard;
             writer.writeHeaders(request, response);
         };

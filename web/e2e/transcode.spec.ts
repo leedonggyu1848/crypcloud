@@ -1,16 +1,13 @@
+import { verifyDigests } from "./verifyDigests.ts";
 import { observeUploads } from "./uploadBodies.ts";
-import {
-  canEncodeAudio,
-  sample,
-  encodeOpusFixture,
-} from "./transcodeFixtures.ts";
+import { sample, encodeOpusFixture } from "./transcodeFixtures.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
+
 import { execFileSync } from "node:child_process";
-import { z } from "zod";
-import { type Item, snapshotSchema } from "../src/api/schemas.ts";
+
+import { snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
 const origin = process.env.E2E_ORIGIN!;
@@ -32,17 +29,51 @@ test("encrypted silent VP9 publishes a protected copy, seeks and preserves origi
   await verifyEncrypted(p, path, "silent.webm", /vp9.*무음.*H\.264.*변환/);
 });
 
-test("encrypted VP9 and Opus playback seeks and preserves original", async ({
-  page: p,
-}, info) => {
-  test.setTimeout(90000);
-  await prepare(p);
-  test.skip(!(await canEncodeAudio(p)), "AAC encoder unavailable");
-  const path = info.outputPath("audio.webm");
-  encodeOpusFixture(path);
-  await verifyEncrypted(p, path, "audio.webm", /vp9.*opus.*H\.264.*변환/);
-});
-
+for (const encoder of ["browser", "wasm-audio", "ffmpeg", "single-retry"]) {
+  test(
+    "encrypted VP9 and Opus seeks and preserves original via " + encoder,
+    async ({ page: p }, info) => {
+      test.setTimeout(90000);
+      await prepare(p);
+      expect(await p.evaluate(() => crossOriginIsolated)).toBe(true);
+      const fallback = encoder === "ffmpeg" || encoder === "single-retry";
+      const cores = new Set<string>();
+      p.on("request", (r) => {
+        if (/ffmpeg-core-.*\.wasm$/.test(r.url())) cores.add(r.url());
+      });
+      if (encoder === "single-retry") {
+        await p.evaluate(() => {
+          Object.defineProperty(navigator, "hardwareConcurrency", { value: 8 });
+          Object.defineProperty(navigator, "deviceMemory", { value: 8 });
+        });
+        await p.route(/ffmpegMulti-.*\.js$/, (r) => r.abort());
+      }
+      if (encoder !== "browser") {
+        const name = fallback ? "VideoEncoder" : "AudioEncoder";
+        await p.route(/\/segment\.worker-.*\.js$/, async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            body:
+              "Reflect.deleteProperty(self,'" +
+              name +
+              "');\n" +
+              (await response.text()),
+          });
+        });
+      }
+      const path = info.outputPath("audio.webm");
+      encodeOpusFixture(path);
+      await verifyEncrypted(
+        p,
+        path,
+        "audio.webm",
+        fallback ? /vp9.*opus.*H\.264.*FFmpeg/ : /vp9.*opus.*H\.264.*변환/,
+      );
+      expect(cores.size).toBe(fallback ? 1 : 0);
+    },
+  );
+}
 async function verifyEncrypted(
   p: Page,
   path: string,
@@ -107,42 +138,6 @@ async function verifyEncrypted(
   expect((await readFile(await (await download).path())).equals(original)).toBe(
     true,
   );
-}
-
-async function verifyDigests(
-  p: Page,
-  item: Item,
-  uploads: Map<string, Buffer>,
-) {
-  for (const [id, count] of [
-    [item.version, 1],
-    [item.playback, 4],
-  ] as const) {
-    const base = origin + "/api/versions/" + id;
-    const description = await p.request.get(base);
-    expect(description.ok()).toBe(true);
-    const { digests } = z
-      .object({
-        manifest:
-          id === item.version
-            ? z.string().startsWith("m2." + item.sealedInfo + ".")
-            : z.string().regex(/^[A-Za-z0-9+/]{43}=\.[A-Za-z0-9+/]+=*$/),
-        digests: z.array(z.string()).length(count),
-      })
-      .parse(await description.json());
-    for (const index of digests.keys()) {
-      const part = uploads.get("/api/uploads/" + id + "/parts/" + index);
-      expect(part?.length).toBeGreaterThan(16);
-      expect(createHash("sha256").update(part!).digest("hex")).toBe(
-        digests[index],
-      );
-      expect(
-        (await (await p.request.get(base + "/parts/" + index)).body()).equals(
-          part!,
-        ),
-      ).toBe(true);
-    }
-  }
 }
 
 async function select(p: Page, path: string) {
@@ -246,12 +241,14 @@ test("AVC and AAC fragment timestamps stay within one frame", async ({
   page: p,
 }, info) => {
   await prepare(p);
-  test.skip(!(await canEncodeAudio(p)), "AAC encoder unavailable");
+
   const path = info.outputPath("audio.mp4");
   sample(path, "libvpx-vp9", 11, true);
   await select(p, path);
   await p.locator("select").last().selectOption("plain");
-  await expect(p.getByTitle(/vp9.*aac.*H.264.*변환/)).toBeVisible();
+  await expect(
+    p.getByTitle("서버 인코딩 · H.264/AAC", { exact: true }),
+  ).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const copy = (await library(p)).files[0]?.playback;

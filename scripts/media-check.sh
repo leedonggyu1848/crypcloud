@@ -15,7 +15,7 @@ trap '
 ' EXIT
 cd "$work"
 case ${1:-} in
-  upload) size=1280x720 duration=18 rate=2150k ;;
+  upload|fallback|fallback-firefox) size=1280x720 duration=18 rate=2150k ;;
   encode|encode-firefox) size=1920x1080 duration=24 rate=6000k ;;
   encode-long) size=1920x1080 duration=120 rate=6000k ;;
   *) size='' ;;

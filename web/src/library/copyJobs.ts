@@ -1,3 +1,4 @@
+import type { Activity, Observe } from "../media/copyActivity";
 import type { View } from "./library";
 import { create } from "zustand";
 
@@ -11,6 +12,8 @@ export type CopyJob = {
   state: "running" | "done" | "failed" | "cancelled";
   completed: number[];
   error?: string;
+  activities?: Activity[];
+  retry?: () => void;
 };
 
 const controllers = new Map<string, AbortController>();
@@ -28,7 +31,9 @@ export function startCopyJob(
   run: (
     signal: AbortSignal,
     progress: (fraction: number, completed?: number[]) => void,
+    observe: Observe,
   ) => Promise<number[]>,
+  retry?: (missing: number[]) => void,
 ) {
   const id = crypto.randomUUID();
   const controller = new AbortController();
@@ -50,15 +55,22 @@ export function startCopyJob(
   }));
   void (async () => {
     try {
-      const completed = await run(controller.signal, (progress, published) =>
-        update(id, {
-          progress: Math.max(0, Math.min(1, progress)),
-          ...(published && { completed: [...published] }),
-        }),
+      const completed = await run(
+        controller.signal,
+        (progress, published) =>
+          update(id, {
+            progress: Math.max(0, Math.min(1, progress)),
+            ...(published && { completed: [...published] }),
+          }),
+        (activities) => update(id, { activities }),
       );
       controller.signal.throwIfAborted();
       update(id, {
         completed,
+        retry:
+          retry && completed.length !== heights.length
+            ? () => retry(heights.filter((h) => !completed.includes(h)))
+            : undefined,
         progress: 1,
         state: completed.length === heights.length ? "done" : "failed",
         error:
@@ -67,17 +79,7 @@ export function startCopyJob(
             : "일부 화질을 생성하지 못했습니다.",
       });
     } catch (error) {
-      const cancelled =
-        controller.signal.aborted ||
-        (error instanceof DOMException && error.name === "AbortError");
-      update(id, {
-        state: cancelled ? "cancelled" : "failed",
-        error: cancelled
-          ? undefined
-          : error instanceof Error
-            ? error.message
-            : "사본을 생성하지 못했습니다.",
-      });
+      recordError(id, controller, error);
     } finally {
       controllers.delete(id);
       if (useCopyJobs.getState().jobs.some((job) => job.id === id))
@@ -108,3 +110,17 @@ window.addEventListener("session-reset", () => {
   for (const controller of controllers.values()) controller.abort();
   useCopyJobs.setState({ jobs: [] });
 });
+
+function recordError(id: string, controller: AbortController, error: unknown) {
+  const cancelled =
+    controller.signal.aborted ||
+    (error instanceof DOMException && error.name === "AbortError");
+  update(id, {
+    state: cancelled ? "cancelled" : "failed",
+    error: cancelled
+      ? undefined
+      : error instanceof Error
+        ? error.message
+        : "사본을 생성하지 못했습니다.",
+  });
+}

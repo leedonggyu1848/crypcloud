@@ -1,3 +1,5 @@
+import { encoded } from "./workerProgress";
+import { bridge } from "./ffmpegIO";
 import { during, mark } from "../api/failureStep";
 import createCore from "@ffmpeg/core";
 import wasmURL from "@ffmpeg/core/wasm?url";
@@ -47,8 +49,13 @@ async function settings(file: VideoInput, profile: Profile) {
       await video.getDisplayHeight(),
       profile,
     );
+    const copyAudio =
+      audio &&
+      (await audio.getCodec()) === "aac" &&
+      (await audio.getFirstTimestamp()) <= 0;
     return {
       duration,
+      bitrate: profile.bitrate,
       demuxer: format === MATROSKA || format === WEBM ? "matroska" : "mov",
       video: "0:v:" + (video.number - 1),
       filter: `scale=${width}:${height},setsar=1,fps=30:start_time=0:round=up`,
@@ -57,15 +64,123 @@ async function settings(file: VideoInput, profile: Profile) {
             "-map",
             "0:a:" + (audio.number - 1),
             "-c:a",
-            ...((await audio.getCodec()) === "aac"
+            ...(copyAudio
               ? ["copy"]
-              : ["aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"]),
+              : [
+                  "aac",
+                  "-af",
+                  "aresample=48000:first_pts=0",
+                  "-b:a",
+                  "128k",
+                  "-ac",
+                  "2",
+                  "-ar",
+                  "48000",
+                ]),
           ]
         : ["-an"],
     };
   } finally {
     input.dispose();
   }
+}
+
+type Options = Awaited<ReturnType<typeof settings>>;
+function args(options: Options, path: string, threads: number) {
+  return [
+    "-v",
+    "error",
+    "-xerror",
+    "-protocol_whitelist",
+    "file",
+    "-f",
+    options.demuxer,
+    "-threads",
+    String(threads),
+    "-i",
+    path,
+    "-map",
+    options.video,
+    ...options.audio,
+    "-map_metadata",
+    "-1",
+    "-map_chapters",
+    "-1",
+    "-filter_threads",
+    String(threads),
+    "-vf",
+    options.filter,
+    "-c:v",
+    "libx264",
+    "-threads",
+    String(threads),
+    "-preset",
+    "ultrafast",
+    "-pix_fmt",
+    "yuv420p",
+    "-b:v",
+    String(options.bitrate),
+    "-g",
+    String((30 * keyframeIntervalUs) / 1_000_000),
+    "-sc_threshold",
+    "0",
+    "-bf",
+    "0",
+    "-t",
+    String(Math.ceil(options.duration * 30) / 30),
+  ];
+}
+
+async function singleCore() {
+  return createCore({
+    mainScriptUrlOrBlob: "#" + btoa(JSON.stringify({ wasmURL })),
+  });
+}
+
+export async function streamFFmpeg(
+  file: VideoInput,
+  profile: Profile,
+  shared: SharedArrayBuffer,
+  exchange: MessagePort,
+  threads: number,
+) {
+  const options = await during("ANALYZE", () => settings(file, profile));
+  const durations = timeline(options.duration);
+  const core = await during("FFMPEG_LOAD", async () =>
+    threads > 1 ? (await import("./ffmpegMulti")).multiCore() : singleCore(),
+  );
+  const io = bridge(shared, exchange);
+  const path =
+    file instanceof File ? await stage(core.FS, file) : io.mount(core.FS, file);
+  const output = io.output(core.FS, durations.length + 1);
+  let previous = -1;
+  if (threads > 1) exchange.postMessage(null, []);
+  core.setProgress(({ time }) => {
+    if (threads > 1 && time > previous) {
+      previous = time;
+      exchange.postMessage(null, []);
+    }
+    encoded(time / 1e6);
+  });
+  // AAC priming must not shift the start of every video fragment.
+  const code = core.exec(
+    ...args(options, path, threads),
+    ...(options.audio[0] === "-map"
+      ? ["-bsf:a", "noise=drop='lt(pts,0)'"]
+      : []),
+    "-avoid_negative_ts",
+    "disabled",
+    "-movflags",
+    "+frag_keyframe+empty_moov+default_base_moof+skip_trailer",
+    "-flush_packets",
+    "1",
+    "-f",
+    "mp4",
+    "/dev/videoout",
+  );
+  if (code !== 0) throw Error("FFmpeg 영상 변환 실패");
+  output.finish();
+  return durations;
 }
 
 // One core per segment worker. Terminating the worker also interrupts synchronous
@@ -76,50 +191,14 @@ export async function convertWithFFmpeg(
   signal: AbortSignal,
 ) {
   const options = await during("ANALYZE", () => settings(file, profile));
-  const core = await during("FFMPEG_LOAD", () =>
-    createCore({
-      mainScriptUrlOrBlob: "#" + btoa(JSON.stringify({ wasmURL })),
-    }),
-  );
+  const core = await during("FFMPEG_LOAD", singleCore);
   const fs = core.FS;
   const path = await during("FILE_READ", () => stage(fs, file));
   const limit = memoryBudget - (file instanceof File ? 0 : file.size);
   const output = "/copy.mp4";
+  core.setProgress(({ time }) => encoded(time / 1e6));
   const code = core.exec(
-    "-v",
-    "error",
-    "-xerror",
-    "-protocol_whitelist",
-    "file",
-    "-f",
-    options.demuxer,
-    "-i",
-    path,
-    "-map",
-    options.video,
-    ...options.audio,
-    "-map_metadata",
-    "-1",
-    "-map_chapters",
-    "-1",
-    "-vf",
-    options.filter,
-    "-c:v",
-    "libx264",
-    "-preset",
-    "ultrafast",
-    "-pix_fmt",
-    "yuv420p",
-    "-b:v",
-    String(profile.bitrate),
-    "-g",
-    String((30 * keyframeIntervalUs) / 1_000_000),
-    "-sc_threshold",
-    "0",
-    "-bf",
-    "0",
-    "-t",
-    String(Math.ceil(options.duration * 30) / 30),
+    ...args(options, path, 1),
     "-fs",
     String(limit),
     output,

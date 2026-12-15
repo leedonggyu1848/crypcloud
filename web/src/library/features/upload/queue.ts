@@ -1,3 +1,4 @@
+import type { Activity, Observe } from "../../../media/copyActivity";
 import { createStore } from "zustand";
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { Folder } from "../../../api/schemas";
@@ -10,6 +11,7 @@ type Job = {
   progress: number;
   state: "queued" | "running" | "failed";
   error?: string;
+  activities?: Activity[];
   detach?: () => void;
 };
 type State = { jobs: Job[]; message: string; completed?: number };
@@ -18,15 +20,23 @@ async function execute(
   { batch, controller: { signal } }: Job,
   folders: Folder[],
   report: (n: number) => void,
+  observe: Observe,
 ) {
   let rows = batch.uploads;
   let message = "";
   let error = "";
   let failure: unknown;
   try {
-    message = await sendUploads(batch, folders, signal, report, (result) => {
-      rows = result;
-    });
+    message = await sendUploads(
+      batch,
+      folders,
+      signal,
+      report,
+      (result) => {
+        rows = result;
+      },
+      observe,
+    );
   } catch (cause) {
     failure = cause;
     error =
@@ -155,8 +165,11 @@ export function createQueue(initial: Environment) {
     const { controller } = job;
     update(controller, { state: "running" });
     try {
-      const result = await execute(job, environment.folders, (progress) =>
-        update(controller, { progress }),
+      const result = await execute(
+        job,
+        environment.folders,
+        (progress) => update(controller, { progress }),
+        (activities) => update(controller, { activities }),
       );
       if (!contains(controller)) return;
       await environment.refetch().catch(() => {
@@ -164,10 +177,9 @@ export function createQueue(initial: Environment) {
           store.setState({ message: "목록을 새로 고치지 못했습니다." });
       });
       if (!contains(controller)) return;
-      if (job.batch.editor) {
-        update(controller);
-        job.batch.editor.finish(result.failure);
-      } else finish(job, result);
+      if (!job.batch.editor) return finish(job, result);
+      update(controller);
+      job.batch.editor.finish(result.failure);
     } finally {
       job.detach?.();
       void runNext();
@@ -188,9 +200,7 @@ export function createQueue(initial: Environment) {
       onLock();
       void runNext();
     },
-    configure: (next: Environment) => {
-      environment = next;
-    },
+    configure: (next: Environment) => void (environment = next),
   };
 }
 

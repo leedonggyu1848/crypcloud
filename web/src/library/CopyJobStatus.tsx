@@ -1,3 +1,4 @@
+import { CopyProgress } from "./CopyProgress";
 import { useLayoutEffect } from "react";
 import { useWarnOnLeave } from "./useWarnOnLeave";
 import {
@@ -43,7 +44,18 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
               />
               <span>{percent}%</span>
             </div>
+            {job.state === "running" && <CopyProgress rows={job.activities} />}
             <div className="flex">
+              {job.retry && (
+                <button
+                  onClick={() => {
+                    dismissCopyJob(job.id);
+                    job.retry?.();
+                  }}
+                >
+                  미완료 화질 재시도
+                </button>
+              )}
               <small>
                 {job.state === "running"
                   ? "사본 생성 중"

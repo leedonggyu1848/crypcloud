@@ -22,8 +22,10 @@ class SessionTest {
     @Test
     void wasmIsOnlyEnabledOnTheSegmentWorker() throws Exception {
         String header = "Content-Security-Policy";
-        String standard =
-                mvc.perform(get("/api/session")).andReturn().getResponse().getHeader(header);
+        var response = mvc.perform(get("/api/session")).andReturn().getResponse();
+        assertThat(response.getHeader("Cross-Origin-Opener-Policy")).isEqualTo("same-origin");
+        assertThat(response.getHeader("Cross-Origin-Embedder-Policy")).isEqualTo("require-corp");
+        String standard = response.getHeader(header);
         assertThat(standard).contains("default-src 'self'").doesNotContain("unsafe-eval");
         assertThat(
                         mvc.perform(get("/assets/crypto.worker-a1.js"))
