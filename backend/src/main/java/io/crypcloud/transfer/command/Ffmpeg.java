@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.DoubleConsumer;
 
 final class Ffmpeg {
+    private static final int SEGMENT_SECONDS = 4;
     private static final List<String> INPUT =
             List.of(
                     "-v",
@@ -33,7 +34,7 @@ final class Ffmpeg {
                     "-hls_playlist_type",
                     "vod",
                     "-hls_time",
-                    "4",
+                    Integer.toString(SEGMENT_SECONDS),
                     "-hls_segment_type",
                     "fmp4",
                     "-hls_fmp4_init_filename",
@@ -61,7 +62,10 @@ final class Ffmpeg {
         int rotation = video.path("side_data_list").path(0).path("rotation").asInt();
         int height = video.path(rotation % 180 == 0 ? "height" : "width").asInt();
         double duration = root.path("format").path("duration").asDouble();
-        require(height > 0 && duration > 0 && duration <= 79996);
+        require(
+                height > 0
+                        && duration > 0
+                        && duration <= PlaybackLimits.MAX_MEDIA_SEGMENTS * SEGMENT_SECONDS);
         var audio = probeStream(mapper, check, "a:0", "stream=codec_name").path("streams").path(0);
         return new Video(height, duration, "aac".equals(audio.path("codec_name").asText()));
     }
@@ -92,17 +96,23 @@ final class Ffmpeg {
         execute(
                 args,
                 () -> {
-                    while (Files.exists(segment(next[0] + 1))) next[0]++;
-                    require(next[0] < 20000);
-                    progress.accept(Math.min(1, next[0] * 4 / video.duration()));
+                    while (Files.exists(mediaSegment(next[0]))) {
+                        next[0]++;
+                        require(next[0] <= PlaybackLimits.MAX_MEDIA_SEGMENTS);
+                    }
+                    progress.accept(Math.min(1, next[0] * SEGMENT_SECONDS / video.duration()));
                 },
                 86400);
+        return readDurations();
+    }
+
+    List<Double> readDurations() throws IOException {
         var durations =
                 Files.readAllLines(directory.resolve("index.m3u8")).stream()
                         .filter(line -> line.startsWith("#EXTINF:"))
                         .map(line -> Double.parseDouble(line.substring(8, line.indexOf(','))))
                         .toList();
-        require(!durations.isEmpty() && durations.size() < 20000);
+        require(!durations.isEmpty() && durations.size() <= PlaybackLimits.MAX_MEDIA_SEGMENTS);
         require(durations.stream().allMatch(d -> d > 0 && Double.isFinite(d)));
         return durations;
     }
@@ -156,13 +166,16 @@ final class Ffmpeg {
         return args;
     }
 
-    private Path segment(int index) {
-        return directory.resolve(index == 0 ? "init.mp4" : "part" + (index - 1) + ".m4s");
+    private Path mediaSegment(int index) {
+        return directory.resolve("part" + index + ".m4s");
     }
 
     byte[] read(int index) throws IOException {
-        var file = segment(index);
-        require(Files.size(file) <= 32 * 1024 * 1024);
+        var file =
+                index == 0
+                        ? directory.resolve("init.mp4")
+                        : mediaSegment(index - PlaybackLimits.INIT_PARTS);
+        require(Files.size(file) <= PlaybackLimits.MAX_PART_BYTES);
         return Files.readAllBytes(file);
     }
 

@@ -108,7 +108,10 @@ public class ServerEncoder {
                 ffmpeg.convert(video, height, value -> job.update(start + step * 0.8 * value));
         job.check();
         var ticket =
-                copies.beginPlayback(job.source, durations.size() + 1, height == 0 ? null : height);
+                copies.beginPlayback(
+                        job.source,
+                        durations.size() + PlaybackLimits.INIT_PARTS,
+                        height == 0 ? null : height);
         boolean committed = false;
         try {
             for (int i = 0; i < ticket.count(); i++) {

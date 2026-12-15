@@ -76,7 +76,7 @@ class PartWriter {
         require(source.openAt(Instant.now()));
         require(index >= 0 && index < source.count());
         if (source.sourceId() != null) {
-            require(data.length > 0 && data.length <= 32 * 1024 * 1024);
+            require(data.length > 0 && data.length <= PlaybackLimits.MAX_PART_BYTES);
         } else {
             long size =
                     Math.min(
