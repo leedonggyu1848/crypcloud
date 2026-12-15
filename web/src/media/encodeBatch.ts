@@ -1,19 +1,22 @@
 import { proxy } from "comlink";
 import * as api from "../api/generated/client";
 import { failed } from "../api/diagnostics";
-import { during } from "../api/failureStep";
+import { during, type Step } from "../api/failureStep";
 import { copyHeight } from "../shared/playbackQuality";
-import { checkedProfile, copyWriter, publishCopy } from "./packageVideo";
+import { checkedProfile } from "./packageVideo";
+import { copyWriter, publishCopy } from "./copyWriter";
 import type { CopyPlan } from "./runCopyPlans";
 import { inWorker } from "./segmentWorker";
 import type { VideoInput } from "./videoInput";
 
 function destination(
-  { height, plan }: CopyPlan,
+  { height, plan, monitor }: CopyPlan,
   source: Promise<string>,
   request: AbortSignal,
   progress: (fraction: number) => void,
 ) {
+  monitor?.start("WebCodecs");
+  if (monitor) request = AbortSignal.any([request, monitor.signal]);
   const failure = new AbortController();
   const signal = AbortSignal.any([request, failure.signal]);
   const count = plan.segments! + 1;
@@ -27,7 +30,16 @@ function destination(
     const context = { id, source: version, height: copyHeight(height) };
     return {
       context,
-      ...copyWriter(context, signal, failure, (i) => progress((i + 1) / count)),
+      ...copyWriter(
+        context,
+        signal,
+        failure,
+        (i) => {
+          monitor?.upload((i + 1) / count);
+          progress((i + 1) / count);
+        },
+        (i) => monitor?.encrypt((i + 1) / count),
+      ),
     };
   }
   let reservation: ReturnType<typeof reserve> | undefined;
@@ -95,9 +107,10 @@ export async function encodeBatch(
       },
       { once: true },
     );
+  if (targets.every((t) => t.signal.aborted)) return targets.map(() => false);
   let durations: number[] | null = null;
   try {
-    durations = await inWorker(
+    const result = await inWorker<number[] | Step>(
       file,
       AbortSignal.any([signal, stop.signal]),
       (worker, input) =>
@@ -109,7 +122,10 @@ export async function encodeBatch(
             targets[i]!.save(data, index),
           ),
         ),
+      (seconds) => plans.forEach((p) => p.monitor?.encode(seconds)),
     );
+    if (Array.isArray(result)) durations = result;
+    else if (result) plans.forEach((p) => p.monitor?.fallback(result));
   } catch (error) {
     if (!signal.aborted && !targets.every((t) => t.signal.aborted))
       failed(error, "COPY", signal);

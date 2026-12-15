@@ -66,6 +66,7 @@ function mockEncode() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(sendPart).mockReset();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -92,7 +93,10 @@ test("decode together during upload and reserve separate tickets only after publ
 
 test("a failed upload cancels only its own copy without encoding it again", async () => {
   mockEncode();
-  vi.mocked(sendPart).mockRejectedValueOnce(Error("offline"));
+  // Hashing completes in either order. Fail the intended ticket by URL.
+  vi.mocked(sendPart).mockImplementation(async (url) => {
+    if (url === "360/0") throw Error("offline");
+  });
   const outcome = await runCopyPlans("source", plans, file, signal, vi.fn());
   expect(outcome.completed).toEqual([720]);
   expect(cancel).toHaveBeenCalledExactlyOnceWith("360");
@@ -153,4 +157,23 @@ test("discard partial tickets before retrying the default codec", async () => {
   expect(cancel).toHaveBeenCalledExactlyOnceWith("360");
   expect(cancel).toHaveBeenCalledBefore(transcode);
   expect(beginPlayback).toHaveBeenCalledTimes(3);
+});
+
+test("cancelling one target keeps its sibling running", async () => {
+  mockEncode();
+  const result = await runCopyPlans(
+    "source",
+    plans,
+    file,
+    signal,
+    vi.fn(),
+    (rows) => {
+      const first = rows[0]!;
+      if (first.state === "waiting") first.cancel();
+    },
+  );
+  expect(result.completed).toEqual([720]);
+  expect(beginPlayback).toHaveBeenCalledOnce();
+  expect(commit).toHaveBeenCalledOnce();
+  expect(transcode).not.toHaveBeenCalled();
 });

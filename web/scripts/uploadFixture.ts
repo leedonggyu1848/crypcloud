@@ -15,7 +15,7 @@ async function session() {
   const s = await request<{ csrf: string; accountId: string }>("/api/session");
   setCsrf(s.csrf, s.accountId);
 }
-export async function setup(password: string) {
+export async function setup(password: string, forceFFmpeg = false) {
   await session();
   await api.login({ username: "admin", password });
   await session();
@@ -33,6 +33,7 @@ export async function setup(password: string) {
   await api.register({ value: check });
   file = document.querySelector("input")!.files![0]!;
   options = await inspectOptions(file, signal);
+  if (forceFFmpeg) for (const q of options.qualities) q.plan.ffmpeg = true;
 }
 
 export async function run({ mode, delay }: { mode: string; delay: number }) {
@@ -40,11 +41,18 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
     mode === "plain" || mode === "encrypted"
       ? new File(Array(8).fill(file), crypto.randomUUID())
       : new File([file], crypto.randomUUID() + ".mp4", { type: file.type });
+  let firstPut = 0,
+    firstMedia = 0,
+    started = 0;
+  const began = performance.now();
   const puts: number[] = [];
   const send = window.fetch;
   window.fetch = async (...args) => {
     if (args[1]?.method !== "PUT") return send(...args);
     const t = performance.now();
+    const index = started++ - Math.ceil(source.size / 4194304);
+    if (index === 0) firstPut = t - began;
+    if (index === 1) firstMedia = t - began;
     const response = await send(...args);
     if (delay) await new Promise((r) => setTimeout(r, delay));
     puts.push(performance.now() - t);
@@ -78,6 +86,8 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
       throw Error("Missing copy");
     return {
       mode,
+      firstPut,
+      firstMedia,
       delay,
       original,
       total: performance.now() - start,

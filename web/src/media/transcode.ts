@@ -1,3 +1,5 @@
+import { ensureAac } from "./aac";
+import { encoded } from "./workerProgress";
 import { setupFailure, preparationStep } from "./conversionFailure";
 import { during, mark, type Step } from "../api/failureStep";
 import { MAX_PLAYBACK_SEGMENTS } from "../api/playbackLimits";
@@ -182,6 +184,7 @@ async function conversion(
 ) {
   const audio = await input.getPrimaryAudioTrack();
   const copyAac = (await audio?.getCodec()) === "aac";
+  if (audio && !copyAac) await ensureAac(audioRate);
   const output = fragmentedOutput(save, Math.ceil(duration / interval));
   const job = await Conversion.init({
     input,
@@ -274,7 +277,7 @@ export async function inspect(
       const first = preparationStep(error);
       const problem = fallbackProblem(file, result.bytes);
       return problem
-        ? { ...plan, bytes: 0, problem }
+        ? { ...plan, bytes: 0, problem, first }
         : { ...result, ffmpeg: true, first };
     }
   } finally {
@@ -296,6 +299,7 @@ export async function transcode(
     const job = await during("CONVERSION_SETUP", () =>
       conversion(input, profile, duration, save, accelerate),
     );
+    job.onProgress = (_, seconds) => encoded(seconds);
     await job.execute();
     return durations;
   } finally {

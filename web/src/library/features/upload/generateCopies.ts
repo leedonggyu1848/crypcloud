@@ -1,3 +1,4 @@
+import type { Observe } from "../../../media/copyActivity";
 import type { VideoOptions } from "../../../media/packageVideo";
 import { runCopyPlans } from "../../../media/runCopyPlans";
 import type { UploadRow } from "./uploads";
@@ -18,10 +19,12 @@ export async function generateCopies(
   source: string | Promise<string>,
   signal: AbortSignal,
   report: (fraction: number) => void,
+  observe?: Observe,
 ) {
   const { file, secure } = row;
   const selected = selectedPlans(row, options);
   if (!selected.length) return [];
+  const cancelled = new Set<number>();
   let outcome;
   try {
     outcome = await runCopyPlans(
@@ -30,6 +33,13 @@ export async function generateCopies(
       secure ? file : "server",
       signal,
       secure ? (fraction) => report(fraction) : report,
+      observe
+        ? (rows) => {
+            for (const r of rows)
+              if (r.state === "cancelled") cancelled.add(r.height);
+            observe(rows);
+          }
+        : undefined,
     );
   } catch (error) {
     if (secure) throw error;
@@ -40,6 +50,8 @@ export async function generateCopies(
     ];
   }
   const messages = outcome.results.flatMap(({ height, success }) => {
+    if (cancelled.has(height) && !success)
+      return [(height ? height + "p" : "기본 MP4") + " 취소됨"];
     if (secure && !height) return success ? [] : ["재생 사본 실패"];
     return [
       (height ? height + "p" : "기본 MP4") + (success ? " 완료" : " 실패"),
@@ -47,5 +59,34 @@ export async function generateCopies(
   });
   if (secure && signal.aborted)
     throw Error([...messages, "사본 생성을 취소했습니다."].join(" · "));
+  await retryFailed(
+    observe,
+    row,
+    source,
+    selected,
+    signal,
+    outcome.results,
+    cancelled,
+  );
   return messages;
+}
+async function retryFailed(
+  observe: Observe | undefined,
+  { file, secure }: UploadRow,
+  source: string | Promise<string>,
+  selected: ReturnType<typeof selectedPlans>,
+  signal: AbortSignal,
+  results: { height: number; success: boolean }[],
+  cancelled: Set<number>,
+) {
+  if (observe && secure && !signal.aborted) {
+    const missing = results
+      .filter((r) => !r.success && !cancelled.has(r.height))
+      .map((r) => r.height);
+    if (missing.length) {
+      const { offerRetry } = await import("../../retryCopies");
+      const version = await source;
+      if (!signal.aborted) offerRetry(file, version, selected, missing);
+    }
+  }
 }

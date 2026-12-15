@@ -39,13 +39,20 @@ export function submitSelected(
   );
   if (!chosen.length) return;
   const heights = chosen.map(({ height }) => copyHeight(height));
-  startCopyJob(item, heights, async (signal, report) => {
-    const run = (input: VideoInput | "server") =>
-      runCopyPlans(item.version, chosen, input, signal, report);
-    const { completed } =
-      item.mode === "PLAIN"
-        ? await run("server")
-        : await withOriginal(item, signal, run);
-    return completed;
-  });
+  startCopyJob(
+    item,
+    heights,
+    async (signal, report, observe) => {
+      const run = (input: VideoInput | "server") =>
+        runCopyPlans(item.version, chosen, input, signal, report, observe);
+      const { completed } =
+        item.mode === "PLAIN"
+          ? await run("server")
+          : await withOriginal(item, signal, run);
+      return completed;
+    },
+    item.mode === "ENCRYPTED"
+      ? (missing) => submitSelected(item, chosen, missing)
+      : undefined,
+  );
 }

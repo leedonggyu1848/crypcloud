@@ -1,19 +1,4 @@
-import type { Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-export function canEncodeAudio(p: Page) {
-  return p.evaluate(
-    async () =>
-      typeof AudioEncoder !== "undefined" &&
-      (
-        await AudioEncoder.isConfigSupported({
-          codec: "mp4a.40.2",
-          sampleRate: 48000,
-          numberOfChannels: 2,
-          bitrate: 128000,
-        })
-      ).supported,
-  );
-}
 export function sample(
   path: string,
   codec: string,

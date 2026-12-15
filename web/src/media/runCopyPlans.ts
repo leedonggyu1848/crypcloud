@@ -1,3 +1,4 @@
+import { activity, type Monitor, type Observe } from "./copyActivity";
 import { encodeBatch } from "./encodeBatch";
 import { copyHeight, type Quality } from "../shared/playbackQuality";
 import { packageVideo } from "./packageVideo";
@@ -8,6 +9,7 @@ import type { VideoInput } from "./videoInput";
 export type CopyPlan = {
   height: Quality | undefined;
   plan: VideoPlan;
+  monitor?: Monitor;
 };
 
 function outcomes(attempted: number[], completed: number[]) {
@@ -44,8 +46,18 @@ async function finishPlan(
   progress: (n: number) => void,
 ) {
   if (success !== null || signal.aborted) return success;
+  if (copy.monitor) signal = AbortSignal.any([signal, copy.monitor.signal]);
+  if (signal.aborted) return false;
   try {
-    await packageVideo(file, source, signal, progress, copy.plan, copy.height);
+    await packageVideo(
+      file,
+      source,
+      signal,
+      progress,
+      copy.plan,
+      copy.height,
+      copy.monitor,
+    );
     return true;
   } catch {
     return false;
@@ -58,6 +70,7 @@ export async function runCopyPlans(
   input: VideoInput | "server",
   signal: AbortSignal,
   report: (fraction: number, completed?: number[]) => void,
+  observe?: Observe,
 ) {
   if (input === "server") {
     if (!plans.length) return outcomes([], []);
@@ -71,6 +84,15 @@ export async function runCopyPlans(
     return outcomes(heights, completed);
   }
 
+  if (observe) {
+    const changed = () =>
+      observe(plans.map((p) => ({ ...p.monitor!.current })));
+    plans = plans.map((p) => ({
+      ...p,
+      monitor: activity(copyHeight(p.height), p.plan, changed),
+    }));
+    changed();
+  }
   return localCopies(source, plans, input, signal, report);
 }
 
@@ -107,6 +129,7 @@ async function localCopies(
         signal,
         (n) => progress(index + offset, n),
       );
+      copy.monitor?.finish(!!success);
       if (success) completed.push(value);
       if (signal.aborted && !success) continue;
       attempted.push(value);

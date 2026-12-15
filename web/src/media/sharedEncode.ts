@@ -1,3 +1,4 @@
+import { encoded } from "./workerProgress";
 import {
   EncodedAudioPacketSource,
   EncodedPacketSink,
@@ -129,6 +130,7 @@ export async function sharedEncode(
       duration,
     )) {
       try {
+        encoded(sample.timestamp);
         await advanceAudio(sample.timestamp);
         await Promise.all(targets.map(({ video }) => video.add(sample)));
       } finally {
