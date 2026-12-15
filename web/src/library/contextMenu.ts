@@ -27,7 +27,6 @@ import {
   openNewFolderDialog,
   restoreFile,
   restoreFolder,
-  selectableKeys,
   selectAllEntries,
   toggleGridLayout,
   trashFile,
@@ -40,6 +39,12 @@ import type {
   MenuItem,
   MenuTarget,
 } from "./menuContract";
+import {
+  fileKey,
+  folderKey,
+  selectableKeys,
+  visibleSelection,
+} from "./selection";
 import type { WorkspaceState } from "./useWorkspace";
 export { clampMenuPosition, isEditableTarget } from "./menuContract";
 export type { ContextEntry, MenuContributor, MenuItem, MenuTarget };
@@ -77,7 +82,7 @@ export const registeredContributors: readonly MenuContributor[] =
     .map(([, contributor]) => contributor);
 
 export function entryKey(entry: Exclude<ContextEntry, { kind: "empty" }>) {
-  return entry.kind === "file" ? entry.file.id : "folder:" + entry.folder.id;
+  return entry.kind === "file" ? fileKey(entry.file) : folderKey(entry.folder);
 }
 
 export function resolveContextTarget(
@@ -87,27 +92,17 @@ export function resolveContextTarget(
   if (entry.kind === "empty") return { target: entry };
   const key = entryKey(entry);
   if (state.selected.has(key) && state.selected.size > 1) {
-    return {
-      target: {
-        kind: "selection",
-        files: state.items.filter((f) => state.selected.has(f.id)),
-        folders: state.trash
-          ? state.dirs.filter((d) => state.selected.has("folder:" + d.id))
-          : [],
-      },
-    };
+    const { files, folders } = visibleSelection(state);
+    return { target: { kind: "selection", files, folders } };
   }
-  const nextSelection =
-    entry.kind === "file"
-      ? new Set([entry.file.id])
-      : state.trash
-        ? new Set([key])
-        : new Set<string>();
+  const nextSelection = new Set(
+    entry.kind === "file" || state.trash ? [key] : [],
+  );
   return { target: entry, nextSelection };
 }
 
 function emptyMenuItems(state: CoreMenuState): MenuItem[] {
-  const keys = selectableKeys(state.items, state.dirs, state.trash);
+  const keys = selectableKeys(state);
   return [
     {
       id: "core:new-folder",

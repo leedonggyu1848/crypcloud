@@ -17,29 +17,25 @@ import {
 import { category, fileBadges } from "./sections";
 import { fileSize, type View } from "./library";
 import { openFolderManage, restoreFile, restoreFolder } from "./libraryActions";
+import { fileKey, folderKey, toggleSelection } from "./selection";
 import * as api from "../api/generated/client";
 type ListState = ReturnType<typeof listProps>;
 type MenuBindings = ReturnType<typeof useFileListMenu>;
 function TrashFolder({
   state,
-  id,
+  selectionKey,
 }: {
   state: Pick<WorkspaceState, "selected" | "mark" | "busy">;
-  id: string;
+  selectionKey: string;
 }) {
-  const key = "folder:" + id;
   return (
     <input
       type="checkbox"
       aria-label="폴더 선택"
-      checked={state.selected.has(key)}
+      checked={state.selected.has(selectionKey)}
       disabled={state.busy}
       onChange={() =>
-        state.mark((previous) => {
-          const next = new Set(previous);
-          if (!next.delete(key)) next.add(key);
-          return next;
-        })
+        state.mark((previous) => toggleSelection(previous, selectionKey))
       }
     />
   );
@@ -78,9 +74,9 @@ function Directories({
       {" "}
       <section ref={ref} style={style} className="dirs">
         {visible.map((f) => {
+          const key = folderKey(f);
           const highlighted =
-            menu.isTargetFolder(f.id) ||
-            (trash && state.selected.has("folder:" + f.id));
+            menu.isTargetFolder(f.id) || (trash && state.selected.has(key));
           return (
             <div
               key={f.id}
@@ -96,7 +92,9 @@ function Directories({
                 </button>
                 <Location parent={f.parentId} state={state} />
               </div>
-              {trash && state.multi && <TrashFolder state={state} id={f.id} />}
+              {trash && state.multi && (
+                <TrashFolder state={state} selectionKey={key} />
+              )}
               {trash ? (
                 <button
                   title="폴더 복원"
@@ -221,11 +219,7 @@ function rowClass(grid: boolean, highlighted: boolean) {
 
 function selectFileEntry(f: View, state: ListState) {
   if (state.multi) {
-    state.mark((current) => {
-      const next = new Set(current);
-      if (!next.delete(f.id)) next.add(f.id);
-      return next;
-    });
+    state.mark((current) => toggleSelection(current, fileKey(f)));
     return;
   }
   state.pick(f);
@@ -246,7 +240,7 @@ function FileRow({
   menu: MenuBindings;
 }) {
   const { trash, grid, busy, multi, selected } = state;
-  const checked = selected.has(f.id);
+  const checked = selected.has(fileKey(f));
   const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
     <motion.article

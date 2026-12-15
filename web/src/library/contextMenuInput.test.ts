@@ -61,6 +61,24 @@ test("resolves right-click selection rules for unselected vs selected entries", 
   });
 });
 
+test("one visible file in a filtered selection keeps the multi-selection menu", () => {
+  const file = makeFile("visible");
+  const { core, pub } = createHarness({
+    items: [file],
+    selected: new Set([file.id, "hidden"]),
+  });
+  const { target, nextSelection } = resolveContextTarget(
+    { kind: "file", file },
+    core,
+  );
+  expect(nextSelection).toBeUndefined();
+  expect(target).toEqual({ kind: "selection", files: [file], folders: [] });
+  const items = buildContextMenu(target, core, pub, []);
+  expect(
+    items.find((item) => item.id === "core:trash-selection")?.disabled,
+  ).toBe(true);
+});
+
 test("clamps menu position inside viewport boundaries", () => {
   expect(
     clampMenuPosition(

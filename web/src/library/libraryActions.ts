@@ -2,20 +2,11 @@ import * as api from "../api/generated/client";
 import type { Folder } from "../api/schemas";
 import { restoreDirectory } from "./folderNames";
 import { useLayout, type Panel, type View } from "./library";
+import { fileKey, selectableKeys } from "./selection";
 import { changeTrash } from "./trash";
 import type { WorkspaceState } from "./useWorkspace";
 
 export type DialogSection = "edit" | "versions" | "location";
-
-export function selectableKeys(
-  items: readonly View[],
-  dirs: readonly Folder[],
-  trash: boolean,
-) {
-  const keys = items.map((f) => f.id);
-  if (trash) keys.push(...dirs.map((f) => "folder:" + f.id));
-  return keys;
-}
 
 export function selectAllEntries(
   state: Pick<
@@ -23,7 +14,7 @@ export function selectAllEntries(
     "items" | "dirs" | "trash" | "hasNextPage" | "busy" | "toggle" | "mark"
   >,
 ) {
-  const keys = selectableKeys(state.items, state.dirs, state.trash);
+  const keys = selectableKeys(state);
   if (state.hasNextPage || state.busy || !keys.length) return;
   state.toggle(true);
   state.mark(new Set(keys));
@@ -149,7 +140,7 @@ export function trashOrRestoreSelection(
       const result = await changeTrash(batch, trash, signal);
       if (result) {
         const { remaining, unknown } = result;
-        mark(new Set(remaining.map((f) => f.id)));
+        mark(new Set(remaining.map(fileKey)));
         notify(
           (signal.aborted ? "취소" : "처리 중단") +
             " · 완료 " +
