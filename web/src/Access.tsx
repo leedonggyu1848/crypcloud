@@ -71,7 +71,7 @@ export default function Access({ enabled, ready, error, refresh }: Props) {
         await signup({ loginId: username, password });
         remember(username);
         toggle(false);
-        set("가입했습니다. 로그인 후 키 파일을 생성하고 별도로 백업하세요.");
+        set("가입했습니다. 로그인하세요.");
       } else {
         await signIn({ username, password });
         await refresh(true);
@@ -124,11 +124,7 @@ function Credentials({ create, name }: { create: boolean; name: string }) {
         CrypCloud {create && "회원가입"}
       </h1>
       {create && (
-        <p>
-          아이디는 영문 소문자, 숫자, 밑줄, 하이픈 3~32자입니다. 비밀번호는 12자
-          이상, UTF-8 72바이트 이하입니다. 암호화 키 파일은 로그인 비밀번호와
-          별도로 생성하고 백업하세요.
-        </p>
+        <p>아이디는 영문 소문자·숫자·_·- 3~32자, 비밀번호는 12자 이상입니다.</p>
       )}
       <label>
         아이디

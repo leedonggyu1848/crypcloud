@@ -62,7 +62,7 @@ async function verifyAdaptive(
   await open();
   await expect(quality).toHaveValue("auto");
   if (transport === "MPEG-DASH")
-    await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+    await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   await expect.poll(height, { timeout: 15000 }).toBe(360);
   await expect.poll(height, { timeout: 45000 }).toBe(720);
   expect(reads.size).toBeGreaterThanOrEqual(3);
@@ -133,7 +133,7 @@ async function verifyCorruptPart(
   });
   await open();
   await expect(page.getByRole("alert")).toContainText(
-    transport === "MPEG-DASH" ? "재생 사본 검증에 실패" : "스트리밍",
+    transport === "MPEG-DASH" ? "재생 사본 검증에 실패" : "재생용 사본",
     {
       timeout: 15000,
     },

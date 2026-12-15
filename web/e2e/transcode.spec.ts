@@ -63,7 +63,7 @@ async function verifyEncrypted(
       leaks.push(url);
   });
   await select(p, path);
-  await expect(p.getByText(advice)).toBeVisible();
+  await expect(p.getByTitle(advice)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const { files } = await library(p);
@@ -162,7 +162,7 @@ test("unsupported MPEG-4 Visual and compatible AVC/AAC", async ({
   await select(p, bad);
   await expect(p.getByText(/원본만 저장/)).toBeVisible();
   await p.locator("input[type=file]").setInputFiles(good);
-  await expect(p.getByText(/재인코딩 없음/)).toBeVisible();
+  await expect(p.getByTitle(/재인코딩 없음/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   expect((await library(p)).files[0]?.playback).toBeTruthy();
@@ -182,7 +182,7 @@ test("cancel stops a pending playback upload without deleting the source", async
   const path = info.outputPath("silent.webm");
   sample(path, "libvpx", 9);
   await select(p, path);
-  await expect(p.getByText(/무음.*H.264/)).toBeVisible();
+  await expect(p.getByTitle(/무음.*H.264/)).toBeVisible();
   const pending = p.waitForRequest("**/parts/1");
   await p.route("**/parts/1", () => {
     /* Hold until the browser aborts the request. */
@@ -210,7 +210,7 @@ test("long silent WebM has aligned keyframes at beginning, midpoint and end", as
   sample(path, "libvpx", 121);
   await select(p, path);
   await p.locator("select").last().selectOption("plain");
-  await expect(p.getByText(/무음.*H.264/)).toBeVisible();
+  await expect(p.getByTitle(/무음.*H.264/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const { files } = await library(p);
@@ -249,7 +249,7 @@ test("AVC and AAC fragment timestamps stay within one frame", async ({
   sample(path, "libvpx-vp9", 11, true);
   await select(p, path);
   await p.locator("select").last().selectOption("plain");
-  await expect(p.getByText(/vp9.*aac.*H.264.*변환/)).toBeVisible();
+  await expect(p.getByTitle(/vp9.*aac.*H.264.*변환/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
   const copy = (await library(p)).files[0]?.playback;
@@ -292,7 +292,7 @@ test("failed copy upload cancels the ticket and preserves the encrypted source",
   const path = info.outputPath("failed.webm");
   sample(path, "libvpx", 9);
   await select(p, path);
-  await expect(p.getByText(/무음.*H.264.*변환/)).toBeVisible();
+  await expect(p.getByTitle(/무음.*H.264.*변환/)).toBeVisible();
   await p.route("**/parts/1", (r) => r.abort());
   const cancelled = p.waitForResponse(
     (r) =>

@@ -39,7 +39,7 @@ export function resolveDragBatch(
       message:
         "선택한 파일 " +
         hidden +
-        "개가 보이지 않습니다. 검색어와 필터를 지우거나 파일을 다시 선택한 후 이동하세요.",
+        "개가 숨겨져 있습니다. 검색과 필터를 지우세요.",
     };
   return { ok: true, batch, fromSelection: true };
 }

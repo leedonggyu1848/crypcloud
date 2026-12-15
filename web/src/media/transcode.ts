@@ -39,6 +39,7 @@ export const standard = {
   maxHeight: standardHeight,
   bitrate: videoBitrateForHeight(standardHeight),
 };
+
 export function open(file: VideoInput) {
   // Only self-contained files. Never resolve playlists or external resources.
   return new Input({
@@ -254,7 +255,7 @@ export async function inspect(
       return {
         ...plan,
         bytes: 0,
-        problem: "재생 시간이 유효하지 않거나 19,999구간을 초과합니다.",
+        problem: "재생 시간이 너무 길거나 올바르지 않습니다.",
       };
     const result = {
       ...plan,

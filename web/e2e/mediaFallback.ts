@@ -9,7 +9,7 @@ const digest = (data: Buffer) =>
 
 async function original(page: Page, bytes: Buffer, name: string) {
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("alert")).toContainText("다른 플레이어");
+  await expect(dialog.getByRole("alert")).toContainText("원본을 다운로드");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     button(page, "원본 다운로드").click(),
@@ -24,7 +24,6 @@ export async function verifyHlsFallback(page: Page, path: string) {
     Reflect.deleteProperty(window, "showSaveFilePicker");
   });
   await button(page, "video.mp4").click();
-  await expect(page.getByText(/메모리 저장은 최대 128 MiB/)).toBeVisible();
   await button(page, "재생").click();
   const quality = page.getByRole("combobox", { name: "화질", exact: true });
   await expect(quality).toHaveValue("original");

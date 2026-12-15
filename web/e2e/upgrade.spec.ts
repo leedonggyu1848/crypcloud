@@ -123,7 +123,7 @@ async function verifyLegacyRestore(page: Page, origin: string, renamed: Item) {
 async function verifyLegacyDash(page: Page) {
   await page.getByText("video.mp4", { exact: true }).first().click();
   await page.getByRole("button", { name: "MPEG-DASH", exact: true }).click();
-  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   const video = page.locator(".video-player > video");
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))

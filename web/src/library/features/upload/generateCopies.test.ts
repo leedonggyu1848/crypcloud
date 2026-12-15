@@ -155,9 +155,7 @@ test("cancelling immediately after publication keeps the original and skips late
   };
   await expect(
     sendUploads(batch, [], controller.signal, vi.fn(), update),
-  ).rejects.toThrow(
-    "360p 완료 · 사본 생성을 취소했습니다. 저장한 원본은 다운로드할 수 있습니다.",
-  );
+  ).rejects.toThrow("360p 완료 · 사본 생성을 취소했습니다.");
   expect(update).toHaveBeenCalledWith([
     { ...row, status: "저장 완료", resumable: false },
   ]);

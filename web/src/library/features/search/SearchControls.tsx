@@ -66,9 +66,6 @@ export function SearchControls({
         >
           {sort.ascending ? "오름차순 ↑" : "내림차순 ↓"}
         </button>
-        {sort.field === "name" && (
-          <small>잠긴 이름은 마지막에 ID순으로 표시합니다.</small>
-        )}
         <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
           <SlidersHorizontal />
           파일 필터{filtered && " 적용 중"}

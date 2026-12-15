@@ -70,7 +70,7 @@ export function Protection({
   const offer = (file: File, status: string) =>
     stream && status !== "저장 완료" && isVideo(file);
   const videos = uploads.some(({ file }) => isVideo(file));
-  const { extra, total } = estimate(uploads, plans);
+  const extra = estimate(uploads, plans);
   return (
     <>
       {videos && (
@@ -96,18 +96,12 @@ export function Protection({
       {videos && stream && (
         <div className="copy-estimate">
           {plans ? (
-            <>
-              <span>
-                추가 예상 <b>{size(extra)}</b>
-              </span>
-              <span>
-                전체 예상 <b>{size(total)}</b>
-              </span>
-            </>
+            <span>
+              사본 추가 예상 <b>{size(extra)}</b>
+            </span>
           ) : (
-            "영상 호환성 확인 중…"
+            "영상 확인 중…"
           )}
-          <small>{processingHint(uploads)}</small>
         </div>
       )}
       {uploads.some((row) => !row.secure) && (
@@ -119,18 +113,8 @@ export function Protection({
   );
 }
 
-function processingHint(uploads: UploadRow[]) {
-  const videos = uploads.filter((row) => isVideo(row.file) && !row.skipCopy);
-  if (!videos.length) return "원본만 저장합니다.";
-  if (videos.every((row) => row.secure))
-    return "이 기기에서 사본을 만들고 암호화해 저장합니다.";
-  if (videos.every((row) => !row.secure))
-    return "서버에 접수된 변환은 탭을 닫아도 계속됩니다.";
-  return "암호화 영상은 이 기기에서, 비암호화 영상은 서버에서 변환합니다.";
-}
-
 function estimate(uploads: UploadRow[], plans?: Map<File, VideoOptions>) {
-  const extra = uploads.reduce((n, row) => {
+  return uploads.reduce((n, row) => {
     const plan = plans?.get(row.file);
     if (!plan || row.status === "저장 완료") return n;
     return selectedPlans(row, plan).reduce(
@@ -138,23 +122,11 @@ function estimate(uploads: UploadRow[], plans?: Map<File, VideoOptions>) {
       n,
     );
   }, 0);
-  const total =
-    extra +
-    uploads.reduce(
-      (n, row) => n + (row.status === "저장 완료" ? 0 : row.file.size),
-      0,
-    );
-  return { extra, total };
 }
 
 function ResumeInfo({ resumable }: { resumable?: boolean }) {
   if (!resumable) return null;
-  return (
-    <small>
-      이 파일은 24시간 내 이 브라우저에서 같은 폴더·파일·보호 방식을 선택하면
-      이어서 올릴 수 있습니다.
-    </small>
-  );
+  return <small>다시 올리면 이어서 전송됩니다.</small>;
 }
 
 function displayName(file: File) {
@@ -185,9 +157,7 @@ function CopySwitch({
           <Info />
         </summary>
         <span id="copy-help">
-          지원되는 영상은 사본 없이 원본으로 재생할 수 있습니다. 사본은 저장
-          공간을 추가로 사용합니다. 기기와 코덱에 따라 재생이 안 되면 파일
-          정보에서 원본을 다운로드하세요.
+          원본이 재생되지 않는 기기용 사본입니다. 저장 공간을 추가로 사용합니다.
         </span>
       </details>
     </div>

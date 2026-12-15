@@ -60,17 +60,12 @@ export function purgeEntries(
   >,
 ) {
   if (!canPurgeEntries(files, folders, state, all)) return;
-  const scope = all
-    ? "검색으로 숨겨진 항목을 포함한 휴지통 전체"
-    : "선택한 항목";
+  const count = files.length + folders.length;
   if (
     !window.confirm(
-      scope +
-        " (파일 " +
-        files.length +
-        "개, 폴더 " +
-        folders.length +
-        "개 및 하위 항목과 이전 버전)를 영구 삭제할까요? 복구할 수 없습니다.",
+      (all ? "휴지통 전체 " : "") +
+        count +
+        "개 항목을 영구 삭제할까요? 복구할 수 없습니다.",
     )
   )
     return;
@@ -85,9 +80,7 @@ export function purgeEntries(
           { signal },
         );
       } catch {
-        throw Error(
-          "삭제 결과를 확인하세요. 변경된 항목은 다시 선택하고, 남은 객체 정리는 자동 재시도됩니다.",
-        );
+        throw Error("일부 항목을 삭제하지 못했습니다. 다시 시도하세요.");
       } finally {
         state.mark(new Set());
         state.toggle(false);
