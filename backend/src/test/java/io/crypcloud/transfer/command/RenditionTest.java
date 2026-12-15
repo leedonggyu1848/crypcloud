@@ -133,6 +133,38 @@ class RenditionTest {
     }
 
     @Test
+    @WithMockUser("quality-open")
+    void openProgressRequiresOwner() throws Exception {
+        vaults.registerKey("check");
+        var open = transfers.begin(new Begin(null, null, 0, Mode.ENCRYPTED, null, "video/mp4", 0L));
+        assertThat(queries.progress(open.id()).published()).isFalse();
+        assertThatThrownBy(() -> reader.describe(open.id())).isInstanceOf(Failure.class);
+        var path = "/api/uploads/" + open.id();
+        mvc.perform(get(path).with(user("quality-open")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(false));
+        mvc.perform(get(path).with(user("other"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser("quality-swap")
+    void replacedVersionProgressConflictsWhileNewVersionIsReadable() throws Exception {
+        var old = source(null);
+        var copy = upload(old, 720, 21);
+        publication.commit(copy, "ready");
+        var item = library.browse().files().getFirst();
+        var current = source(item);
+        assertThat(queries.progress(current).published()).isTrue();
+        assertThat(reader.describe(current)).isNotNull();
+        assertThatThrownBy(() -> queries.renditions(old)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(Failure.class);
+        mvc.perform(get("/api/uploads/" + old).with(user("quality-swap")))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/versions/" + copy + "/parts/0").with(user("quality-swap")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @WithMockUser("quality-api")
     void listingAndDeletionRequireOwner() throws Exception {
         var id = source(null);
