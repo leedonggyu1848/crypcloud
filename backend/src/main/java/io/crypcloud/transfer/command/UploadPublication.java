@@ -9,6 +9,7 @@ import io.crypcloud.observability.Context;
 import io.crypcloud.observability.Telemetry;
 import io.crypcloud.transfer.domain.Original;
 import io.crypcloud.transfer.persistence.Parts;
+import io.crypcloud.vault.ManifestFormat;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.command.Vaults;
 import java.time.Instant;
@@ -82,11 +83,11 @@ class UploadPublication {
     }
 
     private static void validateEncrypted(Original o, String manifest, String encryptedName) {
-        if (manifest.startsWith("m2.")) {
+        if (ManifestFormat.hasHeader(manifest)) {
             long bytes = o.sizeBytes();
             long unit = bytes <= 1048576 ? 65536 : 1048576;
             require(bytes > 0 && bytes % unit == 0);
-            require(manifest.length() > 585 && manifest.charAt(584) == '.');
+            require(ManifestFormat.valid(manifest));
             require(DisplayName.valid(encryptedName, "u2." + o.id() + "."));
         } else if (encryptedName != null) {
             require(DisplayName.valid(encryptedName, "u1." + o.id() + "."));
