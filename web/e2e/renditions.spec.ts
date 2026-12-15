@@ -7,12 +7,12 @@ import {
   verifyTiming,
   encodeFixture,
 } from "./renditionFixtures.ts";
+import { disposableOrigin } from "./origin.ts";
 
 test.use({ channel: "chrome" });
-const origin = process.env.E2E_ORIGIN!;
+let origin = "";
 test.beforeEach(() => {
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use isolated localhost");
+  origin = disposableOrigin();
 });
 for (const audio of [false, true]) {
   test(`switch authenticated ${audio ? "AVC/AAC" : "silent AVC"} qualities at the playhead and stop after replacement`, async ({

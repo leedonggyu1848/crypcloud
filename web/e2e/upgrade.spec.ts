@@ -3,14 +3,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { type Item, snapshotSchema } from "../src/api/schemas.ts";
+import { disposableOrigin } from "./origin.ts";
 test.use({ channel: "chrome" });
 if (process.env.E2E_LEGACY) {
   test("legacy admin keeps vault, reservations, playback and key", async ({
     page,
   }) => {
-    const origin = process.env.E2E_ORIGIN!;
-    if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-      throw Error("Use disposable localhost");
+    const origin = disposableOrigin();
     const legacy = z
       .object({ library: snapshotSchema, pass: z.string(), key: z.string() })
       .parse(JSON.parse(await readFile(process.env.E2E_LEGACY!, "utf8")));

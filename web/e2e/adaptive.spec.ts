@@ -22,12 +22,6 @@ async function verifyAdaptive(
   transport: "재생" | "MPEG-DASH",
 ) {
   test.setTimeout(210000);
-  if (
-    !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
-      process.env.E2E_ORIGIN ?? "",
-    )
-  )
-    throw Error("Use isolated localhost");
   const { click } = await setup(page);
   const path = info.outputPath("adaptive.mp4");
   encodeFixture(path, 40);

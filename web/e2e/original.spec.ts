@@ -22,12 +22,6 @@ test("large originals stream without copies and encrypted copies can be added la
   page,
 }, info) => {
   test.setTimeout(150000);
-  if (
-    !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
-      process.env.E2E_ORIGIN ?? "",
-    )
-  )
-    throw Error("Use disposable localhost");
   const { click } = await setup(page, false);
   const clip = info.outputPath("clip.mp4");
   execFileSync("ffmpeg", [
@@ -175,12 +169,6 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   page,
 }, info) => {
   test.setTimeout(120000);
-  if (
-    !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
-      process.env.E2E_ORIGIN ?? "",
-    )
-  )
-    throw Error("Use disposable localhost");
   const { click } = await setup(page, false);
   await click("동영상 설정");
   await page.getByLabel("업로드 시 MP4 사본 자동 생성").check();
@@ -233,12 +221,6 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
 test("encrypted AAC copy controls fit a narrow dialog and stay usable after upload", async ({
   page,
 }, info) => {
-  if (
-    !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
-      process.env.E2E_ORIGIN ?? "",
-    )
-  )
-    throw Error("Use disposable localhost");
   test.setTimeout(90000);
   const { click } = await setup(page, false);
   await page.setViewportSize({ width: 375, height: 812 });

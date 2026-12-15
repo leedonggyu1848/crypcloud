@@ -1,14 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-const origin = process.env.E2E_ORIGIN!;
+import { disposableOrigin } from "./origin.ts";
 const click = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true }).click();
 
 export async function prepare(p: Page) {
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use disposable localhost");
-  await p.goto(origin);
+  await p.goto(disposableOrigin());
   const user = "dir-" + randomBytes(4).toString("hex");
   const pass = randomBytes(16).toString("hex");
   await click(p, "회원가입");
