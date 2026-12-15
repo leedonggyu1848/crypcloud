@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.domain.Failure;
 import io.crypcloud.transfer.domain.ContentRules;
+import io.crypcloud.transfer.domain.PlaybackHeights;
 import io.crypcloud.transfer.encoding.EncodingJobs.Job;
 import io.crypcloud.vault.Mode;
 import java.io.IOException;
@@ -52,7 +53,7 @@ public class ServerEncoder {
     public void validate(UUID id, List<Integer> heights) {
         var source = access.active(id);
         require(source.mode() == Mode.PLAIN && source.sourceId() == null);
-        for (int height : heights) require(!access.hasCopy(id, height == 0 ? null : height));
+        for (int height : heights) require(!access.hasCopy(id, PlaybackHeights.stored(height)));
     }
 
     public void encode(Job job, List<Integer> heights, IntFunction<byte[]> content) {
@@ -111,7 +112,7 @@ public class ServerEncoder {
                 copies.beginPlayback(
                         job.source,
                         durations.size() + PlaybackLimits.INIT_PARTS,
-                        height == 0 ? null : height);
+                        PlaybackHeights.stored(height));
         boolean committed = false;
         try {
             for (int i = 0; i < ticket.count(); i++) {

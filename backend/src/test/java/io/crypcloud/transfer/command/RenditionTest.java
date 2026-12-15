@@ -226,6 +226,8 @@ class RenditionTest {
                 .andExpect(status().isConflict());
         mvc.perform(post(path + "?count=2&height=480").with(csrf()))
                 .andExpect(status().isConflict());
+        mvc.perform(post(path + "?count=2&height=0").with(csrf())).andExpect(status().isConflict());
+        mvc.perform(post(path + "?count=2").with(csrf())).andExpect(status().isOk());
         mvc.perform(post(path + "?count=2&height=1080").with(csrf())).andExpect(status().isOk());
         mvc.perform(get(path).with(user("other"))).andExpect(status().isNotFound());
         mvc.perform(delete("/api/versions/" + copy + "/playback").with(user("other")).with(csrf()))

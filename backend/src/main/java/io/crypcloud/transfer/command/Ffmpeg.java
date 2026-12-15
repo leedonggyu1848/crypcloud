@@ -4,6 +4,7 @@ import static io.crypcloud.domain.Failure.require;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.crypcloud.transfer.domain.PlaybackHeights;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,7 +91,7 @@ final class Ffmpeg {
     List<Double> convert(Video video, int height, DoubleConsumer progress)
             throws IOException, InterruptedException {
         require(height <= video.height());
-        int target = height == 0 ? video.height() : height;
+        int target = height == PlaybackHeights.DEFAULT ? video.height() : height;
         var args = command(target, video.copyAac());
         int[] next = {0};
         execute(

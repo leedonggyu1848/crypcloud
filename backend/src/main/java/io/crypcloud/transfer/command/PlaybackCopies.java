@@ -5,10 +5,10 @@ import static io.crypcloud.domain.Failure.require;
 import io.crypcloud.access.UserAccess;
 import io.crypcloud.library.LibraryEvent;
 import io.crypcloud.library.LibraryEvents;
+import io.crypcloud.transfer.domain.PlaybackHeights;
 import io.crypcloud.transfer.persistence.Originals;
 import io.crypcloud.vault.command.Vaults;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +35,7 @@ class PlaybackCopies {
     }
 
     public Ticket beginPlayback(UUID sourceId, int count, Integer height) {
-        require(height == null || List.of(360, 720, 1080).contains(height));
+        require(PlaybackHeights.isStored(height));
         vaults.lock();
         var source = reader.active(sourceId);
         require(source.sourceId() == null);
