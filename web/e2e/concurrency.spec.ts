@@ -1,17 +1,9 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
+import { csrfHeaders } from "./csrf.ts";
 import { disposableOrigin } from "./origin.ts";
-
-async function headers(client: APIRequestContext) {
-  const session = z
-    .object({ csrf: z.string() })
-    .parse(
-      await (await client.get(disposableOrigin() + "/api/session")).json(),
-    );
-  return { "X-CSRF-TOKEN": session.csrf };
-}
 
 test("PostgreSQL serializes duplicate signup and quota changes against reservations", async ({
   request,
@@ -26,7 +18,7 @@ test("PostgreSQL serializes duplicate signup and quota changes against reservati
     const signups = await Promise.all(
       clients.map(async (client, index) =>
         client.post(origin + "/api/signup", {
-          headers: await headers(client),
+          headers: await csrfHeaders(client, origin),
           data: { loginId: index ? loginId.toUpperCase() : loginId, password },
         }),
       ),
@@ -37,7 +29,7 @@ test("PostgreSQL serializes duplicate signup and quota changes against reservati
     const logins = await Promise.all(
       clients.map(async (client, index) =>
         client.post(origin + "/api/login", {
-          headers: await headers(client),
+          headers: await csrfHeaders(client, origin),
           form: index
             ? { username: "admin", password: process.env.ADMIN_PASSWORD! }
             : { username: loginId, password },
@@ -50,7 +42,7 @@ test("PostgreSQL serializes duplicate signup and quota changes against reservati
       .parse(await (await request.get(origin + "/api/session")).json());
     const target = origin + "/api/admin/accounts/" + session.accountId;
     const [memberHeaders, adminHeaders] = await Promise.all(
-      clients.map(headers),
+      clients.map((client) => csrfHeaders(client, origin)),
     );
     const results = await Promise.all([
       request.post(origin + "/api/uploads", {
@@ -85,7 +77,7 @@ test("PostgreSQL accepts one plain rename and expires the stale replacement", as
   expect(
     (
       await request.post(origin + "/api/signup", {
-        headers: await headers(request),
+        headers: await csrfHeaders(request, origin),
         data: { loginId, password },
       })
     ).status(),
@@ -93,12 +85,12 @@ test("PostgreSQL accepts one plain rename and expires the stale replacement", as
   expect(
     (
       await request.post(origin + "/api/login", {
-        headers: await headers(request),
+        headers: await csrfHeaders(request, origin),
         form: { username: loginId, password },
       })
     ).status(),
   ).toBe(204);
-  const auth = await headers(request);
+  const auth = await csrfHeaders(request, origin);
   const begin = async (replace?: string, revision?: number) => {
     const response = await request.post(origin + "/api/uploads", {
       headers: auth,

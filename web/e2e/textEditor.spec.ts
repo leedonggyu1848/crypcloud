@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
+import { csrfHeaders } from "./csrf.ts";
+import { disposableOrigin } from "./origin.ts";
 import { prepare } from "./prepare.ts";
 
 test.use({ channel: "chrome" });
@@ -79,16 +80,13 @@ test("plain edit requires explicit approval after a concurrent revision", async 
   await open(page, Buffer.from("plain"), true);
   await edit(page);
   const before = await original(page);
-  const { csrf } = z
-    .object({ csrf: z.string() })
-    .parse(await (await page.request.get(api + "/session")).json());
   const res = await page.request.put(
     api +
       "/files/" +
       before.id +
       "/favorite?enabled=true&revision=" +
       before.revision,
-    { headers: { "X-CSRF-TOKEN": csrf } },
+    { headers: await csrfHeaders(page.request, disposableOrigin()) },
   );
   expect(res.ok()).toBeTruthy();
   await button(page, "저장").click();
