@@ -42,7 +42,10 @@ export async function verifyResumedUpload(
   });
   await click("1개 업로드");
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByText(/이어서 전송됩니다/)).toBeVisible();
+  const resumeHint = process.env.E2E_CAPTURE
+    ? "이어서 올릴 수 있습니다"
+    : "이어서 전송됩니다";
+  await expect(page.getByText(resumeHint)).toBeVisible();
   await page.unroute("**/parts/1");
   await page.reload();
   await page.click('[title="키 관리"]');

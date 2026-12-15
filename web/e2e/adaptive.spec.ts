@@ -86,7 +86,7 @@ async function verifyAdaptive(
   await page.keyboard.press("Escape");
   await expect(player).toHaveCount(0);
 
-  await verifyCorruptPart(page, low, high, open, transport);
+  await verifyCorruptPart(page, low, high, open);
 }
 async function cancelQualitySwitch(page: Page, low: string, high: string) {
   const quality = page.getByRole("combobox", { name: "화질" });
@@ -118,7 +118,6 @@ async function verifyCorruptPart(
   low: string,
   high: string,
   open: () => Promise<void>,
-  transport: "재생" | "MPEG-DASH",
 ) {
   const player = page.locator(".video-player > video");
   let alternateRequests = 0;
@@ -132,12 +131,9 @@ async function verifyCorruptPart(
     await route.fulfill({ response, body });
   });
   await open();
-  await expect(page.getByRole("alert")).toContainText(
-    transport === "MPEG-DASH" ? "재생 사본 검증에 실패" : "재생용 사본",
-    {
-      timeout: 15000,
-    },
-  );
+  await expect(page.getByRole("alert")).toContainText("재생 사본 검증에 실패", {
+    timeout: 15000,
+  });
   await expect(player).toHaveCount(0);
   expect(alternateRequests).toBe(0);
 }
