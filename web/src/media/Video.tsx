@@ -40,7 +40,15 @@ function useStream(
         video.removeAttribute("src");
         video.load();
       };
-    } else detach = source(video, previous?.time, onFailure);
+    } else {
+      try {
+        detach = source(video, previous?.time, onFailure);
+      } catch (error) {
+        video.removeEventListener("loadedmetadata", ready);
+        onFailure?.(new PlaybackError("media", error));
+        return undefined;
+      }
+    }
     return () => {
       if (video.readyState > 0)
         resume.current = {

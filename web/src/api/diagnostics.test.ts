@@ -31,9 +31,17 @@ test("reports require both opt-ins and cannot trigger logout or recursive report
     expect.objectContaining({
       body: JSON.stringify({ v: 1, site: "VERIFY_PART" }),
       method: "POST",
+      referrerPolicy: "no-referrer",
+      headers: new Headers({
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": "csrf",
+      }),
     }),
   );
   expect(dispatchEvent).not.toHaveBeenCalled();
+  setCsrf("another-token", "another-account");
+  configureDiagnostics(true);
+  expect(consentToDiagnostics()).toBe(false);
   configureDiagnostics(false);
   expect(consentToDiagnostics()).toBe(false);
   setCsrf("");
@@ -47,6 +55,7 @@ test("one fixed summary survives nested errors, rate limits, withdrawal, cancell
     .mockResolvedValueOnce(new Response(null, { status: 429 }))
     .mockRejectedValue(TypeError("offline"));
   vi.stubGlobal("fetch", fetcher);
+  setCsrf("token", "member");
   configureDiagnostics(true);
   recovered("AAC_UNSUPPORTED");
   consentToDiagnostics(true);
@@ -72,4 +81,5 @@ test("one fixed summary survives nested errors, rate limits, withdrawal, cancell
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(fetcher).toHaveBeenCalledTimes(2);
   configureDiagnostics(false);
+  setCsrf("");
 });

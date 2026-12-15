@@ -1,3 +1,4 @@
+import { setCsrf } from "../api/http";
 import { expect, test, vi } from "vitest";
 import { configureDiagnostics, consentToDiagnostics } from "../api/diagnostics";
 import { runCopyPlans, type CopyPlan } from "./runCopyPlans";
@@ -47,6 +48,7 @@ test("one outcome per quality without waiting for a stalled diagnostics POST", a
   const now = vi.spyOn(performance, "now").mockReturnValue(0);
   const fetcher = vi.fn(() => new Promise<Response>(() => {}));
   vi.stubGlobal("fetch", fetcher);
+  setCsrf("csrf", "member");
   configureDiagnostics(true);
   consentToDiagnostics(true);
   async function check(copy: CopyPlan, first: string, site = first) {
@@ -82,4 +84,5 @@ test("one outcome per quality without waiting for a stalled diagnostics POST", a
   await check(base, "COPY_UPLOAD");
   expect(commit).toHaveBeenCalledOnce();
   configureDiagnostics(false);
+  setCsrf("");
 });

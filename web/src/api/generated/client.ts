@@ -173,7 +173,6 @@ export const OperationReportFirst = {
   SEGMENT_LOAD: 'SEGMENT_LOAD',
   PLAYBACK: 'PLAYBACK',
   SEEK: 'SEEK',
-  FFMPEG_RECOVERED: 'FFMPEG_RECOVERED',
 } as const;
 
 export type OperationReportSite = typeof OperationReportSite[keyof typeof OperationReportSite];

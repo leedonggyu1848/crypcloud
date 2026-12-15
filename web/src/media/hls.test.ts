@@ -1,3 +1,4 @@
+import { stepOf } from "../api/failureStep";
 import { expect, test, vi } from "vitest";
 import { Events } from "hls.js";
 import { hlsStream } from "./hls";
@@ -21,17 +22,23 @@ type Listener = (event: string, data: { frag: Fragment }) => void;
 const transport = vi.hoisted(() => {
   class FakeHls {
     static current: FakeHls;
+    static failAt: string | undefined;
     readonly listeners: Listener[] = [];
     bufferingEnabled = true;
     stopLoad = vi.fn();
     startLoad = vi.fn();
-    attachMedia = vi.fn();
-    loadSource = vi.fn();
+    attachMedia = vi.fn(() => {
+      if (FakeHls.failAt === "attach") throw Error("attach");
+    });
+    loadSource = vi.fn(() => {
+      if (FakeHls.failAt === "load") throw Error("load");
+    });
     destroy = vi.fn();
     readonly config: { loader: new () => Loader };
     constructor(config: FakeHls["config"]) {
       this.config = config;
       FakeHls.current = this;
+      if (FakeHls.failAt === "constructor") throw Error("constructor");
     }
     on(event: Events, listener: Listener) {
       if (event === Events.FRAG_BUFFERED) this.listeners.push(listener);
@@ -205,3 +212,22 @@ test("forward budget counts overlapping segments once, reserves a full part and 
     detach();
   }
 });
+
+test.each(["constructor", "attach", "load"])(
+  "HLS %s failure aborts the timer and releases any player",
+  (step) => {
+    vi.useFakeTimers();
+    transport.failAt = step;
+    try {
+      const { failure, detach, hls } = setup();
+      expect(failure).toHaveBeenCalledOnce();
+      expect(stepOf(failure.mock.calls[0]![0])).toBe("HLS_INIT");
+      detach();
+      expect(hls.destroy).toHaveBeenCalledTimes(step === "constructor" ? 0 : 1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      transport.failAt = undefined;
+      vi.useRealTimers();
+    }
+  },
+);

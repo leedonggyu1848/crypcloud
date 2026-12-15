@@ -1,6 +1,6 @@
 import type { OperationReportFirst } from "./generated/client";
 
-export type Step = Exclude<OperationReportFirst, "FFMPEG_RECOVERED">;
+export type Step = OperationReportFirst;
 
 // Preserve the exception's identity for cancellation, retry and UI handling.
 const steps = new WeakMap<object, Step>();

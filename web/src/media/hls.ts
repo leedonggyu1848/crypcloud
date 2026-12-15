@@ -189,15 +189,15 @@ function hlsError(data: ErrorData, video: HTMLVideoElement) {
           : "HLS_INIT",
   );
 }
-export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
-  const { timeline, segment } = playback;
-  const list = playlist(timeline.map(({ duration }) => duration));
-  let previewFailure: ((error: PlaybackError) => void) | undefined;
-  async function preview(seconds: number, abort: AbortSignal) {
+function previewFor(
+  { timeline, segment }: Playback,
+  getFailure: () => ((error: PlaybackError) => void) | undefined,
+) {
+  return async function preview(seconds: number, abort: AbortSignal) {
     const index =
       timeline.find((t) => t.start + t.duration > seconds)?.index ??
       timeline.length;
-    const report = previewFailure;
+    const report = getFailure();
     try {
       const init = await segment(0, abort);
       const part = await segment(index, abort);
@@ -206,7 +206,13 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
       if (!abort.aborted && terminal(error)) report?.(error);
       throw error;
     }
-  }
+  };
+}
+export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
+  const { timeline, segment } = playback;
+  const list = playlist(timeline.map(({ duration }) => duration));
+  let previewFailure: ((error: PlaybackError) => void) | undefined;
+  const preview = previewFor(playback, () => previewFailure);
   const attach = (
     video: HTMLVideoElement,
     start?: number,
@@ -229,33 +235,42 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
         timer = window.setTimeout(() => void check(), 4000);
     }
     timer = window.setTimeout(() => void check(), 4000);
-    const { read, track } = measureTransfers(
-      segment,
-      video,
-      checks.signal,
-      events,
-    );
-    const hls = new HlsPlayer({
-      loader: loader(list, read, fatal),
-      startPosition: start ?? -1,
-      backBufferLength: 10,
-      frontBufferFlushThreshold: 20,
-      maxBufferLength: 20,
-      maxMaxBufferLength: 20,
-      maxBufferSize: FORWARD_BUFFER_BYTES,
-    });
-    limitForward(hls, video, checks.signal);
-    hls.on(Events.ERROR, (_, data) => {
-      if (data.fatal) fatal(hlsError(data, video));
-    });
-    track(hls);
-    hls.attachMedia(video);
-    hls.loadSource(location.origin + "/local/stream.m3u8");
-    return () => {
+    let player: HlsPlayer | undefined;
+    function stop() {
+      if (checks.signal.aborted) return;
       clearTimeout(timer);
       checks.abort();
-      hls.destroy();
-    };
+      player?.destroy();
+    }
+    try {
+      const { read, track } = measureTransfers(
+        segment,
+        video,
+        checks.signal,
+        events,
+      );
+      const hls = new HlsPlayer({
+        loader: loader(list, read, fatal),
+        startPosition: start ?? -1,
+        backBufferLength: 10,
+        frontBufferFlushThreshold: 20,
+        maxBufferLength: 20,
+        maxMaxBufferLength: 20,
+        maxBufferSize: FORWARD_BUFFER_BYTES,
+      });
+      player = hls;
+      limitForward(hls, video, checks.signal);
+      hls.on(Events.ERROR, (_, data) => {
+        if (data.fatal) fatal(hlsError(data, video));
+      });
+      track(hls);
+      hls.attachMedia(video);
+      hls.loadSource(location.origin + "/local/stream.m3u8");
+    } catch (error) {
+      stop();
+      onFailure?.(mark(new PlaybackError("media", error), "HLS_INIT"));
+    }
+    return stop;
   };
   return Object.assign(attach, { preview });
 }

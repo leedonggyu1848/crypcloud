@@ -1,14 +1,11 @@
+import { stepOf } from "../api/failureStep";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { attachDash } from "./dashBuffer";
 import { dashStream, type DashPlayback } from "./dashStream";
 
 import { PlaybackError } from "./playback";
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 class BufferDouble extends EventTarget {
   updating = false;
@@ -74,15 +71,8 @@ function fixture() {
     position: (seconds: number) => Math.floor(seconds / 4),
   };
   async function start() {
-    const stop = attachDash(
-      video,
-      0,
-      plan,
-      reader,
-      lifetime.signal,
-      fail,
-      events,
-    );
+    const signal = lifetime.signal;
+    const stop = attachDash(video, 0, plan, reader, signal, fail, events);
     media.dispatchEvent(new Event("sourceopen"));
     await vi.advanceTimersByTimeAsync(0);
     return stop;
@@ -307,3 +297,20 @@ test("pass retired fragments to quality recovery without retrying", async () => 
   expect(fail).toHaveBeenCalledExactlyOnceWith(missing);
   stop();
 });
+
+test.each(["constructor", "url"])(
+  "MediaSource %s errors clear reads and report once",
+  async (step) => {
+    const { start, reader, fail } = fixture();
+    function broken(): never {
+      throw Error(step);
+    }
+    if (step === "constructor") vi.stubGlobal("MediaSource", broken);
+    else vi.spyOn(URL, "createObjectURL").mockImplementation(broken);
+    const stop = await start();
+    stop();
+    expect(reader.clear).toHaveBeenCalledOnce();
+    expect(fail).toHaveBeenCalledOnce();
+    expect(stepOf(fail.mock.calls[0]![0])).toBe("MEDIA_SOURCE");
+  },
+);

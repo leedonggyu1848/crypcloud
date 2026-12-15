@@ -1931,8 +1931,7 @@
               "DASH_INIT",
               "SEGMENT_LOAD",
               "PLAYBACK",
-              "SEEK",
-              "FFMPEG_RECOVERED"
+              "SEEK"
             ]
           },
           "site": {

@@ -7,7 +7,7 @@
 API 응답의 `X-Request-Id`는 서버에서 생성한 진단용 번호다. 오류를 문의할 때 사용한다. 세션의 `diagnostics`는 서버가 [웹 진단 보고](logging.md)를 받는지 나타낸다. 전송에 동의한 로그인 사용자만 `POST /api/telemetry`에 버전과 위치 코드를 보낸다.
 
 1. `GET /api/session`으로 세션과 CSRF 토큰을 얻는다. `POST /api/login`은 username과 password를 폼 형식으로 받는다.
-2. 로그인 후 세션을 다시 읽는다. 웹 앱은 계정 ID가 있으면 `X-Account`를 보내고 GET 이외의 요청에는 `X-CSRF-TOKEN`을 붙인다. 요청은 같은 출처로 제한하며 응답 캐시를 사용하지 않는다.
+2. 로그인 후 세션을 다시 읽는다. 웹 앱은 계정 ID가 있으면 `X-Account`를 보내고 GET 이외의 요청에는 `X-CSRF-TOKEN`을 붙인다. 진단 요청에서는 동의한 계정과 현재 계정이 일치할 때만 전송하고 세션과 CSRF 보호를 유지하면서 `X-Account`와 `Referer`는 제외한다. 요청은 같은 출처로 제한하며 응답 캐시를 사용하지 않는다.
 3. 개인 저장소 API는 로그인한 소유자 범위에서 동작한다. 관리자는 `/api/admin/` 아래에서 계정, 세션 종료, 통계와 감사 이력을 다룬다. `POST /api/logout`으로 세션을 종료한다.
 
 ## 주요 요청

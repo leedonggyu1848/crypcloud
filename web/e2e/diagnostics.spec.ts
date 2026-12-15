@@ -48,6 +48,10 @@ for (const scenario of [
       await page.getByRole("button", { name: "1개 업로드" }).click();
       const event = await response;
       expect(event.status()).toBe(202);
+      const headers = await event.request().allHeaders();
+      expect(headers).not.toHaveProperty("x-account");
+      expect(headers).not.toHaveProperty("referer");
+      expect(headers["x-csrf-token"]).toBeTruthy();
       expect(event.request().postDataJSON()).toEqual({
         v: 2,
         first: scenario.first,

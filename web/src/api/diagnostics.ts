@@ -1,13 +1,14 @@
+import { activeAccount } from "./http";
 import { stepOf, type Step } from "./failureStep";
 import { reportFailure, type ReportSite } from "./generated/client";
 
 let allowed = false;
-let consent = false;
+let consentingAccount = "";
 let last = -Infinity;
 
 export function configureDiagnostics(enabled: boolean) {
   allowed = enabled;
-  if (!enabled) consent = false;
+  if (!enabled || consentingAccount !== activeAccount()) consentingAccount = "";
 }
 
 export function diagnosticsEnabled() {
@@ -15,18 +16,22 @@ export function diagnosticsEnabled() {
 }
 
 export function consentToDiagnostics(value?: boolean) {
-  if (value !== undefined) consent = allowed && value;
-  return consent;
+  if (value !== undefined)
+    consentingAccount = allowed && value ? activeAccount() : "";
+  return !!consentingAccount && consentingAccount === activeAccount();
 }
 
 function send(body: Parameters<typeof reportFailure>[0]) {
-  if (!allowed || !consent || performance.now() - last < 6000) return;
+  if (!consentToDiagnostics() || performance.now() - last < 6000) return;
   last = performance.now();
   void deliver(body).catch(() => undefined);
 }
 
 async function deliver(body: Parameters<typeof reportFailure>[0]) {
-  await reportFailure(body, { signal: AbortSignal.timeout(3000) });
+  await reportFailure(body, {
+    signal: AbortSignal.timeout(3000),
+    referrerPolicy: "no-referrer",
+  });
 }
 
 export function report(site: ReportSite) {

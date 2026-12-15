@@ -217,8 +217,17 @@ export function attachDash(
   if (lifetime.aborted) return () => {};
   const controller = new AbortController();
   const { signal } = controller;
-  const media = new MediaSource();
-  const url = URL.createObjectURL(media);
+  let media: MediaSource;
+  let url: string;
+  try {
+    media = new MediaSource();
+    url = URL.createObjectURL(media);
+  } catch (error) {
+    controller.abort();
+    reader.clear();
+    onFailure?.(mark(new PlaybackError("media", error), "MEDIA_SOURCE"));
+    return () => {};
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   let detached = false;
