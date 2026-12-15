@@ -52,6 +52,24 @@ try {
     }
     process.stdout.write(JSON.stringify({ ...data, memory }) + "\n");
   }
+  const cdp =
+    process.env.BENCH_MBPS && !useFirefox
+      ? await page.context().newCDPSession(page)
+      : null;
+  if (cdp) {
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditionsByRule", {
+      offline: false,
+      matchedNetworkConditions: [
+        {
+          urlPattern: "",
+          latency: 20,
+          downloadThroughput: -1,
+          uploadThroughput: Number(process.env.BENCH_MBPS) * 125000,
+        },
+      ],
+    });
+  }
   const once = useFirefox || process.argv[5] === "encode-long";
   const encode = force || once || process.argv[5] === "encode";
   for (const delay of force && useFirefox
@@ -65,6 +83,11 @@ try {
       ? ["multi"]
       : ["plain", "encrypted", "base", "single", "multi"])
       await measure(mode, delay);
+  if (cdp)
+    await cdp.send("Network.emulateNetworkConditionsByRule", {
+      offline: false,
+      matchedNetworkConditions: [],
+    });
   const tracks = await page.evaluate(async () =>
     (await import("../scripts/uploadFixture.ts")).verify(),
   );

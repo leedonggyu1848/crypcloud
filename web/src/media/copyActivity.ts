@@ -10,6 +10,7 @@ export type Activity = {
   encoded: number;
   encrypted: number;
   uploaded: number;
+  staged?: number;
   first?: Step;
   state: "waiting" | "running" | "failed" | "done" | "cancelled";
   cancel: () => void;
@@ -19,7 +20,7 @@ const reasons: Partial<Record<Step, string>> = {
   FFMPEG_LOAD: "FFmpeg 로딩 실패",
   FFMPEG_RUN: "FFmpeg 실행 실패",
   VIDEO_WORKER: "영상 처리기 시작 실패",
-  WEBCODECS_MISSING: "브라우저 변환 기능 없음",
+  WEBCODECS_MISSING: "필요한 WebCodecs 기능 없음",
   DECODE_UNSUPPORTED: "원본 코덱 디코딩 미지원",
   AVC_UNSUPPORTED: "H.264 인코딩 미지원",
   AAC_UNSUPPORTED: "AAC 인코딩 미지원",
@@ -29,6 +30,8 @@ const reasons: Partial<Record<Step, string>> = {
   CONVERSION_RUN: "변환 실행 실패",
 };
 export function reason(step?: Step) {
+  if (step === "WEBCODECS_MISSING" && !globalThis.isSecureContext)
+    return "WebCodecs 사용에는 HTTPS 또는 같은 기기의 localhost 접속이 필요합니다";
   return step && (reasons[step] ?? step);
 }
 export function activity(height: number, plan: VideoPlan, changed: () => void) {
@@ -68,6 +71,7 @@ export function activity(height: number, plan: VideoPlan, changed: () => void) {
         encoded: 0,
         encrypted: 0,
         uploaded: 0,
+        staged: 0,
       });
     },
     fallback(first: Step) {
@@ -76,6 +80,9 @@ export function activity(height: number, plan: VideoPlan, changed: () => void) {
     encode(seconds: number) {
       if (Number.isFinite(seconds) && seconds > current.encoded)
         update({ encoded: Math.min(seconds, plan.duration) });
+    },
+    stage(this: void, count: number) {
+      update({ staged: count });
     },
     encrypt(fraction: number) {
       update({ encrypted: fraction });

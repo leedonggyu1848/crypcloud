@@ -1,3 +1,4 @@
+import { stagedCopy } from "./stagedCopy";
 import { proxy } from "comlink";
 import * as api from "../api/generated/client";
 import { failed } from "../api/diagnostics";
@@ -9,13 +10,21 @@ import type { CopyPlan } from "./runCopyPlans";
 import { inWorker } from "./segmentWorker";
 import type { VideoInput } from "./videoInput";
 
+function waitingFor(source: Promise<string>, fail: (e: unknown) => void) {
+  let waiting = true;
+  void source.then(() => {
+    waiting = false;
+    return undefined;
+  }, fail);
+  return () => waiting;
+}
+
 function destination(
   { height, plan, monitor }: CopyPlan,
   source: Promise<string>,
   request: AbortSignal,
   progress: (fraction: number) => void,
 ) {
-  monitor?.start("WebCodecs");
   if (monitor) request = AbortSignal.any([request, monitor.signal]);
   const failure = new AbortController();
   const signal = AbortSignal.any([request, failure.signal]);
@@ -42,21 +51,31 @@ function destination(
       ),
     };
   }
+  const fail = (error: unknown) => failure.abort(error);
+  const waiting = waitingFor(source, fail);
+  const queue = stagedCopy(height, signal, fail, monitor?.stage);
   let reservation: ReturnType<typeof reserve> | undefined;
   return {
     async save(data: ArrayBuffer, index: number) {
       if (signal.aborted) return;
       try {
-        const writer = await (reservation ??= reserve());
-        await writer.save(data, index);
+        if (!reservation) {
+          reservation = reserve();
+          void reservation.catch(fail);
+        }
+        await queue.save(reservation, data, index, waiting());
       } catch (error) {
-        failure.abort(error);
+        fail(error);
       }
     },
     async finish(durations: number[] | null) {
-      let writer: Awaited<ReturnType<typeof reserve>> | undefined;
+      let writer: Awaited<typeof reservation>;
       try {
-        writer = await reservation;
+        try {
+          writer = await reservation;
+        } finally {
+          await queue.drain();
+        }
         await writer?.drain();
         signal.throwIfAborted();
         if (durations && writer) {
@@ -71,7 +90,7 @@ function destination(
           return true;
         }
       } catch (error) {
-        failure.abort(error);
+        fail(error);
         failed(error, "COPY", request);
       }
       if (writer) await api.cancel(writer.context.id).catch(() => {});
@@ -82,8 +101,48 @@ function destination(
   };
 }
 
-// Start reading the local file immediately. The first fragment waits for the
-// original to publish before a ticket can be created, bounding speculative work.
+async function convert(
+  file: VideoInput,
+  plans: CopyPlan[],
+  targets: ReturnType<typeof destination>[],
+  downscale: boolean,
+  signal: AbortSignal,
+) {
+  const profiles = plans.map(({ height, plan }) =>
+    checkedProfile(plan, height)!,
+  );
+  let emitted = false;
+  const attempt = (software: boolean) =>
+    inWorker<number[] | Step>(
+      file,
+      signal,
+      (worker, input) =>
+        worker.encode(
+          input,
+          profiles,
+          downscale,
+          proxy((i: number, data: ArrayBuffer, index: number) => {
+            emitted = true;
+            return targets[i]!.save(data, index);
+          }),
+          software,
+        ),
+      (seconds) => plans.forEach((p) => p.monitor?.encode(seconds)),
+    );
+  const result = await attempt(false);
+  if (
+    !downscale ||
+    result !== "CONVERSION_RUN" ||
+    emitted ||
+    signal.aborted ||
+    targets.some((t) => t.signal.aborted)
+  )
+    return result;
+  plans.forEach((p) => p.monitor?.start("WebCodecs · 소프트웨어", result));
+  return attempt(true);
+}
+
+// Reservation still requires a published source. Local copies can stage encrypted fragments meanwhile.
 export async function encodeBatch(
   file: VideoInput,
   source: Promise<string>,
@@ -92,11 +151,9 @@ export async function encodeBatch(
   signal: AbortSignal,
   report: (i: number, n: number) => void,
 ) {
+  plans.forEach((p) => p.monitor?.start("WebCodecs"));
   const targets = plans.map((plan, i) =>
     destination(plan, source, signal, (n) => report(i, n)),
-  );
-  const profiles = plans.map(({ height, plan }) =>
-    checkedProfile(plan, height)!,
   );
   const stop = new AbortController();
   for (const target of targets)
@@ -110,19 +167,12 @@ export async function encodeBatch(
   if (targets.every((t) => t.signal.aborted)) return targets.map(() => false);
   let durations: number[] | null = null;
   try {
-    const result = await inWorker<number[] | Step>(
+    const result = await convert(
       file,
+      plans,
+      targets,
+      downscale,
       AbortSignal.any([signal, stop.signal]),
-      (worker, input) =>
-        worker.encode(
-          input,
-          profiles,
-          downscale,
-          proxy((i: number, data: ArrayBuffer, index: number) =>
-            targets[i]!.save(data, index),
-          ),
-        ),
-      (seconds) => plans.forEach((p) => p.monitor?.encode(seconds)),
     );
     if (Array.isArray(result)) durations = result;
     else if (result) plans.forEach((p) => p.monitor?.fallback(result));

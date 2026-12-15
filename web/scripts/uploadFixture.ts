@@ -9,7 +9,7 @@ import { inspectOptions, type VideoOptions } from "../src/media/packageVideo";
 import { listRenditions, loadRendition } from "../src/media/playback";
 import { sha } from "../src/shared/binary";
 
-const signal = AbortSignal.timeout(900000);
+const signal = AbortSignal.timeout(7200000);
 let vaultId: string, file: File, options: VideoOptions, last: string;
 async function session() {
   const s = await request<{ csrf: string; accountId: string }>("/api/session");
@@ -46,10 +46,12 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
     started = 0;
   const began = performance.now();
   const puts: number[] = [];
+  let bytesSent = 0;
   const send = window.fetch;
   window.fetch = async (...args) => {
     if (args[1]?.method !== "PUT") return send(...args);
     const t = performance.now();
+    if (args[1].body instanceof Blob) bytesSent += args[1].body.size;
     const index = started++ - Math.ceil(source.size / 4194304);
     if (index === 0) firstPut = t - began;
     if (index === 1) firstMedia = t - began;
@@ -79,7 +81,17 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
       if (height && !selected) throw Error("Missing quality");
       return selected ?? { plan: options.base, height: undefined };
     });
-    const copies = runCopyPlans(version, chosen, source, signal, () => {});
+    const engines = new Set<string>();
+    const copies = runCopyPlans(
+      version,
+      chosen,
+      source,
+      signal,
+      () => {},
+      (rows) => {
+        for (const row of rows) if (row.engine) engines.add(row.engine);
+      },
+    );
     last = await version;
     const original = performance.now() - start;
     if ((await copies).completed.length !== chosen.length)
@@ -92,6 +104,8 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
       original,
       total: performance.now() - start,
       bytes: source.size,
+      bytesSent,
+      engines: [...engines],
       puts,
     };
   } finally {
@@ -152,9 +166,10 @@ export async function verify() {
   const metrics = [];
   for (const copy of copies) {
     const playback = await loadRendition(item, copy, signal);
-    const parts: ArrayBuffer[] = [];
-    for (let i = 0; i <= playback.timeline.length; i++)
-      parts.push(await playback.segment(i, signal));
+    const parts: Blob[] = [];
+    for (let i = 0; i <= playback.timeline.length; i++) {
+      parts.push(new Blob([await playback.segment(i, signal)]));
+    }
     const video = document.createElement("video");
     video.muted = true;
     const blob = new Blob(parts, { type: "video/mp4" });
@@ -179,7 +194,7 @@ export async function verify() {
         throw Error("Unexpected resolution");
       for (const time of [options.base.duration - 1, 13, 2]) {
         await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => reject(Error("Seek failed")), 5000);
+          const timer = setTimeout(() => reject(Error("Seek failed")), 15000);
           video.addEventListener(
             "seeked",
             () => {

@@ -1,3 +1,4 @@
+import { reason } from "./copyActivity";
 import { afterEach, expect, test, vi } from "vitest";
 import { runCopyPlans } from "./runCopyPlans";
 import { beginPlayback, cancel, commit } from "../api/generated/client";
@@ -148,7 +149,7 @@ test("discard partial tickets before retrying the default codec", async () => {
   encode.mockImplementationOnce(
     async (_input, _profiles, _downscale, save: Save) => {
       await save(0, new ArrayBuffer(1), 0);
-      return null;
+      return "CONVERSION_RUN";
     },
   );
   transcode.mockResolvedValue([4]);
@@ -156,6 +157,7 @@ test("discard partial tickets before retrying the default codec", async () => {
   expect(result.completed).toEqual([360, 720]);
   expect(cancel).toHaveBeenCalledExactlyOnceWith("360");
   expect(cancel).toHaveBeenCalledBefore(transcode);
+  expect(encode).toHaveBeenCalledOnce();
   expect(beginPlayback).toHaveBeenCalledTimes(3);
 });
 
@@ -176,4 +178,34 @@ test("cancelling one target keeps its sibling running", async () => {
   expect(beginPlayback).toHaveBeenCalledOnce();
   expect(commit).toHaveBeenCalledOnce();
   expect(transcode).not.toHaveBeenCalled();
+});
+
+test("retry a shared codec failure in software before reserving either copy", async () => {
+  encode.mockResolvedValueOnce("CONVERSION_RUN");
+  mockEncode();
+  const engines = new Set<string>();
+  const result = await runCopyPlans(
+    "source",
+    plans,
+    file,
+    signal,
+    vi.fn(),
+    (rows) => {
+      for (const row of rows)
+        if (row.first === "CONVERSION_RUN") engines.add(row.engine);
+    },
+  );
+  expect(result.completed).toEqual([360, 720]);
+  expect(encode.mock.calls.map((call) => call[4])).toEqual([false, true]);
+  expect(engines).toContain("WebCodecs · 소프트웨어");
+  expect(beginPlayback).toHaveBeenCalledTimes(2);
+  expect(transcode).not.toHaveBeenCalled();
+});
+
+test("only suggest a secure origin when WebCodecs is missing on an insecure page", () => {
+  vi.stubGlobal("isSecureContext", false);
+  expect(reason("WEBCODECS_MISSING")).toContain("localhost");
+  expect(reason("AVC_UNSUPPORTED")).toBe("H.264 인코딩 미지원");
+  vi.stubGlobal("isSecureContext", true);
+  expect(reason("WEBCODECS_MISSING")).not.toContain("localhost");
 });

@@ -53,6 +53,7 @@ const worker = {
       data: ArrayBuffer,
       index: number,
     ) => Promise<void>) & { [releaseProxy]?: () => void },
+    software = false,
   ) {
     const saves = profiles.map(
       (_, target) => (data: ArrayBuffer, index: number) =>
@@ -61,7 +62,7 @@ const worker = {
     try {
       return !downscale
         ? await transcode(file ?? stored, profiles[0]!, saves[0]!, true)
-        : await sharedEncode(file ?? stored, profiles, saves);
+        : await sharedEncode(file ?? stored, profiles, saves, software);
     } catch (error) {
       if (readFailed) throw error;
       return stepOf(error) ?? "CONVERSION_RUN";
