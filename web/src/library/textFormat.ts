@@ -1,65 +1,40 @@
+import { isTextFormat, type TextFormat } from "./textFormatRegistry";
+
 // Shared text format detection for preview (#65), editing (#64) and JSON
 // views (#66). Every result is a lowercase canonical extension.
 
-const EXTENSIONS: Record<string, string> = {
-  txt: "txt",
+const EXTENSION_ALIASES: Record<string, TextFormat> = {
   text: "txt",
-  log: "log",
-  md: "md",
   markdown: "md",
   mdown: "md",
   mkd: "md",
-  json: "json",
   geojson: "json",
   webmanifest: "json",
   har: "json",
-  jsonc: "jsonc",
-  json5: "json5",
-  jsonl: "jsonl",
   ndjson: "jsonl",
-  js: "js",
   mjs: "js",
   cjs: "js",
-  jsx: "jsx",
-  ts: "ts",
   mts: "ts",
   cts: "ts",
-  tsx: "tsx",
-  py: "py",
   pyw: "py",
   pyi: "py",
-  java: "java",
-  kt: "kt",
   kts: "kt",
-  go: "go",
-  rs: "rs",
-  c: "c",
   h: "c",
-  cpp: "cpp",
   cc: "cpp",
   cxx: "cpp",
   "c++": "cpp",
   hpp: "cpp",
   hh: "cpp",
   hxx: "cpp",
-  sh: "sh",
   bash: "sh",
   zsh: "sh",
   ksh: "sh",
-  sql: "sql",
-  html: "html",
   htm: "html",
   xhtml: "html",
-  css: "css",
-  yaml: "yaml",
   yml: "yaml",
-  toml: "toml",
-  ini: "ini",
   cfg: "ini",
   conf: "ini",
   properties: "ini",
-  env: "env",
-  xml: "xml",
   xsd: "xml",
   xsl: "xml",
   xslt: "xml",
@@ -67,14 +42,11 @@ const EXTENSIONS: Record<string, string> = {
   plist: "xml",
   rss: "xml",
   atom: "xml",
-  csv: "csv",
-  tsv: "tsv",
   tab: "tsv",
-  diff: "diff",
   patch: "diff",
 };
 
-const NAMES: Record<string, string> = {
+const NAMES: Record<string, TextFormat> = {
   ".bashrc": "sh",
   ".bash_profile": "sh",
   ".zshrc": "sh",
@@ -85,7 +57,7 @@ const NAMES: Record<string, string> = {
   ".npmrc": "ini",
 };
 
-const MIMES: Record<string, string> = {
+const MIMES: Record<string, TextFormat> = {
   "text/plain": "txt",
   "text/markdown": "md",
   "text/x-markdown": "md",
@@ -144,7 +116,7 @@ const MIMES: Record<string, string> = {
 };
 
 // Names used after ``` in Markdown code blocks that are not extensions.
-const ALIASES: Record<string, string> = {
+const ALIASES: Record<string, TextFormat> = {
   javascript: "js",
   node: "js",
   typescript: "ts",
@@ -166,8 +138,17 @@ const ALIASES: Record<string, string> = {
   dotenv: "env",
 };
 
-function own(table: Record<string, string>, key: string): string | undefined {
+function own(
+  table: Record<string, TextFormat>,
+  key: string,
+): TextFormat | undefined {
   return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+function extensionFormat(extension: string): TextFormat | undefined {
+  return isTextFormat(extension)
+    ? extension
+    : own(EXTENSION_ALIASES, extension);
 }
 
 function mimeFormat(mime: string) {
@@ -185,19 +166,21 @@ function mimeFormat(mime: string) {
  * Detects a text format from a file name and MIME type. The extension wins
  * over a generic MIME type. Returns null when neither looks like text.
  */
-export function textFormat(name: string, mime: string): string | null {
+export function textFormat(name: string, mime: string): TextFormat | null {
   const base = (name.split(/[\\/]/).pop() ?? "").toLowerCase();
   const named =
     own(NAMES, base) ?? (base.startsWith(".env.") ? "env" : undefined);
   if (named) return named;
   const dot = base.lastIndexOf(".");
-  const extension = dot > 0 ? own(EXTENSIONS, base.slice(dot + 1)) : undefined;
+  const extension = dot > 0 ? extensionFormat(base.slice(dot + 1)) : undefined;
   return extension ?? mimeFormat(mime);
 }
 
 /** Maps a Markdown code block info string such as `ts` or `python`. */
-export function fenceFormat(info: string | null | undefined): string | null {
+export function fenceFormat(
+  info: string | null | undefined,
+): TextFormat | null {
   const word = (info ?? "").trim().split(/[\s{]/)[0]!.toLowerCase();
   if (!word) return null;
-  return own(ALIASES, word) ?? own(EXTENSIONS, word) ?? null;
+  return own(ALIASES, word) ?? extensionFormat(word) ?? null;
 }

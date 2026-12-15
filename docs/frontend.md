@@ -112,7 +112,7 @@ URL에는 관리자 화면을 나타내는 `#admin`만 사용한다. `history.st
 폴더로 돌아갈 때 디렉터리를 다시 조회한다. 경로가 달라졌으면 마지막으로 일치하는 상위 폴더에서 안내하고, 이름이 암호화된 폴더에서는 잠금 해제를 요청한다. 브라우저 이동 전에 `window`의 취소 가능한 `workspace-leave` 이벤트로 편집 중인 작업을 확인한다. 화면에 종속된 작업이 진행 중이면 이동을 되돌린다. 업로드와 영상 사본 생성은 탐색 중에도 계속하며 탭을 닫을 때는 `beforeunload`로 경고한다.
 ## 텍스트 미리보기
 
-[형식 판별](../web/src/library/textFormat.ts)은 파일명·확장자·MIME 순으로 형식을 판별한다. 새 형식은 이 표와 [TextContent](../web/src/library/TextContent.tsx)의 형식 목록에 추가한다. 코드 파일은 [문법 로더](../web/src/library/highlightGrammars.ts)에 동적 import를 등록하고 Markdown 코드 블록에서 사용할 별칭을 `fenceFormat`에 추가한다. 구분자로 열을 나누는 형식은 [사용자 정의 강조](../web/src/library/highlightCustom.ts)를 참고한다. 줄 번호는 CSS로 표시해 복사에서 제외한다.
+[형식 판별](../web/src/library/textFormat.ts)은 파일명·확장자·MIME 순으로 [등록표](../web/src/library/textFormatRegistry.ts)의 표준 형식을 찾는다. 등록표는 파일 미리보기 종류, 편집기 문법, 원문과 Markdown 코드 블록에 쓰는 강조 방식을 지정한다. 편집기와 강조 워커는 [문법 로더](../web/src/library/text/grammarLoaders.ts)에서 필요한 문법을 동적으로 가져온다. CSV·TSV·로그는 [전용 강조 함수](../web/src/library/highlightCustom.ts)를 사용한다. 줄 번호는 CSS로 표시해 복사에서 제외한다.
 
 [Markdown](../web/src/library/MarkdownPreview.tsx)은 CommonMark와 GFM 파서의 구문 트리에서 지원하는 노드만 React 요소로 변환한다. 원시 HTML은 렌더링하지 않는다. [URL 검사](../web/src/library/markdownSanitize.ts)를 거친 HTTP·HTTPS·메일 링크만 새 탭에서 열고 문서 내부 링크는 미리보기 안에서 이동한다. CSP의 `img-src`를 유지한다. 외부 HTTPS 이미지는 사용자가 ‘이미지 불러오기’를 누르면 `noopener,noreferrer`로 새 탭에서 연다. 열기 전에 외부 서버에 IP 주소가 전달된다고 안내한다. 내장 이미지는 256 KiB 이하의 Base64 래스터 데이터 URI만 허용한다. SVG와 상대 경로는 표시하지 않는다.
 

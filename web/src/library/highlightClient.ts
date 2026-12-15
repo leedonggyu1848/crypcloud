@@ -6,6 +6,7 @@ import {
   type HighlightResult,
 } from "./highlightCustom";
 import type { HighlightWorker } from "./highlight.worker";
+import { textFormatOptions } from "./textFormatRegistry";
 
 const HIGHLIGHT_TIMEOUT_MS = 2_500;
 
@@ -77,7 +78,9 @@ export async function highlightAsync(
       skippedReason: "large",
     };
   }
-  const worker = getWorker();
+  const options = textFormatOptions(format);
+  const worker =
+    options?.highlightGrammar || options?.customHighlight ? getWorker() : null;
   if (!worker) {
     return { lines: splitPlainLines(normalized), highlighted: false };
   }

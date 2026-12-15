@@ -1,42 +1,11 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
+import { textFormatOptions } from "./textFormatRegistry";
 
 const JsonPreview = lazy(() => import("./JsonPreview"));
-const JSON_FORMATS = new Set(["json", "jsonl", "json5", "jsonc"]);
 const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
 const CodePreview = lazy(() =>
   import("./CodePreview").then((mod) => ({ default: mod.CodePreview })),
 );
-
-const CODE_FORMATS = new Set([
-  "js",
-  "jsx",
-  "ts",
-  "tsx",
-  "py",
-  "java",
-  "kt",
-  "go",
-  "rs",
-  "c",
-  "cpp",
-  "sh",
-  "sql",
-  "html",
-  "css",
-  "json",
-  "jsonc",
-  "json5",
-  "jsonl",
-  "yaml",
-  "toml",
-  "ini",
-  "env",
-  "xml",
-  "csv",
-  "tsv",
-  "diff",
-  "log",
-]);
 
 export type TextContentProps = {
   text: string;
@@ -73,12 +42,13 @@ export function TextContent({ text, format, truncated }: TextContentProps) {
   );
   const resetKey = `${format ?? ""}\0${text.length}\0${text.slice(0, 64)}`;
 
-  if (!format || (format !== "md" && !CODE_FORMATS.has(format))) return plain;
-  const Source = JSON_FORMATS.has(format) ? JsonPreview : CodePreview;
+  const preview = textFormatOptions(format)?.preview;
+  if (!format || !preview || preview === "plain") return plain;
+  const Source = preview === "json" ? JsonPreview : CodePreview;
   return (
     <PreviewBoundary key={resetKey} fallback={plain}>
       <Suspense fallback={plain}>
-        {format === "md" ? (
+        {preview === "markdown" ? (
           <MarkdownPreview text={text} truncated={truncated} />
         ) : (
           <Source text={text} format={format} truncated={truncated} />

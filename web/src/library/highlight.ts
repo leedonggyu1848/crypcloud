@@ -1,3 +1,4 @@
+import type { Tree } from "@lezer/common";
 import { classHighlighter, highlightCode } from "@lezer/highlight";
 import {
   canHighlight,
@@ -11,7 +12,7 @@ import {
   type HighlightResult,
   type Token,
 } from "./highlightCustom";
-import { loadParser } from "./highlightGrammars";
+import { textFormatOptions } from "./textFormatRegistry";
 
 export {
   canHighlight,
@@ -24,20 +25,15 @@ export type { HighlightedLine, HighlightResult, Token };
 
 function runCustomHighlighter(
   text: string,
-  format: string,
+  kind: "csv" | "tsv" | "log" | undefined,
 ): HighlightedLine[] | null {
-  if (format === "csv") return highlightDelimited(text, ",");
-  if (format === "tsv") return highlightDelimited(text, "\t");
-  if (format === "log") return highlightLog(text);
+  if (kind === "csv") return highlightDelimited(text, ",");
+  if (kind === "tsv") return highlightDelimited(text, "\t");
+  if (kind === "log") return highlightLog(text);
   return null;
 }
 
-function collectLezerLines(
-  text: string,
-  tree: ReturnType<
-    NonNullable<Awaited<ReturnType<typeof loadParser>>>["parse"]
-  >,
-): HighlightedLine[] {
+function collectLezerLines(text: string, tree: Tree): HighlightedLine[] {
   const lines: HighlightedLine[] = [];
   let current: HighlightedLine = [];
   highlightCode(
@@ -76,12 +72,14 @@ export async function highlightText(
     };
   }
   try {
-    const custom = runCustomHighlighter(normalized, format);
+    const options = textFormatOptions(format);
+    const custom = runCustomHighlighter(normalized, options?.customHighlight);
     if (custom) return { lines: custom, highlighted: true };
-    const parser = await loadParser(format);
-    if (!parser) {
+    if (!options?.highlightGrammar) {
       return { lines: splitPlainLines(normalized), highlighted: false };
     }
+    const { loadParser } = await import("./highlightGrammars");
+    const parser = await loadParser(options.highlightGrammar);
     const tree = parser.parse(normalized);
     return { lines: collectLezerLines(normalized, tree), highlighted: true };
   } catch {
