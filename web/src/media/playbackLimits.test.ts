@@ -11,6 +11,7 @@ import {
   type Item,
 } from "../api/schemas";
 import { sha } from "../shared/binary";
+import { FORWARD_BUFFER_BYTES, hasForwardRoom } from "./forwardBuffer";
 import {
   listRenditions,
   loadRendition,
@@ -189,4 +190,11 @@ test("playback reads accept exact 32 MiB parts and reject 1 byte over limit", as
     kind: "limit",
     fatal: true,
   });
+});
+
+test("forward buffer room allows exactly one maximum part and rejects one byte less", () => {
+  const room = FORWARD_BUFFER_BYTES - MAX_PART_BYTES;
+  expect(hasForwardRoom(room)).toBe(true);
+  expect(hasForwardRoom(room + 1)).toBe(false);
+  expect(hasForwardRoom(0)).toBe(true);
 });
