@@ -2,7 +2,12 @@ import { id, child, dead, folder, data } from "./libraryFixture";
 import { nameIndex } from "./nameIndex";
 import { expect, test, vi } from "vitest";
 import { category, sections, allFiles, trashSection } from "./sections";
-import { originalNameNotice, size, visibleEntries } from "./library";
+import {
+  entryNameId,
+  originalNameNotice,
+  size,
+  visibleEntries,
+} from "./library";
 import { folderResolver } from "./folders";
 import { openNames } from "./names";
 import { hasDuplicate } from "./duplicates";
@@ -27,6 +32,15 @@ test("locked files reveal neither the name nor its search matches", () => {
   expect(root.items.map((x) => x.display)).toEqual(["암호화된 파일"]);
   expect(root.dirs).toEqual([folder]);
   expect(visibleEntries(data, "", "cipher", allFiles, {}).items).toEqual([]);
+});
+test("row actions keep distinct name references when a file and folder share an ID", () => {
+  const [file] = visibleEntries(data, "", "", allFiles, {}).items;
+  if (!file) throw Error("Missing fixture");
+  expect(file.id).toBe(folder.id);
+  expect(entryNameId(file)).not.toBe(entryNameId(folder));
+  expect(entryNameId({ ...file, display: "계약서.txt" })).toBe(
+    entryNameId(file),
+  );
 });
 test("scope folders, media and trash separately", () => {
   const image = visibleEntries(data, child, "sun", section("image"), {});

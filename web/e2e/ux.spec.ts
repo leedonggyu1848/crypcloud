@@ -71,6 +71,10 @@ test("mobile navigation and trash folders keep their names and keyboard focus", 
   );
   await title.fill("계약 문서");
   await title.press("Enter");
+  await expect(button(page, "계약 문서")).toHaveAccessibleDescription("폴더");
+  await expect(button(page, "폴더 관리")).toHaveAccessibleDescription(
+    "계약 문서",
+  );
   await button(page, "폴더 관리").click();
   page.once("dialog", (dialog) => dialog.accept());
   await button(page, "폴더를 휴지통으로 이동").click();
@@ -86,7 +90,10 @@ test("mobile navigation and trash folders keep their names and keyboard focus", 
       (el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth,
     ),
   ).toBe(true);
-  await page.getByRole("checkbox", { name: "폴더 선택" }).check();
+  await expect(button(page, "폴더 복원")).toHaveAccessibleDescription(
+    "계약 문서",
+  );
+  await page.getByRole("checkbox", { name: "계약 문서 폴더 선택" }).check();
   await expect(button(page, "영구 삭제")).toBeEnabled();
   await expect(
     page.locator(".selection-actions [title=복원]"),
@@ -118,6 +125,11 @@ test("adding and removing files preserves other protection choices", async ({
   await button(page, "2개 업로드").click();
   await expect(page.locator(".filename")).toHaveCount(2);
   await expect(button(page, "other.txt")).toHaveCount(0);
+  const row = page.getByRole("article").filter({ has: button(page, added) });
+  await expect(
+    row.getByRole("button", { name: "다운로드" }),
+  ).toHaveAccessibleDescription(added);
+  await expect(button(page, "notes.txt")).toHaveAccessibleDescription("문서");
   const filename = button(page, added).locator("b");
   await expect(filename).toHaveText(added);
   await expect(filename.locator(".truncate")).toHaveText(added.slice(0, -4));

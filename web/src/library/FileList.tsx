@@ -7,20 +7,13 @@ import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
 import { motion } from "motion/react";
-import {
-  Folder as FolderIcon,
-  Lock,
-  Square,
-  SquareCheck,
-  RotateCcw,
-  Ellipsis,
-} from "lucide-react";
+import { Square, SquareCheck, RotateCcw, Ellipsis } from "lucide-react";
 import { EmptyList } from "./EmptyList";
 import { category, fileBadges } from "./sections";
-import { fileSize, type View } from "./library";
+import { entryNameId, fileSize, type View } from "./library";
 import { openFolderManage, restoreFile, restoreFolder } from "./libraryActions";
 import { fileKey, folderKey, toggleSelection } from "./selection";
-import * as api from "../api/generated/client";
+import { EntryIcon } from "./EntryIcon";
 type ListState = ReturnType<typeof listProps>;
 type RowProps = {
   state: ListState;
@@ -52,8 +45,8 @@ function FolderName({ folder, state }: { folder: Folder; state: ListState }) {
   const key = folderKey(folder);
   const content = (
     <>
-      <Tile entry={folder} grid={grid} trash={trash} />
-      <b>{folder.name}</b>
+      <EntryIcon entry={folder} grid={grid} trash={trash} />
+      <b id={entryNameId(folder)}>{folder.name}</b>
     </>
   );
   if (trash && multi)
@@ -61,7 +54,7 @@ function FolderName({ folder, state }: { folder: Folder; state: ListState }) {
       <label className="entry-button" title={folder.name}>
         <input
           type="checkbox"
-          aria-label="폴더 선택"
+          aria-label={`${folder.name} 폴더 선택`}
           checked={selected.has(key)}
           disabled={busy}
           onChange={() => mark((previous) => toggleSelection(previous, key))}
@@ -73,6 +66,7 @@ function FolderName({ folder, state }: { folder: Folder; state: ListState }) {
     <button
       className="entry-button"
       title={folder.name}
+      aria-describedby="folder-kind"
       disabled={trash}
       onClick={() => nav(folder.id)}
     >
@@ -105,6 +99,7 @@ function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
       {trash ? (
         <button
           title="폴더 복원"
+          aria-describedby={entryNameId(folder)}
           disabled={busy || folder.nameState === "pending"}
           onClick={() => restoreFolder(folder, state)}
         >
@@ -114,6 +109,7 @@ function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
         <button
           className="manage-folder"
           title="폴더 관리"
+          aria-describedby={entryNameId(folder)}
           disabled={busy}
           onClick={() => openFolderManage(folder, state)}
         >
@@ -121,36 +117,6 @@ function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
         </button>
       )}
     </motion.div>
-  );
-}
-
-function Tile({
-  entry,
-  grid,
-  trash,
-}: {
-  entry: Folder | View;
-  grid: boolean;
-  trash: boolean;
-}) {
-  const file = "mode" in entry ? entry : undefined;
-  const Icon = file ? category(file).icon : FolderIcon;
-  if (!grid) return <Icon />;
-  return (
-    <span className="tile">
-      {file?.mode === "ENCRYPTED" ? (
-        <Lock />
-      ) : file?.thumbnail && !trash ? (
-        <img
-          draggable={false}
-          alt=""
-          src={api.getImageUrl(file.version)}
-          loading="lazy"
-        />
-      ) : (
-        <Icon />
-      )}
-    </span>
   );
 }
 
@@ -170,6 +136,9 @@ export function FileList(state: ListState) {
       {...menu.handlers({ kind: "empty" })}
     >
       {!count && <EmptyList state={state} />}
+      <span hidden id="folder-kind">
+        폴더
+      </span>
       {!grid && count > 0 && (
         <div className="row head">
           <span>이름</span>
@@ -251,27 +220,35 @@ function FileRow({ f, state, menu }: RowProps & { f: View }) {
   const { trash, grid, busy, multi, selected } = state;
   const checked = selected.has(fileKey(f));
   const name = fileBadges(f) + f.display;
+  const kind = category(f);
+  const nameId = entryNameId(f);
+  const kindId = nameId + "-kind";
   const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
     <motion.article
       data-drag-file={f.id}
-      data-kind={category(f).id}
+      data-kind={kind.id}
       className={rowClass(grid, highlighted)}
       whileHover={grid ? { y: -2 } : undefined}
       transition={{ duration: 0.22 }}
       {...menu.handlers({ kind: "file", file: f })}
     >
       <div className="entry-name">
+        <span hidden id={kindId}>
+          {kind.title}
+        </span>
         <button
+          id={nameId}
           disabled={entryDisabled(state)}
           aria-pressed={multi ? checked : undefined}
           aria-label={name}
+          aria-describedby={kindId}
           className="entry-button filename"
           title={f.display}
           onClick={() => selectFileEntry(f, state)}
         >
           {multi && (checked ? <SquareCheck /> : <Square />)}
-          <Tile entry={f} grid={grid} trash={trash} />
+          <EntryIcon entry={f} grid={grid} trash={trash} />
           <FileName name={name} />
         </button>
         <Location parent={f.folderId} state={state} />
@@ -286,6 +263,7 @@ function FileRow({ f, state, menu }: RowProps & { f: View }) {
       {trash ? (
         <button
           title="복원"
+          aria-describedby={nameId}
           disabled={busy}
           onClick={() => restoreFile(f, state)}
         >

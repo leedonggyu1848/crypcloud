@@ -5,6 +5,7 @@ import {
 } from "../../../transfer/restore";
 import { Download } from "lucide-react";
 import { fileAction, type FileAction } from "../../featureProps";
+import { entryNameId } from "../../library";
 import { downloadFields, downloadFile } from "./download";
 type DownloadProps = FileAction<(typeof downloadFields)[number]>;
 
@@ -31,6 +32,7 @@ export const Row = fileAction(
       <button
         title="다운로드"
         className="download"
+        aria-describedby={entryNameId(file)}
         disabled={state.busy}
         onClick={() => downloadFile(file, state)}
       >
