@@ -24,6 +24,12 @@ if [[ -n "$size" ]]; then
   ffmpeg -loglevel error -f lavfi -i "testsrc2=size=$size:rate=30" \
     -f lavfi -i sine=sample_rate=48000 -t "$duration" -c:v libx264 -preset veryfast \
     -b:v "$rate" -g 120 -keyint_min 120 -sc_threshold 0 -bf 0 -c:a aac -movflags +faststart test.mp4
+  if [[ ${1:-} == encode-long && ${BENCH_HOUR:-0} == 1 ]]; then
+    mv test.mp4 clip.mp4
+    ffmpeg -loglevel error -stream_loop 29 -i clip.mp4 -t 3600 -map 0:v -c:v copy -an hour-v.mp4
+    ffmpeg -loglevel error -i hour-v.mp4 -f lavfi -i sine=sample_rate=48000 -t 3600 \
+      -c:v copy -c:a aac -movflags +faststart test.mp4
+  fi
 else
   ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 \
     -f lavfi -i 'sine=frequency=880:sample_rate=48000' -t 12 \

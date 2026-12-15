@@ -1,3 +1,4 @@
+import { mark } from "../api/failureStep";
 import { encoded } from "./workerProgress";
 import {
   EncodedAudioPacketSource,
@@ -22,6 +23,7 @@ async function encoder(
   height: number,
   upright: boolean,
   profile: Profile,
+  software: boolean,
 ) {
   const size = targetSize(width, height, profile);
 
@@ -46,11 +48,9 @@ async function encoder(
       )
         throw Error("영상 크기 불일치");
     },
-    hardwareAcceleration: await acceleration(
-      size.width,
-      size.height,
-      profile.bitrate,
-    ),
+    hardwareAcceleration: software
+      ? "prefer-software"
+      : await acceleration(size.width, size.height, profile.bitrate),
     keyFrameInterval: keyframeIntervalUs / 1_000_000,
     transform: nativeScale
       ? { frameRate: 30 }
@@ -84,6 +84,7 @@ export async function sharedEncode(
   file: VideoInput,
   profiles: Profile[],
   saves: Save[],
+  software: boolean,
 ) {
   const input = open(file);
   try {
@@ -98,12 +99,12 @@ export async function sharedEncode(
       (audio && (!config || (await audio.getCodec()) !== "aac")) ||
       (await track.getFirstTimestamp()) !== 0
     )
-      throw Error("공유 변환 미지원");
+      throw mark(Error("공유 변환 미지원"), "CONVERSION_SETUP");
     const upright = await isUpright(track, width, height);
     const targets = await Promise.all(
       profiles.map(async (profile, i) => {
         const output = fragmentedOutput(saves[i]!, durations.length);
-        const video = await encoder(width, height, upright, profile);
+        const video = await encoder(width, height, upright, profile, software);
         output.addVideoTrack(video, { frameRate: 30 });
         const sound = audio ? new EncodedAudioPacketSource("aac") : undefined;
         if (sound) output.addAudioTrack(sound);
@@ -125,10 +126,10 @@ export async function sharedEncode(
         next = await packets!.next();
       }
     }
-    for await (const sample of new VideoSampleSink(track).samples(
-      0,
-      duration,
-    )) {
+    for await (const sample of new VideoSampleSink(
+      track,
+      software ? { hardwareAcceleration: "prefer-software" } : undefined,
+    ).samples(0, duration)) {
       try {
         encoded(sample.timestamp);
         await advanceAudio(sample.timestamp);

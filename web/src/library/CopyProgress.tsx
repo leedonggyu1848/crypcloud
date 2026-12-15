@@ -22,6 +22,7 @@ function details(row: Activity, now: number) {
       );
     }
   }
+  if (row.staged) info.push("전송 대기 중인 임시 조각 " + row.staged + "개");
   info.push(
     "암호화 " + Math.floor(row.encrypted * 100) + "%",
     "전송 " + Math.floor(row.uploaded * 100) + "%",
