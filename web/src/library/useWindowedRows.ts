@@ -9,18 +9,11 @@ export function useWindowedRows<T>(values: T[]) {
     const section = ref.current!;
     let raf = 0;
     const measure = () => {
-      const child = section.firstElementChild;
-      if (!child) return;
-      const style = getComputedStyle(section);
-      const columns =
-        style.display === "grid"
-          ? style.gridTemplateColumns.split(" ").length
-          : 1;
-      const pitch =
-        child.getBoundingClientRect().height + (parseFloat(style.rowGap) || 0);
-      if (!pitch) return;
+      const layout = rowLayout(section);
+      if (!layout) return;
+      const { columns, pitch } = layout;
       const rows = Math.ceil(values.length / columns);
-      const offset = -section.getBoundingClientRect().top;
+      const offset = -layout.top;
       const first = Math.max(
         0,
         Math.min(rows - 1, Math.floor(offset / pitch) - 4),
@@ -66,5 +59,28 @@ export function useWindowedRows<T>(values: T[]) {
       ? { paddingTop: range.top, paddingBottom: range.bottom }
       : undefined,
     visible: valid ? values.slice(range.start, range.end) : values.slice(0, 60),
+  };
+}
+
+// Section bounds include the virtual padding above unmounted rows.
+export function rowLayout(section: HTMLElement) {
+  const child = section.firstElementChild;
+  if (!child) return undefined;
+  const style = getComputedStyle(section);
+  const columns =
+    style.display === "grid" ? style.gridTemplateColumns.split(" ").length : 1;
+  const height = child.getBoundingClientRect().height;
+  if (!height) return undefined;
+  const pitch = height + (parseFloat(style.rowGap) || 0);
+  const gap = parseFloat(style.columnGap) || 0;
+  const { left, top, width } = section.getBoundingClientRect();
+  return {
+    left,
+    top,
+    columns,
+    pitch,
+    height,
+    gap,
+    width: (width - gap * (columns - 1)) / columns,
   };
 }

@@ -1,3 +1,4 @@
+import { useBoxSelection } from "./useBoxSelection";
 import type { listProps } from "./viewProps";
 import { ActionSlot } from "./ActionSlot";
 import { ContextMenu } from "./ContextMenu";
@@ -175,11 +176,13 @@ export function FileList(state: ListState) {
   const { items, dirs, grid } = state;
   const { ref, style, visible } = useWindowedRows(items);
   const menu = useFileListMenu(state);
+  const { box, handlers } = useBoxSelection(state);
   const status = state.vaultSearch ? state.index.status : "idle";
   return (
     <section
       aria-label="파일 목록"
       className="file-list"
+      {...handlers}
       onClickCapture={menu.onClickCapture}
       {...menu.handlers({ kind: "empty" })}
     >
@@ -200,6 +203,13 @@ export function FileList(state: ListState) {
           <FileRow key={f.id} f={f} state={state} menu={menu} />
         ))}
       </section>
+      {box && (
+        <div
+          className="selection-box"
+          data-entering-selection={box.entering}
+          style={box.style}
+        />
+      )}
       {menu.activeMenu && (
         <ContextMenu
           key={JSON.stringify(menu.activeMenu.anchor)}

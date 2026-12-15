@@ -68,6 +68,10 @@ export function dialogProps(state: WorkspaceState) {
 export function listProps(state: WorkspaceState) {
   return select(state, [
     "menu",
+    "warning",
+    "displayOnly",
+    "error",
+    "opened",
     "setMenu",
     "vaultSearch",
     "path",

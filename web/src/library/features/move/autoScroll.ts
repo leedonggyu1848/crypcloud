@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { autoScrollStep } from "./dragMove";
+import { autoScrollStep } from "../../autoScrollStep";
 
 export function useAutoScroll(active: boolean) {
   useEffect(() => {
