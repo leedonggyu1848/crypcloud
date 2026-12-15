@@ -19,6 +19,7 @@ export function headerProps(state: WorkspaceState) {
     "query",
     "close",
     "nav",
+    "folder",
     "trail",
     "trash",
     "filter",

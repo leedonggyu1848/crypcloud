@@ -399,9 +399,40 @@ progress::-webkit-progress-value {
 .path {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  max-width: 100%;
   gap: 4px;
   color: var(--muted);
+}
+
+.path[data-expanded="true"] {
+  flex-wrap: wrap;
+  max-height: 35dvh;
+  overflow-y: auto;
+}
+
+.path > button {
+  flex: none;
+}
+
+.path .path-toggle {
+  background: var(--panel);
+  height: 34px;
+  width: 36px;
+}
+
+.path .path-toggle:hover,
+.path [aria-current="location"] {
+  color: var(--text);
+}
+
+.crumbs {
+  display: contents;
+}
+
+.crumbs > div {
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .path button {
@@ -414,8 +445,11 @@ progress::-webkit-progress-value {
   text-overflow: ellipsis;
 }
 
-.path > div {
-  max-width: 100%;
+.path[data-expanded="true"] .crumbs button span {
+  max-width: none;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .library .tools {
@@ -1098,6 +1132,15 @@ label.entry-button {
 }
 
 @media (width <= 600px) {
+  .path[data-nested="true"] > button:first-child {
+    width: 34px;
+    height: 34px;
+  }
+
+  .path[data-nested="true"] > button:first-child span {
+    display: none;
+  }
+
   .capacity {
     width: 100%;
   }

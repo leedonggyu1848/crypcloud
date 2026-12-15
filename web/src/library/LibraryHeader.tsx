@@ -1,10 +1,14 @@
 import type { headerProps } from "./viewProps";
 import { ActionSlot } from "./ActionSlot";
+import { useDisclosure } from "./useDisclosure";
+import { isInternalFileDrag } from "./fileDrag";
 
 import type { WorkspaceState } from "./useWorkspace";
 import {
   ChevronRight,
   HardDrive,
+  Ellipsis,
+  ChevronsLeft,
   List,
   LayoutGrid,
   FolderPlus,
@@ -187,29 +191,68 @@ function Toolbar({ state }: { state: HeaderState }) {
   );
 }
 
+function Breadcrumbs({
+  nav,
+  trail,
+  trash,
+}: Pick<HeaderState, "nav" | "trail" | "trash">) {
+  const { expanded, panelId, toggle, open } = useDisclosure();
+  const current = trail.at(-1);
+  const visible = expanded ? trail : trail.slice(-2);
+  return (
+    <nav
+      className="path"
+      aria-label="폴더 경로"
+      data-expanded={expanded}
+      data-nested={trail.length > 1}
+    >
+      <button
+        data-drop-folder=""
+        aria-label="내 저장소"
+        title="내 저장소"
+        onClick={() => nav("")}
+      >
+        <HardDrive />
+        <span>내 저장소</span>
+      </button>
+      {trail.length > 2 && (
+        <button
+          {...toggle}
+          className="path-toggle"
+          title={expanded ? "경로 접기" : "전체 경로 보기"}
+          onDragEnter={(event) => {
+            if (isInternalFileDrag(event.dataTransfer)) open();
+          }}
+        >
+          {expanded ? <ChevronsLeft /> : <Ellipsis />}
+        </button>
+      )}
+      <div id={panelId} className="crumbs">
+        {visible.map((f) => (
+          <div className="flex" key={f.id}>
+            <ChevronRight />
+            <button
+              data-drop-folder={f.id}
+              title={f.name}
+              aria-current={current?.id === f.id ? "location" : undefined}
+              disabled={trash}
+              onClick={() => nav(f.id)}
+            >
+              <span>{f.name}</span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
 export function LibraryHeader(state: HeaderState) {
   const { nav, trail, trash, filter, items, busy, input, controls } = state;
   return (
     <>
       <div className="library-top">
-        <nav className="path" aria-label="폴더 경로">
-          <button data-drop-folder="" onClick={() => nav("")}>
-            <HardDrive />내 저장소
-          </button>
-          {trail.map((f) => (
-            <div className="flex" key={f.id}>
-              <ChevronRight />
-              <button
-                data-drop-folder={f.id}
-                title={f.name}
-                disabled={trash}
-                onClick={() => nav(f.id)}
-              >
-                <span>{f.name}</span>
-              </button>
-            </div>
-          ))}
-        </nav>
+        <Breadcrumbs key={state.folder} nav={nav} trail={trail} trash={trash} />
         <Capacity {...state} />
       </div>
       <div className="tools flex">

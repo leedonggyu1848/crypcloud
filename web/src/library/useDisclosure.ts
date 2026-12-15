@@ -29,6 +29,7 @@ export function useDisclosure() {
     panelId,
     expanded,
     collapse,
+    open: () => expand(true),
     toggle: {
       ref: trigger,
       "aria-expanded": expanded,
