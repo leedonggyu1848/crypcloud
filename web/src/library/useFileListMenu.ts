@@ -14,6 +14,7 @@ import {
 } from "./contextMenu";
 import { usePublicState } from "./featureProps";
 import { useLongPress, type Point } from "./longPress";
+import { fileKey, folderKey } from "./selection";
 import type { listProps } from "./viewProps";
 
 type ListState = ReturnType<typeof listProps>;
@@ -23,8 +24,8 @@ function currentMenu(state: ListState) {
   if (!anchor || state.panel) return null;
   const key = anchor.key;
   if (!key) return { anchor, target: { kind: "empty" } as const };
-  const folder = state.dirs.find((f) => "folder:" + f.id === key);
-  const file = state.items.find((f) => f.id === key);
+  const folder = state.dirs.find((f) => folderKey(f) === key);
+  const file = state.items.find((f) => fileKey(f) === key);
   const entry: ContextEntry | undefined = folder
     ? { kind: "folder", folder }
     : file

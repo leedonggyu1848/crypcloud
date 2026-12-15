@@ -19,10 +19,10 @@ import {
   canTrashOrRestoreSelection,
   clearEntrySelection,
   openNewFolderDialog,
-  selectableKeys,
   setGridLayout,
   trashOrRestoreSelection,
 } from "./libraryActions";
+import { selectableKeys, visibleSelection } from "./selection";
 
 type HeaderState = ReturnType<typeof headerProps>;
 function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
@@ -65,11 +65,10 @@ function TrashSelection({
   );
 }
 function Selection(state: HeaderState) {
-  const { hasNextPage, multi, items, mark, busy, selected, trash } = state;
+  const { hasNextPage, multi, mark, busy } = state;
   if (!multi) return null;
-  const keys = selectableKeys(items, state.dirs, trash);
-  const count = keys.filter((id) => selected.has(id)).length;
-  const batch = items.filter((f) => selected.has(f.id));
+  const keys = selectableKeys(state);
+  const { files, count } = visibleSelection(state);
   return (
     <div className="actions flex">
       <input
@@ -85,7 +84,7 @@ function Selection(state: HeaderState) {
       />
       <span>{count}개</span>
       <ActionSlot name="Selection" />
-      <TrashSelection state={state} batch={batch} count={count} />
+      <TrashSelection state={state} batch={files} count={count} />
     </div>
   );
 }
