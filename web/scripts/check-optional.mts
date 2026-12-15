@@ -11,6 +11,7 @@ function copyBase(root: string) {
     "index.html",
     "package.json",
     "tsconfig.app.json",
+    "tsconfig.base.json",
     "vite.config.ts",
     "src",
   ]) {
