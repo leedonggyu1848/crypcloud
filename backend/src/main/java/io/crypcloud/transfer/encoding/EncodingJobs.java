@@ -9,15 +9,14 @@ import io.crypcloud.domain.Failure;
 import io.crypcloud.observability.Context;
 import io.crypcloud.observability.Telemetry;
 import io.crypcloud.transfer.command.ServerEncoder;
+import io.crypcloud.transfer.domain.PlaybackHeights;
 import io.crypcloud.transfer.query.ContentReader;
 import io.crypcloud.vault.CurrentOwner;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -65,12 +64,7 @@ public class EncodingJobs {
     }
 
     public synchronized Status submit(UUID id, List<Integer> heights) {
-
-        require(!heights.isEmpty() && heights.size() <= 4);
-        require(new HashSet<>(heights).size() == heights.size());
-        for (Integer height : heights) {
-            require(height != null && Set.of(0, 360, 720, 1080).contains(height));
-        }
+        PlaybackHeights.requireRequested(heights);
         encoder.validate(id, heights);
         jobs.values().removeIf(j -> j.expires.isBefore(Instant.now()));
         var owner = CurrentOwner.id();

@@ -7,6 +7,7 @@ import static io.crypdb.Tables.PART;
 import io.crypcloud.domain.Failure;
 import io.crypcloud.library.OriginalState;
 import io.crypcloud.transfer.domain.ContentRules;
+import io.crypcloud.transfer.domain.PlaybackHeights;
 import io.crypcloud.vault.Mode;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -88,7 +89,7 @@ class TransferViews {
 
     List<TransferQueries.Rendition> copies(String owner, UUID id) {
         var o = ORIGINAL;
-        var height = DSL.coalesce(o.PLAYBACK_HEIGHT, 0);
+        var height = DSL.coalesce(o.PLAYBACK_HEIGHT, PlaybackHeights.DEFAULT);
         return db.select(o.ID, height, o.SIZE_BYTES)
                 .from(o)
                 .where(o.OWNER_ID.eq(owner))

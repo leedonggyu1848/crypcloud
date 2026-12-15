@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.context.support.WithUserDetails;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,11 +41,13 @@ import org.springframework.test.web.servlet.MockMvc;
 class ServerEncodingTest {
     @Autowired EncodingJobs jobs;
     @Autowired Transfers transfers;
+    @Autowired PlaybackCopies copies;
     @Autowired PartWriter writer;
     @Autowired UploadPublication publication;
     @Autowired TransferQueries queries;
     @Autowired ContentReader reader;
     @Autowired Vaults vaults;
+    @Autowired JdbcTemplate db;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
 
@@ -100,12 +104,55 @@ class ServerEncodingTest {
     void badInputDoesNotPublishOrRemoveOriginal() throws Exception {
         var bytes = new byte[] {1, 2, 3};
         var id = publish(bytes);
+        assertThatThrownBy(() -> jobs.submit(id, List.of())).isInstanceOf(Failure.class);
         assertThatThrownBy(() -> jobs.submit(id, List.of(144))).isInstanceOf(Failure.class);
         assertThatThrownBy(() -> jobs.submit(id, List.of(360, 360))).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> jobs.submit(id, List.of(0, 0))).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> jobs.submit(id, Arrays.asList((Integer) null)))
+                .isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> jobs.submit(id, List.of(0, 360, 720, 1080, 1440)))
+                .isInstanceOf(Failure.class);
         var status = jobs.submit(id, List.of(0));
         assertThat(await(id, status.job()).state()).isEqualTo("failed");
         assertThat(queries.renditions(id)).isEmpty();
         assertThat(reader.read(id, 0)).containsExactly(bytes);
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void defaultHeightUsesZeroOnEncodingAndNullInDirectApi() throws Exception {
+        var id = publish(new byte[] {1, 2, 3});
+        var copyId = copies.beginPlayback(id, 2).id();
+        var part = new byte[] {4, 5};
+        for (int i = 0; i < 2; i++) writer.upload(copyId, i, part, ContentRules.digest(part));
+        publication.commit(copyId, "default");
+
+        assertThat(
+                        db.queryForObject(
+                                "select playback_height from original where id=?",
+                                Integer.class,
+                                copyId))
+                .isNull();
+        assertThat(queries.renditions(id))
+                .containsExactly(new TransferQueries.Rendition(copyId, 0, 4));
+        assertThatThrownBy(() -> copies.beginPlayback(id, 2, 0)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> copies.beginPlayback(id, 2)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> jobs.submit(id, List.of(0))).isInstanceOf(Failure.class);
+
+        var encodingUrl = "/api/versions/" + id + "/encoding";
+        var playbackUrl = "/api/versions/" + id + "/playback";
+        for (var invalid :
+                List.of("[]", "[null]", "[0,0]", "[480]", "[0,360,720,1080,1440]", "[0]")) {
+            mvc.perform(
+                            post(encodingUrl)
+                                    .with(csrf())
+                                    .contentType("application/json")
+                                    .content(invalid))
+                    .andExpect(status().isConflict());
+        }
+        mvc.perform(post(playbackUrl + "?count=2&height=0").with(csrf()))
+                .andExpect(status().isConflict());
+        mvc.perform(post(playbackUrl + "?count=2").with(csrf())).andExpect(status().isConflict());
     }
 
     @Test
@@ -177,6 +224,18 @@ class ServerEncodingTest {
         var second = jobs.submit(id, List.of(0));
         jobs.cancel(id, second.job());
         assertThat(await(id, second.job()).state()).isEqualTo("cancelled");
+        var third = jobs.submit(id, List.of(0)).job();
+        assertThat(await(id, third).completed()).containsExactly(0);
+        var fallback = queries.renditions(id).getFirst();
+        assertThat(fallback.height()).isZero();
+        assertThat(
+                        db.queryForObject(
+                                "select playback_height from original where id=?",
+                                Integer.class,
+                                fallback.id()))
+                .isNull();
+        assertThatThrownBy(() -> jobs.submit(id, List.of(0))).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> copies.beginPlayback(id, 2)).isInstanceOf(Failure.class);
         var path = url + "/" + job;
         mvc.perform(get(path).with(user("other"))).andExpect(status().isNotFound());
         mvc.perform(delete(path).with(user("other")).with(csrf())).andExpect(status().isNotFound());
