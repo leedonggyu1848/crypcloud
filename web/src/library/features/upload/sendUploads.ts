@@ -29,7 +29,7 @@ export async function sendUploads(
       signal.throwIfAborted();
       const plan = plans?.get(f);
       const copy = plan && selectedPlans(row, plan).length > 0;
-      const v = await upload(
+      const original = upload(
         f,
         await resolve(f, signal),
         secure,
@@ -40,11 +40,24 @@ export async function sendUploads(
         resumable,
         item ? () => state.guard([item], signal) : undefined,
       );
+      const controller = new AbortController();
+      const copies = copy
+        ? generateCopies(
+            row,
+            plan,
+            original,
+            AbortSignal.any([signal, controller.signal]),
+            (n) => report(0.5 + n / 2),
+          )
+        : undefined;
+      void copies?.catch(() => {});
+      const v = await original.catch((error: unknown) => {
+        controller.abort();
+        throw error;
+      });
       saved();
-      if (copy) {
-        const outcomes = await generateCopies(row, plan, v, signal, (n) =>
-          report(0.5 + n / 2),
-        );
+      if (copies) {
+        const outcomes = await copies;
         if (outcomes.length)
           results.push(f.name + " · " + outcomes.join(" · "));
       }

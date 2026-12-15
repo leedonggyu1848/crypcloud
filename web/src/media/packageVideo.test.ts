@@ -162,7 +162,7 @@ test.each([360, 1080] as const)(
   },
 );
 
-test("prepare one segment during PUT, retry identical bytes, drain before publishing", async () => {
+test("allow two concurrent PUTs, retry identical bytes, drain both before publishing", async () => {
   const first = gate();
   const last = gate();
   vi.mocked(put)
@@ -171,10 +171,7 @@ test("prepare one segment during PUT, retry identical bytes, drain before publis
     .mockResolvedValueOnce(undefined)
     .mockReturnValueOnce(last.promise);
   const { result } = setup();
-  await vi.waitFor(() => expect(part).toHaveBeenCalledTimes(2));
-  expect(next).toHaveBeenCalledOnce();
-  expect(put).toHaveBeenCalledOnce();
-  first.resolve();
+  expect(commit).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(4));
   const calls = vi.mocked(put).mock.calls;
   expect(calls.map(([url]) => url)).toEqual([
@@ -188,6 +185,9 @@ test("prepare one segment during PUT, retry identical bytes, drain before publis
   expect(part).toHaveBeenCalledTimes(3);
   expect(commit).not.toHaveBeenCalled();
   last.resolve();
+  await last.promise;
+  expect(commit).not.toHaveBeenCalled();
+  first.resolve();
   await result;
   expect(commit).toHaveBeenCalledOnce();
 });
@@ -205,13 +205,15 @@ test("a failed last write cancels only the copy", async () => {
 
 test("abort while the next segment is prepared stops subsequent writes", async () => {
   const first = gate();
-  vi.mocked(put).mockReturnValueOnce(first.promise);
+  vi.mocked(put)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(first.promise);
   const { controller, result } = setup();
-  await vi.waitFor(() => expect(part).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(part).toHaveBeenCalledTimes(3));
   controller.abort();
   first.resolve();
   await expect(result).rejects.toMatchObject({ name: "AbortError" });
-  expect(put).toHaveBeenCalledOnce();
+  expect(put).toHaveBeenCalledTimes(2);
   expect(commit).not.toHaveBeenCalled();
   expect(cancel).toHaveBeenCalledExactlyOnceWith("copy");
 });

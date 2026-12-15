@@ -26,6 +26,7 @@ vi.mock("./segmentWorker", () => ({
   ) =>
     run({
       transcode,
+      encode: async () => null,
       start: async () => ({ durations: [4], init: new ArrayBuffer(1) }),
       next: async () => new ArrayBuffer(1),
     }),

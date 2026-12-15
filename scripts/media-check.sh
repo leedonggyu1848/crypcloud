@@ -14,10 +14,16 @@ trap '
   rm -rf "$work"
 ' EXIT
 cd "$work"
-if [[ ${1:-} == upload ]]; then
-  ffmpeg -loglevel error -f lavfi -i testsrc2=size=1280x720:rate=30 \
-    -f lavfi -i sine=sample_rate=48000 -t 18 -c:v libx264 -preset veryfast \
-    -b:v 2150k -g 120 -keyint_min 120 -sc_threshold 0 -bf 0 -c:a aac -movflags +faststart test.mp4
+case ${1:-} in
+  upload) size=1280x720 duration=18 rate=2150k ;;
+  encode|encode-firefox) size=1920x1080 duration=24 rate=6000k ;;
+  encode-long) size=1920x1080 duration=120 rate=6000k ;;
+  *) size='' ;;
+esac
+if [[ -n "$size" ]]; then
+  ffmpeg -loglevel error -f lavfi -i "testsrc2=size=$size:rate=30" \
+    -f lavfi -i sine=sample_rate=48000 -t "$duration" -c:v libx264 -preset veryfast \
+    -b:v "$rate" -g 120 -keyint_min 120 -sc_threshold 0 -bf 0 -c:a aac -movflags +faststart test.mp4
 else
   ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 \
     -f lavfi -i 'sine=frequency=880:sample_rate=48000' -t 12 \
@@ -38,9 +44,9 @@ pid=$!
 for _ in {1..60}; do
   port=$(sed -nE 's/.*"event":"server[.]started".*"port":([0-9]+).*/\1/p;s/.*Tomcat started on port ([0-9]+).*/\1/p' server.log | head -1)
   if [[ -n "$port" ]] && curl -fs "http://127.0.0.1:$port/api/session" >/dev/null; then
-    if [[ ${1:-} == upload ]]; then
+    if [[ -n "$size" ]]; then
       cd "$(dirname "$probe")/.."
-      node scripts/upload-bench.mjs "$port" "$pid" "$work/test.mp4"
+      node scripts/upload-bench.mjs "$port" "$pid" "$work/test.mp4" "$1"
     else
       node "$probe" "$port" "$pid"
     fi

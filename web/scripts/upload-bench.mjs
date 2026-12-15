@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { chromium, firefox } from "@playwright/test";
 import { createServer } from "vite";
 import { monitor } from "./media-memory.mjs";
 const [, , port, pid, path] = process.argv;
@@ -10,7 +10,10 @@ const vite = await createServer({
   server: { host: "127.0.0.1", port: 0 },
 });
 await vite.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const useFirefox = process.argv[5] === "encode-firefox";
+const browser = useFirefox
+  ? await firefox.launch()
+  : await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
 
@@ -42,13 +45,19 @@ try {
     }
     process.stdout.write(JSON.stringify({ ...data, memory }) + "\n");
   }
-  for (const delay of [0, 0, 0, 50, 50, 50])
-    for (const mode of ["plain", "encrypted", "base", "single", "multi"])
+  const once = useFirefox || process.argv[5] === "encode-long";
+  const encode = once || process.argv[5] === "encode";
+  for (const delay of once ? [0] : [0, 0, 0, 50, 50, 50])
+    for (const mode of encode
+      ? ["multi"]
+      : ["plain", "encrypted", "base", "single", "multi"])
       await measure(mode, delay);
-  await page.evaluate(async () =>
+  const tracks = await page.evaluate(async () =>
     (await import("../scripts/uploadFixture.ts")).verify(),
   );
-  for (let i = 0; i < 5; i++) {
+  if (encode)
+    process.stdout.write(JSON.stringify({ mode: "verify", tracks }) + "\n");
+  for (let i = 0; i < (encode ? 0 : 5); i++) {
     const stage = await page.evaluate(async () =>
       (await import("../scripts/uploadFixture.ts")).measureStages(),
     );

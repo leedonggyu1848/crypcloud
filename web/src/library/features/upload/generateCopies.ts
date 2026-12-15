@@ -15,7 +15,7 @@ export function selectedPlans(row: UploadRow, options: VideoOptions) {
 export async function generateCopies(
   row: UploadRow,
   options: VideoOptions,
-  source: string,
+  source: string | Promise<string>,
   signal: AbortSignal,
   report: (fraction: number) => void,
 ) {
