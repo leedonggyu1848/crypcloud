@@ -79,10 +79,7 @@ function settingsDialog({
           <Dialog.Close title="닫기">
             <X />
           </Dialog.Close>
-          <Dialog.Description>
-            이 브라우저에서 현재 계정에 적용합니다. 업로드와 재생 시 변경할 수
-            있습니다.
-          </Dialog.Description>
+          <Dialog.Description>이 브라우저에만 적용됩니다.</Dialog.Description>
           <label>
             <input
               type="checkbox"
@@ -121,13 +118,9 @@ function settingsDialog({
               <option value="auto">자동 (사본)</option>
             </select>
           </label>
-          <small>
-            모바일 연결을 감지할 수 없으면 기본 설정을 사용합니다. 선택한 사본이
-            없으면 원본을 재생합니다.
-          </small>
           {diagnosticsChoice()}
           {temporary && (
-            <p role="alert">설정을 저장할 수 없어 이번 세션에만 적용합니다.</p>
+            <p role="alert">설정을 저장하지 못해 이번만 적용됩니다.</p>
           )}
         </Dialog.Content>
       </Dialog.Portal>
@@ -144,7 +137,7 @@ function diagnosticsChoice() {
         defaultChecked={consentToDiagnostics()}
         onChange={(e) => consentToDiagnostics(e.target.checked)}
       />{" "}
-      이 탭을 새로고침하거나 로그아웃할 때까지 앱 오류 위치 코드만 서버에 보내기
+      오류 진단 정보 보내기 (이 탭에서만)
     </label>
   );
 }

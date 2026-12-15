@@ -37,7 +37,7 @@ function Capacity({ data, opened }: Pick<WorkspaceState, "data" | "opened">) {
       <span>{ratio === undefined ? "—" : `${+(ratio * 100).toFixed(1)}%`}</span>
       <span className="key-state">
         {opened ? <LockOpen /> : <Lock />}
-        {opened ? "로컬 키 사용 중" : "로컬 키 잠김"}
+        {opened ? "키 열림" : "키 잠김"}
       </span>
     </div>
   );

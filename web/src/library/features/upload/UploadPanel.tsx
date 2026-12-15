@@ -1,4 +1,4 @@
-import { FilePlus, FolderOpen, KeyRound, Upload, Info } from "lucide-react";
+import { FilePlus, FolderOpen, KeyRound, Upload } from "lucide-react";
 import { hasDuplicate } from "../../duplicates";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -63,7 +63,7 @@ function useDuplicateNotice({
 }
 
 function FilePicker(props: PickerProps) {
-  const { busy, item, start, uploads, blocked } = props;
+  const { busy, item, start, blocked } = props;
   const notice = useDuplicateNotice(props);
   return (
     <>
@@ -110,16 +110,6 @@ function FilePicker(props: PickerProps) {
           )}
         </div>
       </div>
-      {uploads.some(({ file }) => file.webkitRelativePath) && (
-        <details>
-          <summary>
-            <Info />
-            폴더 가져오기 안내
-          </summary>
-          같은 이름의 폴더는 기존 보호 방식을 유지하며 병합합니다. 새 폴더명
-          암호화 시 같은 이름의 일반 폴더는 먼저 전환하세요.
-        </details>
-      )}
       {!blocked && notice && <p>{notice}</p>}
     </>
   );
@@ -170,7 +160,7 @@ function UploadForm(state: UploadState) {
             checked={state.protectFolders}
             onChange={(e) => state.setProtectFolders(e.target.checked)}
           />
-          새 폴더명 암호화 (해제 시 서버에 공개)
+          새 폴더명 암호화
         </label>
       )}
       <Protection plans={plans} {...state} />{" "}
@@ -183,13 +173,7 @@ function UploadForm(state: UploadState) {
             {problem?.unlock ? "키 잠금 해제" : "키 설정"}
           </button>
         ) : (
-          <>
-            <small>
-              업로드 중에도 파일을 탐색할 수 있습니다. 전송이 끝날 때까지 이
-              탭을 열어 두세요.
-            </small>
-            <UploadButton plans={plans} state={state} count={pending.length} />
-          </>
+          <UploadButton plans={plans} state={state} count={pending.length} />
         ))}
     </>
   );
@@ -213,9 +197,7 @@ function UploadButton({
         if (!data) return;
         if (
           item &&
-          !window.confirm(
-            "원본을 교체할까요? 보호 방식이 같으면 현재 이름을 유지하고, 바뀌면 새 원본의 이름을 사용합니다. 이전 원본은 24시간 보관되며 이미 받은 사본은 그대로 남습니다.",
-          )
+          !window.confirm("원본을 교체할까요? 이전 원본은 24시간 보관됩니다.")
         )
           return;
         enqueue({

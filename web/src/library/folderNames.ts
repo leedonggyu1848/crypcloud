@@ -170,7 +170,7 @@ export async function convertFolders(
     }
   } catch {
     throw Error(
-      `폴더명 전환 중단 · ${done}/${plain.length}개 완료 확인. 키와 목록을 확인한 뒤 남은 일반 폴더명 전환을 다시 실행하세요.`,
+      `폴더명 암호화 중단 · ${done}/${plain.length}개 완료. 다시 실행하세요.`,
     );
   }
 }

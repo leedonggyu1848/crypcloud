@@ -136,7 +136,7 @@ test("plain jobs submit once and keep published heights if polling fails", async
       state: "failed",
       completed: [0],
       progress: 0.5,
-      error: "서버 작업이 계속될 수 있습니다. 파일 정보에서 사본을 확인하세요.",
+      error: "서버에서 계속 처리될 수 있습니다.",
     });
   } finally {
     vi.useRealTimers();

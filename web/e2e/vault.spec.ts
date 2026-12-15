@@ -277,7 +277,7 @@ test("retry commits each original once and keeps plain protection", async ({
   await expect(page.locator(".upload-row").last()).toContainText("실패");
   await expect(modes.first()).toBeDisabled();
   await expect(modes.last()).toHaveValue("plain");
-  await expect(page.getByText(/이어서 올릴 수 있습니다/)).toHaveCount(0);
+  await expect(page.getByText(/이어서 전송됩니다/)).toHaveCount(0);
   await page.unroute("**/api/uploads");
   await click("1개 다시 업로드");
   await expect(page.getByLabel("업로드 진행률")).toBeHidden();

@@ -129,46 +129,17 @@ function VideoAdvice({
   secure: boolean;
   selected: boolean;
 }) {
-  if (!secure && plan && !plan.problem)
-    return (
-      <small>
-        서버 인코딩 · {!plan.audio && "무음 · "}H.264{plan.audio ? "/AAC" : ""}{" "}
-        · 30fps {!selected && "· 추가 예상 " + size(plan.bytes)}
-      </small>
-    );
+  if (!plan) return <small>확인 중…</small>;
+  if (plan.problem) return <small>{plan.problem} 원본만 저장합니다.</small>;
+  if (selected) return null;
+  // Keep codec details out of the layout but available on hover and to tests.
   return (
-    <>
-      {localAdvice(plan, selected)}
-      {plan?.copyAac && !plan.problem && (
-        <small>AAC 오디오는 원본 그대로 복사합니다.</small>
-      )}
-    </>
+    <small title={conversion(plan, secure)}>추가 예상 {size(plan.bytes)}</small>
   );
 }
-function localAdvice(plan: VideoPlan | undefined, selected: boolean) {
-  if (selected)
-    return (
-      <small>
-        선택한 화질로 변환 · H.264{plan?.audio ? "/AAC" : ""} · 30fps
-      </small>
-    );
-  if (!plan) return <small>호환성 확인 중…</small>;
-  return (
-    <small>
-      {plan.codecs}{" "}
-      {plan.duration > 0 && "· " + Math.ceil(plan.duration) + "초"} ·{" "}
-      {plan.problem ? (
-        plan.problem + " 원본만 저장합니다."
-      ) : (
-        <>
-          {plan.profile
-            ? "MP4 호환을 위해 이 기기에서 H.264" +
-              (!plan.audio ? "" : "/AAC") +
-              " 변환 (최대 720p, 30fps)"
-            : "호환 MP4 · 재인코딩 없음"}{" "}
-          · 추가 예상 {size(plan.bytes)}
-        </>
-      )}
-    </small>
-  );
+function conversion(plan: VideoPlan, secure: boolean) {
+  const codec = "H.264" + (plan.audio ? "/AAC" : "");
+  if (!secure) return `서버 인코딩 · ${plan.audio ? "" : "무음 · "}${codec}`;
+  if (!plan.profile) return `${plan.codecs} · 재인코딩 없음`;
+  return `${plan.codecs} · ${codec} 변환`;
 }

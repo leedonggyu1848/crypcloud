@@ -127,7 +127,9 @@ async function raceTabs(page: Page) {
     const statuses = results.map((response) => response.status());
     expect(statuses.toSorted((a, b) => a - b)).toEqual([200, 409]);
     const loser = tabs[statuses.indexOf(409)]!;
-    await expect(loser.getByRole("alert")).toContainText("이미 복원");
+    await expect(loser.getByRole("alert")).toContainText(
+      "파일이 변경되었습니다",
+    );
     const name = loser === page ? "secret.txt" : "암호화된 파일";
     await loser
       .getByRole("article")

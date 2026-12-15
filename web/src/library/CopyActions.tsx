@@ -83,7 +83,7 @@ export function CopyActions({ locked, item, busy, run, read }: Props) {
           모든 사본 삭제
         </button>
       )}
-      {locked && <small>키 잠금을 해제하면 사본을 추가할 수 있습니다.</small>}
+      {locked && <small>키 잠금을 해제해야 사본을 추가할 수 있습니다.</small>}
       {!locked && <Generate {...{ item, busy, read, copies, jobs }} />}
     </fieldset>
   );
@@ -128,14 +128,6 @@ function Generate({
         </button>
       ) : (
         <>
-          <small>
-            {item.mode === "PLAIN"
-              ? "서버에서 변환합니다. 브라우저를 닫아도 접수된 작업은 계속됩니다."
-              : "이 기기에서 변환하고 암호화해 저장합니다."}
-          </small>
-          {plans.base.copyAac && (
-            <small>AAC 오디오는 원본 그대로 복사합니다.</small>
-          )}
           {!choices.length && <small>추가할 수 있는 화질이 없습니다.</small>}
           <ChoiceList {...{ choices, selected, setSelected, busy, running }} />
           <button

@@ -25,7 +25,7 @@ export async function verifySwitchDuringLoad(
   const pending = page.waitForRequest(first);
   await open();
   await pending;
-  await expect(page.getByText("DASH", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.videoHeight))
     .toBe(360);
