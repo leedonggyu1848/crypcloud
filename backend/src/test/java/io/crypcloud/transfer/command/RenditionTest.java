@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,6 +68,50 @@ class RenditionTest {
         byte[] bytes = new byte[length];
         for (int i = 0; i < 2; i++) writer.upload(id, i, bytes, ContentRules.digest(bytes));
         return id;
+    }
+
+    @Test
+    @WithMockUser("copy-count")
+    void playbackCountIncludesOneInitializationPart() {
+        var id = source(null);
+        assertThatThrownBy(() -> copies.beginPlayback(id, 1)).isInstanceOf(Failure.class);
+        assertThat(copies.beginPlayback(id, 2).count()).isEqualTo(2);
+        assertThat(copies.beginPlayback(id, 20_000).count()).isEqualTo(20_000);
+        assertThatThrownBy(() -> copies.beginPlayback(id, 20_001)).isInstanceOf(Failure.class);
+    }
+
+    @Test
+    @WithMockUser("copy-size")
+    void requestAndStorageEnforcePlaybackPartSize() throws Exception {
+        var id = copies.beginPlayback(source(null), 2).id();
+        int limit = 32 * 1024 * 1024;
+        db.update("update vault set quota=? where owner_id='copy-size'", 2 * limit);
+        var path = "/api/uploads/" + id + "/parts/0";
+        var oversized = new byte[limit + 1];
+        var digest = ContentRules.digest(oversized);
+        assertThatThrownBy(() -> writer.upload(id, 0, oversized, digest))
+                .isInstanceOf(Failure.class);
+        mvc.perform(
+                        put(path)
+                                .with(csrf())
+                                .contentType("application/octet-stream")
+                                .header("X-SHA256", digest)
+                                .content(oversized))
+                .andExpect(status().isPayloadTooLarge());
+
+        var exact = new byte[limit];
+        mvc.perform(
+                        put(path)
+                                .with(csrf())
+                                .contentType("application/octet-stream")
+                                .header("X-SHA256", ContentRules.digest(exact))
+                                .content(exact))
+                .andExpect(status().isOk());
+        assertThat(
+                        db.queryForObject(
+                                "select used_bytes from vault where owner_id='copy-size'",
+                                Long.class))
+                .isEqualTo(limit);
     }
 
     @Test

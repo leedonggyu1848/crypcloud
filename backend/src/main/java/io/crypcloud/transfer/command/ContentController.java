@@ -43,7 +43,7 @@ class ContentController {
             @RequestHeader("X-SHA256") String sha,
             HttpServletRequest request)
             throws IOException {
-        writer.upload(id, index, bounded(request, 32 * 1024 * 1024), sha);
+        writer.upload(id, index, bounded(request, PlaybackLimits.MAX_PART_BYTES), sha);
     }
 
     @PutMapping(value = "/versions/{id}/thumbnail", consumes = "image/webp")

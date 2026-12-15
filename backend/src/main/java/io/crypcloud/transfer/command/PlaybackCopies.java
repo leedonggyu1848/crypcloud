@@ -38,7 +38,8 @@ class PlaybackCopies {
         require(height == null || List.of(360, 720, 1080).contains(height));
         vaults.lock();
         var source = reader.active(sourceId);
-        require(source.sourceId() == null && count > 1 && count <= 20000);
+        require(source.sourceId() == null);
+        require(count > PlaybackLimits.INIT_PARTS && count <= PlaybackLimits.MAX_PARTS);
         require(!reader.hasCopy(sourceId, height));
         var o = source.playback(count, height, Instant.now());
         originals.save(o);

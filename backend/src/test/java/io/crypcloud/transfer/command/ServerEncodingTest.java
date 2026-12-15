@@ -17,6 +17,8 @@ import io.crypcloud.transfer.query.ContentReader;
 import io.crypcloud.transfer.query.TransferQueries;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.command.Vaults;
+import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -107,6 +109,34 @@ class ServerEncodingTest {
     }
 
     @Test
+    void playlistCountsOnlyMediaSegments(@TempDir Path dir) throws IOException {
+        var ffmpeg = new Ffmpeg(dir);
+        var playlist = dir.resolve("index.m3u8");
+        String header = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n";
+        String segment = "#EXTINF:4.0,\npart0.m4s\n";
+        Files.writeString(playlist, header);
+        assertThatThrownBy(ffmpeg::readDurations).isInstanceOf(Failure.class);
+        Files.writeString(playlist, header + segment);
+        assertThat(ffmpeg.readDurations()).containsExactly(4.0);
+        Files.writeString(playlist, header + segment.repeat(19_999));
+        assertThat(ffmpeg.readDurations()).hasSize(19_999);
+        Files.writeString(playlist, header + segment.repeat(20_000));
+        assertThatThrownBy(ffmpeg::readDurations).isInstanceOf(Failure.class);
+    }
+
+    @Test
+    void encodedPartAllowsExactly32MiB(@TempDir Path dir) throws IOException {
+        var ffmpeg = new Ffmpeg(dir);
+        int limit = 32 * 1024 * 1024;
+        try (var file = new RandomAccessFile(dir.resolve("part0.m4s").toFile(), "rw")) {
+            file.setLength(limit);
+            assertThat(ffmpeg.read(1)).hasSize(limit);
+            file.setLength(limit + 1);
+            assertThatThrownBy(() -> ffmpeg.read(1)).isInstanceOf(Failure.class);
+        }
+    }
+
+    @Test
     @WithUserDetails("admin")
     void publishesActualFmp4AndScopesJobsToOwner(@TempDir Path dir) throws Exception {
         var file = dir.resolve("sample.mp4");
@@ -136,7 +166,9 @@ class ServerEncodingTest {
         assertThat(await(id, job).completed()).containsExactly(360);
         var copy = queries.renditions(id).getFirst();
         assertThat(copy.height()).isEqualTo(360);
-        var meta = mapper.readTree(reader.describe(copy.id()).manifest());
+        var description = reader.describe(copy.id());
+        assertThat(description.digests()).hasSize(3);
+        var meta = mapper.readTree(description.manifest());
         assertThat(meta.path("durations").size()).isEqualTo(2);
         assertThat(meta.path("source").asText()).isEqualTo(id.toString());
         assertThat(reader.read(copy.id(), 0)).isNotEmpty();
