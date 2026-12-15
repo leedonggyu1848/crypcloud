@@ -1,17 +1,12 @@
-import { serverEncoding } from "../media/serverEncoding";
-import { startCopyJob, useCopyJobs } from "./copyJobs";
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
-import type { Item } from "../api/schemas";
+import { useCopyJobs } from "./copyJobs";
+import { submitSelected, withOriginal } from "./submitCopies";
 import { listRenditions, type Copy } from "../media/playback";
-import { copyHeight, type Quality } from "../shared/playbackQuality";
-import { originalBytes } from "../transfer/originalReader";
-import {
-  inspectOptions,
-  packageVideo,
-  type VideoOptions,
-} from "../media/packageVideo";
+import { copyHeight } from "../shared/playbackQuality";
+import { inspectOptions, type VideoOptions } from "../media/packageVideo";
+import type { CopyPlan } from "../media/runCopyPlans";
 import { size, type View } from "./library";
 import type { WorkspaceState } from "./useWorkspace";
 
@@ -93,23 +88,6 @@ export function CopyActions({ locked, item, busy, run, read }: Props) {
     </fieldset>
   );
 }
-async function withOriginal<T>(
-  item: Item,
-  signal: AbortSignal,
-  job: (source: Awaited<ReturnType<typeof originalBytes>>) => Promise<T>,
-) {
-  const lifetime = new AbortController();
-  const stop = () => lifetime.abort();
-  signal.throwIfAborted();
-  signal.addEventListener("abort", stop, { once: true });
-  try {
-    const source = await originalBytes(item, lifetime.signal);
-    return await job(source);
-  } finally {
-    signal.removeEventListener("abort", stop);
-    stop();
-  }
-}
 
 function Generate({
   item,
@@ -189,17 +167,12 @@ function Generate({
   );
 }
 
-type Choice = {
-  height: Quality | undefined;
-  plan: VideoOptions["base"];
-};
-
 function availableChoices(
   plans: VideoOptions | undefined,
   copies: Copy[],
   jobs: ReturnType<typeof useCopyJobs.getState>["jobs"],
   source: string,
-): Choice[] {
+): CopyPlan[] {
   if (!plans) return [];
   return [{ height: undefined, plan: plans.base }, ...plans.qualities].filter(
     ({ height }) =>
@@ -220,7 +193,7 @@ function ChoiceList({
   busy,
   running,
 }: {
-  choices: Choice[];
+  choices: CopyPlan[];
   selected: number[];
   setSelected: React.Dispatch<React.SetStateAction<number[]>>;
   busy: boolean;
@@ -248,39 +221,5 @@ function ChoiceList({
         </span>
       </label>
     );
-  });
-}
-
-function submitSelected(item: View, choices: Choice[], selected: number[]) {
-  const chosen = choices.filter(
-    ({ height, plan }) =>
-      selected.includes(copyHeight(height)) && !plan.problem,
-  );
-  if (!chosen.length) return;
-  const heights = chosen.map(({ height }) => copyHeight(height));
-  startCopyJob(item, heights, async (signal, report) => {
-    if (item.mode === "PLAIN")
-      return serverEncoding(item.version, heights, signal, report);
-    return withOriginal(item, signal, async (source) => {
-      const completed: number[] = [];
-      for (const [index, { plan, height }] of chosen.entries()) {
-        signal.throwIfAborted();
-        try {
-          await packageVideo(
-            source,
-            item.version,
-            signal,
-            (fraction) => report((index + fraction) / chosen.length),
-            plan,
-            height,
-          );
-          completed.push(copyHeight(height));
-        } catch (error) {
-          if (signal.aborted) throw error;
-        }
-        report((index + 1) / chosen.length, completed);
-      }
-      return completed;
-    });
   });
 }
