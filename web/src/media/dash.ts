@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { playbackDurationsSchema } from "../api/schemas";
 
 const timescale = 1_000_000;
 const opened = z.object({
   id: z.uuid(),
-  durations: z.array(z.number().positive()).min(1).max(19999),
+  durations: playbackDurationsSchema,
   codecs: z.string().regex(/^avc1\.[a-fA-F0-9]{6}(,mp4a\.40\.[1-9]\d?)?$/),
   bandwidth: z.int().positive().max(0xffffffff),
 });

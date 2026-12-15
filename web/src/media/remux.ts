@@ -1,4 +1,9 @@
-const limit = 32 * 1024 * 1024;
+import {
+  MAX_PLAYBACK_PART_BYTES,
+  MAX_PLAYBACK_SEGMENTS,
+} from "../api/playbackLimits";
+
+const limit = MAX_PLAYBACK_PART_BYTES;
 type Track = {
   id: number;
   timescale: number;
@@ -8,7 +13,8 @@ type Track = {
 // Compute once from the index. Each track reads a contiguous byte span,
 // including gaps from interleaving, but both tracks share one output part.
 export function remuxRanges(tracks: Track[], cuts: number[], fileSize: number) {
-  if (cuts.length >= 20000) throw Error("재생 구간 수 초과");
+  if (cuts.length < 1 || cuts.length > MAX_PLAYBACK_SEGMENTS)
+    throw Error("재생 구간 수 초과");
   const cursor = tracks.map(() => 0);
   return cuts.map((cut, i) => {
     let bytes = 16; // Reserve the GCM tag even when protection is changed later.
