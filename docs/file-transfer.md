@@ -32,7 +32,7 @@ sequenceDiagram
 
 일반 원본은 조각을 한 번 읽고 같은 바이트로 SHA-256을 계산해 전송용 Blob을 만든다. 재시도할 때도 이 Blob을 사용하므로 디스크에서 파일을 다시 읽지 않는다. 전송 해시는 이어 올리기 지문에도 사용한다. 암호화 원본은 이어 올리기가 가능할 때만 평문 지문을 계산한다. Web Crypto가 해시 입력을 복사한 뒤 같은 버퍼의 소유권을 암호화 워커에 넘긴다. 두 연산이 끝나면 암호문의 SHA-256까지 계산해 다음 전송을 준비한다.
 
-원본과 암호화 사본은 [같은 전송 함수](../web/src/transfer/sendPart.ts)를 사용한다. 네트워크 오류가 발생하면 같은 Blob과 SHA-256으로 두 번까지 재시도한다. 취소나 HTTP 오류는 자동 재시도하지 않는다. [서버의 진행률 조회](../backend/src/main/java/io/crypcloud/transfer/query/TransferViews.java)는 저장 순번에 빈자리가 있으면 재개를 거부하므로 각 업로드의 PUT을 순서대로 완료한다.
+원본과 암호화 사본은 [같은 전송 함수](../web/src/transfer/sendPart.ts)를 사용한다. 네트워크 오류가 발생하면 같은 Blob과 SHA-256으로 두 번까지 재시도한다. 취소나 HTTP 오류는 자동 재시도하지 않는다. [서버의 진행률 조회](../backend/src/main/java/io/crypcloud/transfer/query/TransferViews.java)는 저장 순번에 빈자리가 있으면 재개를 거부하므로 원본 PUT은 순서대로 완료한다. 이어 올리지 않는 재생 사본은 화질마다 PUT을 최대 두 개까지 동시에 보낸다. 조각 번호와 암호화 범위는 응답 순서와 무관하며 모든 응답이 성공해야 게시한다.
 
 [업로드 성능 측정](upload-performance.md)에서 재현 명령과 단계별 결과를 확인할 수 있다.
 
