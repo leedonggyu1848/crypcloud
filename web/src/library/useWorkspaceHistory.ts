@@ -8,7 +8,7 @@ import {
 } from "./navigation";
 import { allFiles } from "./sections";
 import type { WorkspaceState } from "./useWorkspace";
-import { useCopyJobs } from "./copyJobs";
+import { mayLeave } from "./text/leave";
 
 type Settings = { open: boolean; setOpen: (open: boolean) => void };
 
@@ -70,21 +70,7 @@ function canLeave(state: WorkspaceState) {
     state.notify("진행 중인 작업이 끝난 후 이동하세요.");
     return false;
   }
-  return window.dispatchEvent(
-    new Event("workspace-leave", { cancelable: true }),
-  );
-}
-
-function useWarnOnLeave(busy: boolean) {
-  const copying = useCopyJobs(({ jobs }) =>
-    jobs.some((job) => job.state === "running"),
-  );
-  useLayoutEffect(() => {
-    if (!busy && !copying) return undefined;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [busy, copying]);
+  return mayLeave();
 }
 
 export function useWorkspaceHistory(
@@ -95,7 +81,6 @@ export function useWorkspaceHistory(
   const [visits] = useState(() => new Visits());
   const pending = useRef<Visit | undefined>(undefined);
   const opened = useRef(state.opened);
-  useWarnOnLeave(state.busy);
   useLayoutEffect(() => {
     if (!active) return undefined;
     const original = history.scrollRestoration;

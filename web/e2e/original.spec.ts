@@ -8,15 +8,25 @@ import {
 import { execFileSync } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { setup, encodeFixture } from "./renditionFixtures.ts";
+import { holdRead } from "./renditionRecovery.ts";
+import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 async function generateSelected(page: Page) {
+  const copy = holdRead(page, "**/uploads/*/parts/0");
   await page.getByRole("button", { name: "선택한 1개 화질 생성" }).click();
   await page.getByTitle("닫기", { exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
+  const resume = await copy;
+  try {
+    await expectUnloadWarning(page, true);
+  } finally {
+    resume();
+  }
   await expect(page.locator(".copy-job")).toContainText("완료", {
     timeout: 45000,
   });
+  await expectUnloadWarning(page, false);
 }
 test("large originals stream without copies and encrypted copies can be added later", async ({
   page,

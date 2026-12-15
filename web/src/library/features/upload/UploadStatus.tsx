@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { X, Upload } from "lucide-react";
+import { useWarnOnLeave } from "../../useWarnOnLeave";
 import type { Queue } from "./queue";
 import { ProtectionRow } from "./Protection";
 
@@ -9,14 +10,6 @@ const labels = {
   failed: "업로드 실패",
   running: "업로드 중",
 };
-function useWarnOnLeave(active: boolean) {
-  useEffect(() => {
-    if (!active) return undefined;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [active]);
-}
 export function UploadStatus({ queue }: { queue: Queue }) {
   const { jobs, message, completed } = useStore(queue.store);
   const active = jobs.some((job) => job.state !== "failed");

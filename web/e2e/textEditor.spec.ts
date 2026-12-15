@@ -4,6 +4,7 @@ import { snapshotSchema } from "../src/api/schemas.ts";
 import { csrfHeaders } from "./csrf.ts";
 import { disposableOrigin } from "./origin.ts";
 import { prepare } from "./prepare.ts";
+import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 const api = process.env.E2E_ORIGIN + "/api";
@@ -120,11 +121,15 @@ test("context menu edits guard browser history and failed previews leave no repl
   await page.getByRole("menuitem", { name: "편집", exact: true }).click();
   await page.getByLabel("파일 내용").press("End");
   await page.keyboard.insertText(" unsaved");
+  await expect(button(page, "저장")).toBeEnabled();
+  await expectUnloadWarning(page, true);
   page.once("dialog", (d) => d.dismiss());
   await page.goBack();
   await expect(page.getByLabel("파일 내용")).toContainText("unsaved");
+  await expectUnloadWarning(page, true);
   page.once("dialog", (d) => d.accept());
   await button(page, "닫기").click();
+  await expectUnloadWarning(page, false);
   await page.route("**/parts/0", (route) => route.fulfill({ status: 404 }));
   await file.click({ button: "right" });
   await page.getByRole("menuitem", { name: /열기/ }).click();
@@ -136,4 +141,24 @@ test("context menu edits guard browser history and failed previews leave no repl
   await button(page, "만들기").click();
   await expect(page.locator(".dirs")).toContainText("archive");
   await expect(file).toBeVisible();
+});
+
+test("discard consent releases the editor for one turn and session reset clears its warning", async ({
+  page,
+}) => {
+  await open(page, Buffer.from("start"));
+  await edit(page);
+  await expectUnloadWarning(page, true);
+  page.once("dialog", (dialog) => dialog.accept());
+  const allowed = await page.evaluate(
+    () =>
+      window.dispatchEvent(
+        new Event("workspace-leave", { cancelable: true }),
+      ) &&
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  );
+  expect(allowed).toBe(true);
+  await expectUnloadWarning(page, true);
+  await page.evaluate(() => window.dispatchEvent(new Event("session-reset")));
+  await expectUnloadWarning(page, false);
 });
