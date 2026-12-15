@@ -144,7 +144,9 @@ const worker = {
       return check;
     } catch {
       root = undefined;
-      throw Error("키를 확인할 수 없습니다.");
+      throw Object.assign(Error("키를 확인할 수 없습니다."), {
+        name: "KeyMismatchError",
+      });
     }
   },
   async sealFolder(value: string) {

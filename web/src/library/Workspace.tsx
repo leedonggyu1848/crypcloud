@@ -20,7 +20,27 @@ import { LibraryHeader } from "./LibraryHeader";
 import { FileList } from "./FileList";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { CopyJobStatus } from "./CopyJobStatus";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
+import { watchLocation } from "../vault/keyLocation";
+
+function useRemoteLock(state: WorkspaceState) {
+  const vault = state.keyScope?.vaultId ?? state.data?.vaultId;
+  const { account } = state;
+  const change = useEffectEvent((forgotten: boolean) => {
+    if (!forgotten || (!state.opened && state.panel !== "keys")) return;
+    state.interrupt();
+    state.setOpened(false);
+    state.mark(new Set());
+    state.query("");
+    state.notify("");
+    state.dismiss();
+  });
+  useEffect(() => {
+    if (!vault) return undefined;
+    return watchLocation(account, vault, change);
+  }, [account, vault]);
+}
+
 function Sidebar({
   admin,
   settings,
@@ -128,6 +148,7 @@ export default function Workspace({
   logout: () => Promise<void>;
 }) {
   const state = useWorkspace(logout);
+  useRemoteLock(state);
   const drag = useFileDrag(state);
   const { refetch } = state;
   useEffect(() => {

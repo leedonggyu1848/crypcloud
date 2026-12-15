@@ -25,7 +25,7 @@ export function useBrowse(
     all || multi || filter.id !== allFiles.id,
   );
   const { vaultSearch } = library;
-  const { index, opened, setOpened, names, failed, page, warning } =
+  const { index, keyScope, opened, setOpened, names, failed, page, warning } =
     useNameIndex(library);
   const { checked: data, validating, displayOnly } = page;
   const results = useMemo(() => {
@@ -58,6 +58,7 @@ export function useBrowse(
     },
     warning,
     index,
+    keyScope,
     opened,
     setOpened,
     names,

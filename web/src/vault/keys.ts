@@ -40,22 +40,29 @@ export async function unlock(
   file: File,
   created: string,
   password: string,
+  signal: AbortSignal,
 ) {
   if (file.size > 2048) throw Error("올바른 키 파일을 선택하세요.");
   const text = await sha(await file.arrayBuffer());
   if (!data.keyCheck && (!created || text !== created))
     throw Error("방금 저장한 키 파일을 다시 선택하세요.");
-  const value = await keys().unlock(
+  signal.throwIfAborted();
+  const worker = keys();
+  const value = await worker.unlock(
     file,
     data.vaultId,
     data.keyCheck ?? undefined,
     password,
   );
+  function discard() {
+    if (remote === worker) lock();
+  }
   if (!data.keyCheck)
     try {
-      await api.register({ value });
+      await api.register({ value }, { signal });
     } catch (e) {
-      lock();
+      discard();
       throw e;
     }
+  return discard;
 }

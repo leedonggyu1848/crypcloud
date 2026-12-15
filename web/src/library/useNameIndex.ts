@@ -224,6 +224,7 @@ export function useNameIndex(source: Source) {
   const blocked = useWarning(source, current?.warning ?? warning);
   return {
     index,
+    keyScope: scope,
     opened,
     setOpened,
     names,
