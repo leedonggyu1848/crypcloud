@@ -7,10 +7,10 @@ import {
   upload as uploadRenditions,
 } from "./renditionFixtures.ts";
 import { z } from "zod";
+import { disposableOrigin } from "./origin.ts";
 
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
-const origin = process.env.E2E_ORIGIN!;
 const originalDownload = (page: Page) =>
   page.getByRole("button", { name: "원본 다운로드", exact: true });
 async function upload(page: Page) {
@@ -52,6 +52,7 @@ test("legacy DASH seeks and stops when its session expires", async ({
       )
       .toBeCloseTo(t, 1);
   }
+  const origin = disposableOrigin();
   const { csrf } = z
     .object({ csrf: z.string() })
     .parse(await (await page.request.get(origin + "/api/session")).json());
@@ -136,8 +137,6 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
   page,
 }, info) => {
   test.setTimeout(150000);
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use isolated localhost");
   const { click } = await setup(page);
   const path = info.outputPath("movie.mp4");
   // Mandatory on Chrome builds without a WebCodecs AAC encoder.
@@ -228,8 +227,6 @@ test("native DASH decode failure keeps the paused playhead on another quality, t
   page,
 }, info) => {
   test.setTimeout(150000);
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use isolated localhost");
   const { click } = await setup(page);
   const path = info.outputPath("decode.mp4");
   encodeFixture(path, 10, false);

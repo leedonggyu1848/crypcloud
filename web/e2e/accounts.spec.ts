@@ -4,11 +4,11 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { snapshotSchema } from "../src/api/schemas.ts";
+import { disposableOrigin } from "./origin.ts";
 test.use({ channel: "chrome" });
-const origin = process.env.E2E_ORIGIN!;
+let origin = "";
 test.beforeEach(() => {
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use disposable localhost");
+  origin = disposableOrigin();
 });
 const password = randomBytes(16).toString("hex");
 const click = (p: Page, name: string) =>

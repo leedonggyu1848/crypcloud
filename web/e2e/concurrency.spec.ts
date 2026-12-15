@@ -2,12 +2,14 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
+import { disposableOrigin } from "./origin.ts";
 
-const origin = process.env.E2E_ORIGIN!;
 async function headers(client: APIRequestContext) {
   const session = z
     .object({ csrf: z.string() })
-    .parse(await (await client.get(origin + "/api/session")).json());
+    .parse(
+      await (await client.get(disposableOrigin() + "/api/session")).json(),
+    );
   return { "X-CSRF-TOKEN": session.csrf };
 }
 
@@ -15,8 +17,7 @@ test("PostgreSQL serializes duplicate signup and quota changes against reservati
   request,
   playwright,
 }) => {
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use disposable localhost");
+  const origin = disposableOrigin();
   const loginId = "race-" + randomBytes(6).toString("hex");
   const password = randomBytes(24).toString("hex");
   const admin = await playwright.request.newContext();
@@ -78,8 +79,7 @@ test("PostgreSQL serializes duplicate signup and quota changes against reservati
 test("PostgreSQL accepts one plain rename and expires the stale replacement", async ({
   request,
 }) => {
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
-    throw Error("Use disposable localhost");
+  const origin = disposableOrigin();
   const loginId = "display-" + randomBytes(6).toString("hex");
   const password = randomBytes(24).toString("hex");
   expect(

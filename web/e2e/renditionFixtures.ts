@@ -5,8 +5,8 @@ import { createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { keySchema, snapshotSchema } from "../src/api/schemas.ts";
+import { disposableOrigin } from "./origin.ts";
 
-const origin = process.env.E2E_ORIGIN!;
 const ticket = z.object({ id: z.uuid() });
 
 function fixtureCipher(key: { secret: string; vault: string }) {
@@ -43,6 +43,7 @@ function fixtureCipher(key: { secret: string; vault: string }) {
 }
 
 export async function setup(page: Page, preferCopies = true) {
+  const origin = disposableOrigin();
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   const password = randomBytes(16).toString("hex");
@@ -90,7 +91,7 @@ export async function upload(page: Page, path: string, failed = false) {
   await expect(page.getByRole("alert")).toContainText(
     failed ? "360p 실패 · 720p 완료" : "360p 완료 · 720p 완료",
   );
-  const api = origin + "/api";
+  const api = disposableOrigin() + "/api";
   const file = snapshotSchema.parse(
     await (await page.request.get(api + "/library")).json(),
   ).files[0]!;
@@ -186,7 +187,7 @@ export async function verifyTiming(
   decrypt: ReturnType<typeof fixtureCipher>,
   audio: Buffer | undefined,
 ) {
-  const url = origin + "/api/versions/" + id;
+  const url = disposableOrigin() + "/api/versions/" + id;
   const scope = `rendition/${source}/${height}/${id}`;
   const { manifest } = z
     .object({ manifest: z.string() })

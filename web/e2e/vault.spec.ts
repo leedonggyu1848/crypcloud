@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { snapshotSchema } from "../src/api/schemas.ts";
+import { disposableOrigin } from "./origin.ts";
 import { verifyPageSort, verifyVaultSearch } from "./search.ts";
 test.use({ channel: "chrome" });
 test("private vault, encrypted multi-part file and authenticated thumbnail", async ({
@@ -15,10 +16,9 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   request,
 }) => {
   test.setTimeout(90000);
-  const url = process.env.E2E_ORIGIN!;
+  const url = disposableOrigin();
   const password = process.env.ADMIN_PASSWORD!;
-  if (!password || !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url))
-    throw Error("Use an isolated localhost server");
+  if (!password) throw Error("Use an isolated localhost server");
   const pass = randomBytes(16).toString("hex");
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
@@ -251,9 +251,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
 test("retry commits each original once and keeps plain protection", async ({
   page,
 }) => {
-  const url = process.env.E2E_ORIGIN!;
-  if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(url))
-    throw Error("Use an isolated localhost server");
+  const url = disposableOrigin();
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await page.goto(url);
