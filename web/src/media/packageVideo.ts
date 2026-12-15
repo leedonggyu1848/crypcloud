@@ -1,5 +1,5 @@
 import { report } from "../api/diagnostics";
-import type { VideoInput } from "./videoInput";
+import { fallbackProblem, type VideoInput } from "./videoInput";
 import { wrap, transfer, proxy, type Remote } from "comlink";
 
 import { copyHeight, qualityHeights } from "../shared/playbackQuality";
@@ -151,13 +151,44 @@ export async function packageVideo(
   plan: VideoPlan,
   height?: Quality,
 ) {
+  try {
+    await packageAttempt(file, source, request, progress, plan, height);
+  } catch (error) {
+    if (!(error instanceof WebCodecsFailure)) throw error;
+    request.throwIfAborted();
+    const problem = fallbackProblem(file, plan.bytes);
+    if (problem) throw Error(problem, { cause: error });
+    // Never reuse a ticket or encryption salt after sending partial results.
+    progress(0);
+    await packageAttempt(
+      file,
+      source,
+      request,
+      progress,
+      { ...plan, ffmpeg: true },
+      height,
+    );
+  }
+}
+
+class WebCodecsFailure extends Error {}
+
+async function packageAttempt(
+  file: VideoInput,
+  source: string,
+  request: AbortSignal,
+  progress: (value: number) => void,
+  plan: VideoPlan,
+  height?: Quality,
+) {
   const profile = checkedProfile(plan, height);
   const failure = new AbortController();
+  const webCodecs = profile && !plan.ffmpeg;
   const signal = AbortSignal.any([request, failure.signal]);
   let ticket: string | undefined;
   try {
     await inWorker(file, signal, async (worker, input) => {
-      const remux = profile ? undefined : await worker.start(input);
+      const remux = webCodecs ? undefined : await worker.start(input, profile);
       const count = (remux?.durations.length ?? plan.segments!) + 1;
       const { id } = await api.beginPlayback(
         source,
@@ -194,8 +225,8 @@ export async function packageVideo(
         // The next worker result may never arrive after a failed write.
         void writing.catch((error: unknown) => failure.abort(error));
       };
-      let durations: number[];
-      if (profile) {
+      let durations: number[] | null;
+      if (webCodecs) {
         durations = await worker.transcode(input, profile, proxy(save));
       } else {
         durations = remux!.durations;
@@ -207,6 +238,7 @@ export async function packageVideo(
       }
       await writing;
       signal.throwIfAborted();
+      if (!durations) throw new WebCodecsFailure();
       if (durations.length + 1 !== count) throw Error("재생 구간 누락");
       const meta = JSON.stringify({ id, source, salt, durations, height });
       const manifest = await keys().seal(

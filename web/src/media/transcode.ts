@@ -1,6 +1,6 @@
 import { MAX_PLAYBACK_SEGMENTS } from "../api/playbackLimits";
 import { videoOptions } from "./copyProfile";
-import type { VideoInput } from "./videoInput";
+import { fallbackProblem, type VideoInput } from "./videoInput";
 import { keyframeIntervalUs, videoBitrateForHeight } from "./renditions";
 import {
   BlobSource,
@@ -29,6 +29,7 @@ export type VideoPlan = {
   bytes: number;
   profile?: Profile;
   problem?: string;
+  ffmpeg?: boolean;
 };
 type Save = (data: ArrayBuffer, index: number) => Promise<void>;
 const interval = keyframeIntervalUs / 1_000_000;
@@ -38,11 +39,7 @@ export const standard = {
   maxHeight: standardHeight,
   bitrate: videoBitrateForHeight(standardHeight),
 };
-class UnsupportedTrack extends Error {}
-const unsupported =
-  "이 기기에서 변환 불가 · WebCodecs 지원 브라우저 또는 H.264/AAC MP4를 사용하세요.";
-
-function open(file: VideoInput) {
+export function open(file: VideoInput) {
   // Only self-contained files. Never resolve playlists or external resources.
   return new Input({
     formats: [MP4, QTFF, WEBM, MATROSKA],
@@ -199,15 +196,8 @@ async function conversion(
           forceTranscode: true,
         },
   });
-  for (const { track, reason } of job.discardedTracks) {
-    if (reason === "no_encodable_target_codec")
-      throw new UnsupportedTrack(
-        track === audio
-          ? "이 브라우저에서 오디오를 AAC로 변환할 수 없습니다."
-          : "이 브라우저에서 영상을 H.264로 변환할 수 없습니다.",
-      );
-  }
-  if (!job.isValid || job.discardedTracks.length) throw Error(unsupported);
+  if (!job.isValid || job.discardedTracks.length)
+    throw Error("영상 변환 준비 실패");
   return job;
 }
 
@@ -266,22 +256,20 @@ export async function inspect(
         bytes: 0,
         problem: "재생 시간이 유효하지 않거나 19,999구간을 초과합니다.",
       };
+    const result = {
+      ...plan,
+      profile: target,
+      segments: timeline(duration).length,
+      bytes: projection(duration, target.bitrate, plan.audioBitrate),
+    };
     try {
-      const segments = timeline(duration).length;
       await conversion(input, target, duration, () => Promise.resolve());
-      return {
-        ...plan,
-        profile: target,
-        segments,
-        bytes: projection(duration, target.bitrate, plan.audioBitrate),
-      };
-    } catch (error) {
-      return {
-        ...plan,
-        bytes: 0,
-        problem:
-          error instanceof UnsupportedTrack ? error.message : unsupported,
-      };
+      return result;
+    } catch {
+      const problem = fallbackProblem(file, result.bytes);
+      return problem
+        ? { ...plan, bytes: 0, problem }
+        : { ...result, ffmpeg: true };
     }
   } finally {
     input.dispose();

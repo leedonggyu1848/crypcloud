@@ -103,6 +103,7 @@ function QualityOptions({
           />
           <span>최대 {height}p</span>
           <small>
+            {plan.ffmpeg && "FFmpeg · "}
             {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
           </small>
         </label>
@@ -155,6 +156,7 @@ function localAdvice(plan: VideoPlan | undefined, selected: boolean) {
   if (!plan) return <small>호환성 확인 중…</small>;
   return (
     <small>
+      {plan.ffmpeg && "FFmpeg · "}
       {plan.codecs}{" "}
       {plan.duration > 0 && "· " + Math.ceil(plan.duration) + "초"} ·{" "}
       {plan.problem ? (

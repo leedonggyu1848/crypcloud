@@ -217,6 +217,7 @@ function ChoiceList({
         />
         <span>
           {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"} ·{" "}
+          {plan.ffmpeg && "FFmpeg · "}
           {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
         </span>
       </label>

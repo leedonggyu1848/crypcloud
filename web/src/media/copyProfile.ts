@@ -96,26 +96,39 @@ export async function videoOptions(
   const video = (await input.getPrimaryVideoTrack())!;
   const height = await video.getDisplayHeight();
   const width = await video.getDisplayWidth();
-  const scale = Math.min(
-    1,
-    profile.maxHeight / height,
-    Math.ceil((profile.maxHeight * 16) / 9) / width,
+  const { width: targetWidth, height: targetHeight } = targetSize(
+    width,
+    height,
+    profile,
   );
   const copyVideo =
     height === profile.maxHeight &&
-    scale === 1 &&
+    width === targetWidth &&
+    height === targetHeight &&
     (await canCopy(input, width, height, video, duration, profile.bitrate));
   return copyVideo
     ? { codec: "avc" }
     : {
         codec: "avc",
         forceTranscode: true,
-        width: 2 * Math.floor((width * scale) / 2),
-        height: 2 * Math.floor((height * scale) / 2),
+        width: targetWidth,
+        height: targetHeight,
         fit: "contain",
         allowTransformationMetadata: false,
         frameRate: fps,
         keyFrameInterval: interval,
         bitrate: profile.bitrate,
       };
+}
+
+export function targetSize(width: number, height: number, profile: Profile) {
+  const scale = Math.min(
+    1,
+    profile.maxHeight / height,
+    Math.ceil((profile.maxHeight * 16) / 9) / width,
+  );
+  return {
+    width: 2 * Math.floor((width * scale) / 2),
+    height: 2 * Math.floor((height * scale) / 2),
+  };
 }
