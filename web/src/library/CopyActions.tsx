@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
 import type { Item } from "../api/schemas";
 import { listRenditions, type Copy } from "../media/playback";
+import { copyHeight, type Quality } from "../shared/playbackQuality";
 import { originalBytes } from "../transfer/originalReader";
 import {
   inspectOptions,
@@ -189,7 +190,7 @@ function Generate({
 }
 
 type Choice = {
-  height: VideoOptions["qualities"][number]["height"] | undefined;
+  height: Quality | undefined;
   plan: VideoOptions["base"];
 };
 
@@ -202,12 +203,12 @@ function availableChoices(
   if (!plans) return [];
   return [{ height: undefined, plan: plans.base }, ...plans.qualities].filter(
     ({ height }) =>
-      !copies.some((copy) => copy.height === (height ?? 0)) &&
+      !copies.some((copy) => copy.height === copyHeight(height)) &&
       !jobs.some(
         (job) =>
           job.source === source &&
           job.state === "running" &&
-          job.heights.includes(height ?? 0),
+          job.heights.includes(copyHeight(height)),
       ),
   );
 }
@@ -226,7 +227,7 @@ function ChoiceList({
   running: boolean;
 }) {
   return choices.map(({ plan, height }) => {
-    const value = height ?? 0;
+    const value = copyHeight(height);
     return (
       <label className="create-copy" key={value}>
         <input
@@ -252,10 +253,11 @@ function ChoiceList({
 
 function submitSelected(item: View, choices: Choice[], selected: number[]) {
   const chosen = choices.filter(
-    ({ height, plan }) => selected.includes(height ?? 0) && !plan.problem,
+    ({ height, plan }) =>
+      selected.includes(copyHeight(height)) && !plan.problem,
   );
   if (!chosen.length) return;
-  const heights = chosen.map(({ height }) => height ?? 0);
+  const heights = chosen.map(({ height }) => copyHeight(height));
   startCopyJob(item, heights, async (signal, report) => {
     if (item.mode === "PLAIN")
       return serverEncoding(item.version, heights, signal, report);
@@ -272,7 +274,7 @@ function submitSelected(item: View, choices: Choice[], selected: number[]) {
             plan,
             height,
           );
-          completed.push(height ?? 0);
+          completed.push(copyHeight(height));
         } catch (error) {
           if (signal.aborted) throw error;
         }

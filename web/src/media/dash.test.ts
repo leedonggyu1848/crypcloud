@@ -82,6 +82,12 @@ test("reject alternate references and out-of-range parts", () => {
     expect(() => resolve(ref)).toThrow();
 });
 
+test("allow the base copy and all three qualities, but no extra representation", () => {
+  const rows = Array.from({ length: 4 }, () => copy(crypto.randomUUID()));
+  expect(buildDash(rows).mpd.match(/<Representation /g)).toHaveLength(4);
+  expect(() => buildDash([...rows, copy(crypto.randomUUID())])).toThrow();
+});
+
 test("require distinct copies and XML-safe representation fields", () => {
   for (const rows of [
     [],

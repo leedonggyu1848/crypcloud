@@ -5,12 +5,18 @@ import {
   encodingStatus,
 } from "../api/generated/client";
 import { z } from "zod";
+import { copyHeights, MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
 
+const batch = z
+  .array(z.literal(copyHeights))
+  .max(MAX_PLAYBACK_COPIES)
+  .refine((heights) => new Set(heights).size === heights.length);
+const requested = batch.min(1);
 const status = z.object({
   job: z.uuid(),
   state: z.enum(["queued", "running", "cancelled", "done", "failed"]),
   progress: z.number().min(0).max(1),
-  completed: z.array(z.number().int()),
+  completed: batch,
 });
 
 export async function serverEncoding(
@@ -21,7 +27,9 @@ export async function serverEncoding(
 ) {
   signal.throwIfAborted();
   // Get the ticket even when cancelled during submission so DELETE can target it.
-  let current = status.parse(await encodeVideo(source, heights));
+  let current = status.parse(
+    await encodeVideo(source, requested.parse(heights)),
+  );
   const { job } = current;
   try {
     while (current.state === "queued" || current.state === "running") {

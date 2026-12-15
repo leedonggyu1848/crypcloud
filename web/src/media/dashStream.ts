@@ -1,3 +1,4 @@
+import { MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
 import { buildDash } from "./dash";
 import { attachDash, type Reader } from "./dashBuffer";
 import { retryDashRead } from "./dashRead";
@@ -120,7 +121,8 @@ export async function openDashPresentation(
   signal.throwIfAborted();
   if (typeof MediaSource === "undefined" || !MediaSource.isTypeSupported)
     return undefined;
-  if (!copies.length || copies.length > 4) throw new PlaybackError("integrity");
+  if (!copies.length || copies.length > MAX_PLAYBACK_COPIES)
+    throw new PlaybackError("integrity");
   const opened = new Map(copies.map((copy) => [copy.copy.id, copy]));
   if (opened.size !== copies.length) throw new PlaybackError("integrity");
   const rows = [];

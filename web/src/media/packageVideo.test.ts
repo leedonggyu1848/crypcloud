@@ -1,24 +1,34 @@
-import { expect, test, vi } from "vitest";
-import { packageVideo } from "./packageVideo";
-import { beginPlayback, cancel, commit } from "../api/generated/client";
+import { expect, expectTypeOf, test, vi } from "vitest";
+import { inspectOptions, packageVideo } from "./packageVideo";
+import {
+  beginPlayback,
+  cancel,
+  commit,
+  getBeginPlaybackUrl,
+} from "../api/generated/client";
+import { qualityHeights } from "../shared/playbackQuality";
 import { put } from "../transfer/parts";
 import { sha } from "../shared/binary";
 
-const { part, next } = vi.hoisted(() => ({
+const { inspect, part, next, seal } = vi.hoisted(() => ({
+  inspect: vi.fn(),
   part: vi.fn(async () => new ArrayBuffer(17)),
   next: vi.fn(async () => new ArrayBuffer(1)),
+  seal: vi.fn(async (_scope: string, _meta: string) => "manifest"),
 }));
 vi.mock("../vault/keys", () => ({
-  keys: () => ({ part, seal: async () => "manifest" }),
+  keys: () => ({ part, seal }),
 }));
 vi.mock("comlink", () => ({
   transfer: (data: ArrayBuffer) => data,
   wrap: () => ({
+    inspect,
     start: async () => ({ durations: [4, 4], init: new ArrayBuffer(1) }),
     next,
   }),
 }));
-vi.mock("../api/generated/client", () => ({
+vi.mock("../api/generated/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   beginPlayback: vi.fn(async () => ({ id: "copy" })),
   cancel: vi.fn(async () => {}),
   commit: vi.fn(async () => {}),
@@ -33,7 +43,7 @@ function gate() {
   });
   return { promise, resolve };
 }
-function setup() {
+function stubWorker() {
   vi.clearAllMocks();
   vi.stubGlobal(
     "Worker",
@@ -42,6 +52,9 @@ function setup() {
       terminate() {}
     },
   );
+}
+function setup() {
+  stubWorker();
   const controller = new AbortController();
   const result = packageVideo(
     new File([], "video"),
@@ -58,6 +71,88 @@ function setup() {
   );
   return { controller, result };
 }
+
+test.each([
+  [359, 800_000, []],
+  [360, 800_000, [360]],
+  [361, 2_500_000, [360]],
+  [720, 2_500_000, [360, 720]],
+  [721, 5_000_000, [360, 720]],
+  [1080, 5_000_000, [360, 720, 1080]],
+  [1081, 12_000_000, [360, 720, 1080]],
+] as const)(
+  "server estimates for a %ip source keep its base bitrate and omit upscaling",
+  async (sourceHeight, bitrate, heights) => {
+    stubWorker();
+    inspect.mockResolvedValueOnce({
+      sourceHeight,
+      duration: 8,
+      audio: true,
+      audioBitrate: 96_000,
+    });
+    const { base, qualities } = await inspectOptions(
+      new File([], "video"),
+      new AbortController().signal,
+      true,
+    );
+    expect(base.bytes).toBe(bitrate + 96_000);
+    expect(qualities.map((q) => q.height)).toEqual(heights);
+    expect(qualities.map((q) => q.plan.bytes)).toEqual(
+      [896_000, 2_596_000, 5_096_000].slice(0, heights.length),
+    );
+  },
+);
+
+test("direct base creation omits height from the URL and manifest and uses the legacy keys", async () => {
+  vi.mocked(put).mockResolvedValue(undefined);
+  await setup().result;
+  const [source, params] = vi.mocked(beginPlayback).mock.calls[0]!;
+  expect(getBeginPlaybackUrl(source, params)).toBe(
+    "/api/versions/original/playback?count=3",
+  );
+  expect(part).toHaveBeenCalledWith(
+    "encrypt",
+    { id: "copy", source, height: 0 },
+    expect.any(String),
+    0,
+    expect.any(ArrayBuffer),
+  );
+  const [scope, meta] = seal.mock.calls[0]!;
+  expect(scope).toBe("playback/copy");
+  expect(JSON.parse(meta)).not.toHaveProperty("height");
+});
+
+test("direct creation accepts only profile heights or omission", () => {
+  expectTypeOf(packageVideo)
+    .parameter(5)
+    .toEqualTypeOf<360 | 720 | 1080 | undefined>();
+  expect(qualityHeights).toEqual([360, 720, 1080]);
+});
+
+test.each([360, 1080] as const)(
+  "direct creation rejects a mismatched or oversized %ip profile for a 720p source",
+  async (height) => {
+    stubWorker();
+    await expect(
+      packageVideo(
+        new File([], "video"),
+        "original",
+        new AbortController().signal,
+        vi.fn(),
+        {
+          sourceHeight: 720,
+          duration: 8,
+          bytes: 3,
+          codecs: "avc",
+          audio: false,
+          profile: { maxHeight: 1080, bitrate: 5_000_000 },
+        },
+        height,
+      ),
+    ).rejects.toThrow("화질 설정 오류");
+    expect(beginPlayback).not.toHaveBeenCalled();
+  },
+);
 
 test("prepare one segment during PUT, retry identical bytes, drain before publishing", async () => {
   const first = gate();

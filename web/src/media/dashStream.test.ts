@@ -1,9 +1,47 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { withDash, type DashPlayback } from "./dashStream";
+import { MAX_PLAYBACK_COPIES } from "../shared/playbackQuality";
+import {
+  openDashPresentation,
+  withDash,
+  type DashPlayback,
+} from "./dashStream";
 import { PlaybackError } from "./playback";
 import type { Stream } from "./stream";
 
+vi.mock("mp4box", () => ({
+  MP4BoxBuffer: { fromArrayBuffer: (bytes: ArrayBuffer) => bytes },
+  createFile: () => ({
+    appendBuffer: vi.fn(),
+    getInfo: () => ({
+      videoTracks: [{ codec: "avc1.640028" }],
+      audioTracks: [],
+    }),
+  }),
+}));
+
 afterEach(() => vi.unstubAllGlobals());
+
+test("DASH accepts the copy limit and rejects overflow before reading any init segments", async () => {
+  vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+  const signal = new AbortController().signal;
+  const segment = vi.fn(async () => new ArrayBuffer(1));
+  const copies = Array.from({ length: MAX_PLAYBACK_COPIES + 1 }, () => ({
+    copy: { id: crypto.randomUUID(), size: 100 },
+    duration: 4,
+    timeline: [{ start: 0, index: 1, duration: 4 }],
+    segment,
+    visible: vi.fn(),
+    clear: vi.fn(),
+  }));
+  await expect(openDashPresentation(copies, signal)).rejects.toMatchObject({
+    kind: "integrity",
+  });
+  expect(segment).not.toHaveBeenCalled();
+  await expect(
+    openDashPresentation(copies.slice(0, MAX_PLAYBACK_COPIES), signal),
+  ).resolves.toBeTypeOf("function");
+  expect(segment).toHaveBeenCalledTimes(MAX_PLAYBACK_COPIES);
+});
 
 test.each([
   undefined,
