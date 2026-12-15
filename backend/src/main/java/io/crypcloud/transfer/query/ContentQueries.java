@@ -18,13 +18,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class ContentQueries {
     private final DSLContext db;
+    private final CurrentVersions versions;
 
-    ContentQueries(DSLContext db) {
+    ContentQueries(DSLContext db, CurrentVersions versions) {
         this.db = db;
+        this.versions = versions;
     }
 
     private Condition visible(String owner, UUID id) {
-        return CurrentVersion.exposed(owner).and(ORIGINAL.ID.eq(id));
+        return versions.exposed(owner).and(ORIGINAL.ID.eq(id));
     }
 
     record Manifest(String manifest) {}

@@ -18,9 +18,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 class TransferViews {
     private final DSLContext db;
+    private final CurrentVersions versions;
 
-    TransferViews(DSLContext db) {
+    TransferViews(DSLContext db, CurrentVersions versions) {
         this.db = db;
+        this.versions = versions;
     }
 
     record File(
@@ -41,7 +43,7 @@ class TransferViews {
                         o.STATE.convertFrom(OriginalState.class, OriginalState::valueOf),
                         o.SIZE_BYTES,
                         o.EXPIRES,
-                        CurrentVersion.flag(owner))
+                        versions.flag(owner))
                 .from(o)
                 .leftJoin(ENTRY)
                 .on(ENTRY.ID.eq(o.ENTRY_ID))
