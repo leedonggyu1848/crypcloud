@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { keySchema, snapshotSchema } from "../src/api/schemas.ts";
+import { csrfHeaders } from "./csrf.ts";
 import { disposableOrigin } from "./origin.ts";
 import { prepareVault } from "./prepare.ts";
 
@@ -72,14 +73,12 @@ export async function upload(page: Page, path: string, failed = false) {
   await expect(page.getByRole("alert")).toContainText(
     failed ? "360p 실패 · 720p 완료" : "360p 완료 · 720p 완료",
   );
-  const api = disposableOrigin() + "/api";
+  const origin = disposableOrigin();
+  const api = origin + "/api";
   const file = snapshotSchema.parse(
     await (await page.request.get(api + "/library")).json(),
   ).files[0]!;
-  const { csrf } = z
-    .object({ csrf: z.string() })
-    .parse(await (await page.request.get(api + "/session")).json());
-  const headers = { "X-CSRF-TOKEN": csrf };
+  const headers = await csrfHeaders(page.request, origin);
   async function post(url: string, data?: unknown) {
     const result = await page.request.post(api + url, { headers, data });
     expect(result.status()).toBe(200);

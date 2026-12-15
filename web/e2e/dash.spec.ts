@@ -6,7 +6,7 @@ import {
   setup,
   upload as uploadRenditions,
 } from "./renditionFixtures.ts";
-import { z } from "zod";
+import { csrfHeaders } from "./csrf.ts";
 import { disposableOrigin } from "./origin.ts";
 
 test.use({ channel: "chrome" });
@@ -53,11 +53,8 @@ test("legacy DASH seeks and stops when its session expires", async ({
       .toBeCloseTo(t, 1);
   }
   const origin = disposableOrigin();
-  const { csrf } = z
-    .object({ csrf: z.string() })
-    .parse(await (await page.request.get(origin + "/api/session")).json());
   const logout = await page.request.post(origin + "/api/logout", {
-    headers: { "X-CSRF-TOKEN": csrf },
+    headers: await csrfHeaders(page.request, origin),
   });
   expect(logout.ok()).toBe(true);
   await expect(page.getByText(/세션이 만료되었습니다/)).toBeVisible({

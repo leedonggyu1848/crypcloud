@@ -1,12 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
 import { snapshotSchema } from "../src/api/schemas.ts";
+import { csrfHeaders } from "./csrf.ts";
 
-async function prepareMove(page: Page, api: string) {
-  const session = z
-    .object({ csrf: z.string() })
-    .parse(await (await page.request.get(api + "/session")).json());
-  const headers = { "X-CSRF-TOKEN": session.csrf };
+async function prepareMove(page: Page, origin: string) {
+  const api = origin + "/api";
+  const headers = await csrfHeaders(page.request, origin);
   async function createFolder(name: string, parentId?: string) {
     const res = await page.request.post(api + "/folders", {
       headers,
@@ -44,7 +43,10 @@ export async function verifyMoves(page: Page, origin: string) {
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   const api = origin + "/api";
-  const { headers, parent, child, gone, stale } = await prepareMove(page, api);
+  const { headers, parent, child, gone, stale } = await prepareMove(
+    page,
+    origin,
+  );
   await page.reload();
   await click("archive");
   await click("nested");
