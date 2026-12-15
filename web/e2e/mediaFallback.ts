@@ -9,7 +9,7 @@ const digest = (data: Buffer) =>
 
 async function original(page: Page, bytes: Buffer, name: string) {
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("alert")).toContainText("원본을 다운로드");
+  await expect(dialog.getByRole("alert")).toContainText("다운로드하세요");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     button(page, "원본 다운로드").click(),
@@ -57,7 +57,7 @@ export async function verifyNativeFallback(page: Page) {
     .setInputFiles({ name, buffer, mimeType: "video/mp4" });
   await expect(
     page.getByRole("switch", { name: /MP4 재생용 사본/ }),
-  ).toHaveAccessibleDescription(/원본을 다운로드/);
+  ).toHaveAccessibleDescription(/저장 공간을 추가로 사용/);
   await button(page, "1개 업로드").click();
   await button(page, name).click();
   await button(page, "재생").click();

@@ -151,7 +151,7 @@ async function select(p: Page, path: string) {
   await p.getByRole("switch").check();
 }
 
-test("unsupported MPEG-4 Visual and compatible AVC/AAC", async ({
+test("MPEG-4 Visual uses FFmpeg and compatible AVC/AAC skips re-encoding", async ({
   page: p,
 }, info) => {
   await prepare(p);
@@ -160,7 +160,9 @@ test("unsupported MPEG-4 Visual and compatible AVC/AAC", async ({
   sample(bad, "mpeg4", 1);
   sample(good, "libx264", 9, true);
   await select(p, bad);
-  await expect(p.getByText(/원본만 저장/)).toBeVisible();
+  await expect(
+    p.locator(".copy-details").getByTitle(/H\.264 변환 · FFmpeg/),
+  ).toBeVisible();
   await p.locator("input[type=file]").setInputFiles(good);
   await expect(p.getByTitle(/재인코딩 없음/)).toBeVisible();
   await click(p, "1개 업로드");
