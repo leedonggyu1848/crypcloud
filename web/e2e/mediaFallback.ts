@@ -22,7 +22,18 @@ async function original(page: Page, bytes: Buffer, name: string) {
 export async function verifyHlsFallback(page: Page, path: string) {
   await page.evaluate(() => {
     Reflect.deleteProperty(window, "showSaveFilePicker");
-    // Force hls.js to emit a fatal incompatible-codec error for this copy.
+  });
+  await button(page, "video.mp4").click();
+  await expect(page.getByText(/메모리 저장은 최대 128 MiB/)).toBeVisible();
+  await button(page, "재생").click();
+  const quality = page.getByRole("combobox", { name: "화질", exact: true });
+  await expect(quality).toHaveValue("original");
+  const video = page.locator(".video-player video");
+  // The original also uses MediaSource. Fail only the next HLS buffer.
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(2);
+  await page.evaluate(() => {
     const add = Object.getOwnPropertyDescriptor(
       MediaSource.prototype,
       "addSourceBuffer",
@@ -32,10 +43,7 @@ export async function verifyHlsFallback(page: Page, path: string) {
       throw new DOMException("Unsupported test codec", "NotSupportedError");
     };
   });
-  await button(page, "video.mp4").click();
-  await expect(page.getByText(/메모리 저장은 최대 128 MiB/)).toBeVisible();
-  await button(page, "재생").click();
-  await page.getByRole("combobox", { name: "화질" }).selectOption("auto");
+  await quality.selectOption("auto");
   await expect(page.getByRole("alert")).toContainText("재생용 사본");
   await original(page, await readFile(path), "video.mp4");
 }
