@@ -2,8 +2,12 @@ import { serverEncoding } from "../../../media/serverEncoding";
 import { beforeEach, expect, test, vi } from "vitest";
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
 import { generateCopies, selectedPlans } from "./generateCopies";
+import { upload } from "../../../transfer/upload";
+import { sendUploads } from "./sendUploads";
 import type { UploadRow } from "./uploads";
 
+vi.mock("../../../transfer/upload", () => ({ upload: vi.fn() }));
+vi.mock("../../../media/thumbnail", () => ({ thumbnail: vi.fn() }));
 vi.mock("../../../media/serverEncoding", () => ({ serverEncoding: vi.fn() }));
 vi.mock("../../../media/packageVideo", () => ({ packageVideo: vi.fn() }));
 const encode = vi.mocked(packageVideo);
@@ -29,7 +33,7 @@ const options: VideoOptions = {
 };
 const source = crypto.randomUUID();
 beforeEach(() => {
-  encode.mockReset();
+  vi.resetAllMocks();
 });
 
 test("only the chosen encodes run in profile order and a failed quality does not cancel its siblings", async () => {
@@ -110,4 +114,69 @@ test("plain files submit all selected heights once and never enter the local enc
   );
   expect(encode).not.toHaveBeenCalled();
   expect(result).toEqual(["기본 MP4 완료", "360p 완료", "720p 실패"]);
+});
+
+test("encrypted uploads keep the base unlabelled and continue after a middle failure", async () => {
+  const report = vi.fn();
+  encode
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(Error("quota"))
+    .mockImplementationOnce(async (_file, _source, _signal, progress) => {
+      progress(0.5);
+    });
+  const results = await generateCopies(
+    { ...row, includeBase: true, heights: [720, 360] },
+    options,
+    source,
+    new AbortController().signal,
+    report,
+  );
+  expect(encode.mock.calls.map((args) => args[5])).toEqual([
+    undefined,
+    360,
+    720,
+  ]);
+  expect(report.mock.calls).toEqual([[1 / 3], [2 / 3], [2.5 / 3], [1]]);
+  expect(results).toEqual(["360p 실패", "720p 완료"]);
+});
+
+test("cancelling immediately after publication keeps the original and skips later qualities", async () => {
+  const controller = new AbortController();
+  const update = vi.fn();
+  vi.mocked(upload).mockResolvedValueOnce(source);
+  encode.mockImplementationOnce(async () => controller.abort());
+  const batch = {
+    uploads: [row],
+    plans: new Map([[row.file, options]]),
+    folder: "",
+    vaultId: crypto.randomUUID(),
+    protectFolders: false,
+    guard: vi.fn(),
+  };
+  await expect(
+    sendUploads(batch, [], controller.signal, vi.fn(), update),
+  ).rejects.toThrow(
+    "360p 완료 · 사본 생성을 취소했습니다. 저장한 원본은 다운로드할 수 있습니다.",
+  );
+  expect(update).toHaveBeenCalledWith([
+    { ...row, status: "저장 완료", resumable: false },
+  ]);
+  expect(encode).toHaveBeenCalledTimes(1);
+  expect(encode.mock.calls[0]?.[1]).toBe(source);
+});
+
+test("unknown server status shows the lookup hint without resubmitting", async () => {
+  vi.mocked(serverEncoding).mockRejectedValueOnce(Error("offline"));
+  const results = await generateCopies(
+    { ...row, secure: false },
+    options,
+    source,
+    new AbortController().signal,
+    vi.fn(),
+  );
+  expect(results).toEqual([
+    "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 사본을 확인하세요.",
+  ]);
+  expect(serverEncoding).toHaveBeenCalledTimes(1);
+  expect(encode).not.toHaveBeenCalled();
 });
