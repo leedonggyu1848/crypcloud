@@ -248,7 +248,7 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await page.getByLabel("폴더 선택").check();
   await press("a.txt");
   page.once("dialog", async (d) => {
-    expect(d.message()).toContain("파일 1개, 폴더 1개");
+    expect(d.message()).toContain("2개 항목을 영구 삭제");
     expect(d.message()).toContain("복구할 수 없습니다");
     await d.dismiss();
   });
@@ -261,8 +261,7 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await page.getByPlaceholder("휴지통 검색").fill("z.txt");
   await expect(page.locator("article")).toHaveCount(1);
   page.once("dialog", async (d) => {
-    expect(d.message()).toContain("숨겨진 항목");
-    expect(d.message()).toContain("파일 2개");
+    expect(d.message()).toContain("휴지통 전체 2개 항목을 영구 삭제");
     await d.accept();
   });
   await press("휴지통 비우기");
