@@ -112,8 +112,28 @@ test("reject drift even with equal totals and fail on unrepresentable durations"
     Array<number>(20000).fill(1),
   ])
     expect(() => buildDash([copy(a, values)])).toThrow();
-  const { mpd } = buildDash([
+  const singleSegment = buildDash([
     { ...copy(a, [1.000001]), codecs: "avc1.42E01E" },
   ]);
-  expect(mpd).toContain("PT1.000001S");
+  expect(singleSegment.mpd).toContain("PT1.000001S");
+  expect(singleSegment.resolve("crypcloud://local/0/0.m4s")).toEqual({
+    id: a,
+    index: 0,
+  });
+  expect(singleSegment.resolve("crypcloud://local/0/1.m4s")).toEqual({
+    id: a,
+    index: 1,
+  });
+  expect(() => singleSegment.resolve("crypcloud://local/0/2.m4s")).toThrow();
+  const maxSegments = buildDash([copy(a, Array<number>(19_999).fill(1))]);
+  expect(maxSegments.mpd).toContain("PT19999.000000S");
+  expect(maxSegments.resolve("crypcloud://local/0/0.m4s")).toEqual({
+    id: a,
+    index: 0,
+  });
+  expect(maxSegments.resolve("crypcloud://local/0/19999.m4s")).toEqual({
+    id: a,
+    index: 19_999,
+  });
+  expect(() => maxSegments.resolve("crypcloud://local/0/20000.m4s")).toThrow();
 });

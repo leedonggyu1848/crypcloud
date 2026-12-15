@@ -2,6 +2,11 @@ import { transfer } from "comlink";
 import { z } from "zod";
 import { describe, getPartUrl, renditions } from "../api/generated/client";
 import { ApiError, send } from "../api/http";
+import {
+  MAX_PLAYBACK_PART_BYTES,
+  MAX_PLAYBACK_PARTS,
+  PLAYBACK_INIT_PARTS,
+} from "../api/playbackLimits";
 import { playbackSchema, type Item } from "../api/schemas";
 import { sha } from "../shared/binary";
 import { keys } from "../vault/keys";
@@ -15,7 +20,7 @@ export type TransferSample = {
   bytes: number;
   elapsedMs: number;
 };
-export const MAX_PART_BYTES = 32 * 1024 * 1024;
+export const MAX_PART_BYTES = MAX_PLAYBACK_PART_BYTES;
 export const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 type Kind =
   | "auth"
@@ -96,8 +101,8 @@ const description = z.object({
   manifest: z.string().min(1).max(524288),
   digests: z
     .array(z.string().regex(/^[a-f0-9]{64}$/))
-    .min(2)
-    .max(20000),
+    .min(PLAYBACK_INIT_PARTS + 1)
+    .max(MAX_PLAYBACK_PARTS),
 });
 const metadata = playbackSchema.extend({
   height: renditionSchema.shape.height.optional(),
@@ -176,7 +181,7 @@ function descriptor(
       meta.source !== item.version ||
       meta.id !== copy.id ||
       (meta.height ?? 0) !== copy.height ||
-      meta.durations.length + 1 !== digests.length
+      meta.durations.length + PLAYBACK_INIT_PARTS !== digests.length
     )
       throw new PlaybackError("integrity");
     return { meta, digests };

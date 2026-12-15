@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PLAYBACK_SEGMENTS } from "./playbackLimits.ts";
 const count = z.int().nonnegative();
 const id = z.uuid();
 const folder = z.object({
@@ -68,11 +69,15 @@ export const manifestSchema = z.object({
   salt,
   ranges: z.array(range).optional(),
 });
+export const playbackDurationsSchema = z
+  .array(z.number().positive())
+  .min(1)
+  .max(MAX_PLAYBACK_SEGMENTS);
 export const playbackSchema = z.object({
   source: id,
   id,
   salt,
-  durations: z.array(z.number().positive()).min(1).max(19999),
+  durations: playbackDurationsSchema,
 });
 export const keySchema = z.discriminatedUnion("format", [
   z.object({ format: z.literal(1), vault: id, secret: salt }),

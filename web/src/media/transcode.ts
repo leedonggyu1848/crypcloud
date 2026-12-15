@@ -1,3 +1,4 @@
+import { MAX_PLAYBACK_SEGMENTS } from "../api/playbackLimits";
 import { videoOptions } from "./copyProfile";
 import type { VideoInput } from "./videoInput";
 import { keyframeIntervalUs } from "./renditions";
@@ -65,7 +66,7 @@ function open(file: VideoInput) {
 
 export function timeline(duration: number) {
   const count = Math.ceil(duration / interval);
-  if (!Number.isFinite(count) || count < 1 || count >= 20000)
+  if (!Number.isFinite(count) || count < 1 || count > MAX_PLAYBACK_SEGMENTS)
     throw Error("재생 시간 범위 초과");
   return Array.from({ length: count }, (_, i) =>
     Math.min(interval, duration - i * interval),
@@ -207,7 +208,7 @@ async function conversion(
 }
 
 function validDuration(duration: number) {
-  return duration > 0 && duration <= 19999 * interval;
+  return duration > 0 && duration <= MAX_PLAYBACK_SEGMENTS * interval;
 }
 function describeCodecs(
   video: string | null,

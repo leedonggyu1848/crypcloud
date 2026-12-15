@@ -1,0 +1,1 @@
+export const MAX_ORIGINAL_RANGE_BYTES = 32 * 1024 * 1024;

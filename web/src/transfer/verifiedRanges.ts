@@ -1,4 +1,5 @@
 import { CHUNK } from "./parts";
+import { MAX_ORIGINAL_RANGE_BYTES } from "./rangeLimit";
 
 type RangeOptions = {
   size: number;
@@ -14,7 +15,7 @@ function validRange(start: number, end: number, size: number) {
     start >= 0 &&
     start < end &&
     end <= size &&
-    end - start <= 32 * 1024 * 1024
+    end - start <= MAX_ORIGINAL_RANGE_BYTES
   );
 }
 
