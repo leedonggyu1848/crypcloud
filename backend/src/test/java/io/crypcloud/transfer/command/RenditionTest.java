@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.crypcloud.domain.Failure;
+import io.crypcloud.library.command.trash.FileTrash;
 import io.crypcloud.library.query.file.Library;
 import io.crypcloud.transfer.domain.ContentRules;
 import io.crypcloud.transfer.query.ContentReader;
@@ -31,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class RenditionTest {
     @Autowired Library library;
+    @Autowired FileTrash fileTrash;
     @Autowired Vaults vaults;
     @Autowired Transfers transfers;
     @Autowired TransferQueries queries;
@@ -103,6 +105,63 @@ class RenditionTest {
         publication.commit(upload(id, 360, 30), "new");
         assertThat(reader.read(high, 1)).hasSize(40);
         assertThat(reader.describe(legacy).manifest()).isEqualTo("old");
+    }
+
+    @Test
+    @WithMockUser("quality-exposure")
+    void contentAndProgressShareCurrentVersionExposure() throws Exception {
+        var id = source(null);
+        var copy = upload(id, 720, 21);
+        publication.commit(copy, "ready");
+        var item = library.browse().files().getFirst();
+        var open = transfers.begin(new Begin(null, null, 0, Mode.ENCRYPTED, null, "video/mp4", 0L));
+        assertThat(queries.progress(id).published()).isTrue();
+        assertThat(reader.describe(id)).isNotNull();
+        assertThat(reader.describe(copy)).isNotNull();
+        assertThat(queries.progress(open.id()).published()).isFalse();
+        assertThatThrownBy(() -> reader.describe(open.id())).isInstanceOf(Failure.class);
+
+        fileTrash.trash(item.id(), item.revision(), false);
+        assertThatThrownBy(() -> queries.progress(id)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> reader.describe(id)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> queries.renditions(id)).isInstanceOf(Failure.class);
+
+        mvc.perform(get("/api/uploads/" + id).with(user("other"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/versions/" + copy + "/parts/0").with(user("other")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser("quality-open")
+    void openProgressRequiresOwner() throws Exception {
+        vaults.registerKey("check");
+        var open = transfers.begin(new Begin(null, null, 0, Mode.ENCRYPTED, null, "video/mp4", 0L));
+        assertThat(queries.progress(open.id()).published()).isFalse();
+        assertThatThrownBy(() -> reader.describe(open.id())).isInstanceOf(Failure.class);
+        var path = "/api/uploads/" + open.id();
+        mvc.perform(get(path).with(user("quality-open")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.published").value(false));
+        mvc.perform(get(path).with(user("other"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser("quality-swap")
+    void replacedVersionProgressConflictsWhileNewVersionIsReadable() throws Exception {
+        var old = source(null);
+        var copy = upload(old, 720, 21);
+        publication.commit(copy, "ready");
+        var item = library.browse().files().getFirst();
+        var current = source(item);
+        assertThat(queries.progress(current).published()).isTrue();
+        assertThat(reader.describe(current)).isNotNull();
+        assertThatThrownBy(() -> queries.renditions(old)).isInstanceOf(Failure.class);
+        assertThatThrownBy(() -> reader.describe(copy)).isInstanceOf(Failure.class);
+        mvc.perform(get("/api/uploads/" + old).with(user("quality-swap")))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/versions/" + copy + "/parts/0").with(user("quality-swap")))
+                .andExpect(status().isNotFound());
     }
 
     @Test
