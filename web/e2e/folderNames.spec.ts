@@ -191,6 +191,38 @@ test("refetch preserves an authenticated folder and excludes descendants from mo
     "내 저장소 / another",
   ]);
 });
+test("a delayed file picker keeps folder protection in sync with the remaining rows", async ({
+  page,
+}, info) => {
+  await prepare(page);
+  const directory = info.outputPath("Docs");
+  await mkdir(directory, { recursive: true });
+  await writeFile(directory + "/child.txt", "child");
+  const pick = async (name: string) => {
+    const chooser = page.waitForEvent("filechooser");
+    await click(page, name);
+    return chooser;
+  };
+  await click(page, "업로드");
+  await (await pick("폴더 선택")).setFiles(directory);
+  const protect = page.getByLabel("새 폴더명 암호화");
+  await protect.check();
+  const pending = await pick("파일 추가");
+  await click(page, "Docs/child.txt 목록에서 제외");
+  await pending.setFiles({
+    name: "single.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("single"),
+  });
+  await expect(page.locator(".upload-row")).toHaveCount(1);
+  await expect(protect).toHaveCount(0);
+  await (await pick("폴더 추가")).setFiles(directory);
+  await expect(protect).not.toBeChecked();
+  await protect.check();
+  await click(page, "single.txt 목록에서 제외");
+  await expect(protect).toBeChecked();
+});
+
 test("locked plain import asks for the key before any writes and resumes the selection", async ({
   page: p,
 }, info) => {

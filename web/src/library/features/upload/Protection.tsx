@@ -97,8 +97,8 @@ export function Protection({
           multiple={uploads.length > 1}
           remove={() => remove(i)}
           change={(patch) =>
-            setUploads(
-              uploads.map((entry, j) =>
+            setUploads((current) =>
+              current.map((entry, j) =>
                 i === j ? { ...entry, ...patch } : entry,
               ),
             )
