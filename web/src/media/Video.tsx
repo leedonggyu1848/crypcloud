@@ -75,7 +75,9 @@ export default function Video({
   source,
   onFailure,
   quality,
+  status,
 }: {
+  status?: React.ReactNode;
   quality?: React.ReactNode;
   source: Source | null;
   onFailure?: (error?: PlaybackError) => void;
@@ -98,7 +100,6 @@ export default function Video({
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
       <video
         ref={ref}
-
         playsInline
         onError={
           typeof source === "string" ? nativeFailure(onFailure) : undefined
@@ -114,7 +115,7 @@ export default function Video({
         }
         onTimeUpdate={({ currentTarget: v }) => setCurrent(v.currentTime)}
       />
-      {quality}
+      {status}
       {source && (
         <Timeline
           source={source}
@@ -130,10 +131,9 @@ export default function Video({
         <button aria-label={playing ? "일시정지" : "재생"} onClick={toggle}>
           {playing ? <Pause /> : <Play />}
         </button>
-        <span className="tabular-nums">
-          {clock(current)} / {clock(duration)}
-        </span>
+        <PlaybackTime current={current} duration={duration} />
         <OutputControls
+          quality={quality}
           video={ref}
           volume={volume}
           onMute={() => {
@@ -153,11 +153,13 @@ export default function Video({
 }
 
 function OutputControls({
+  quality,
   video,
   volume,
   onMute,
   onVolume,
 }: {
+  quality?: React.ReactNode;
   video: React.RefObject<HTMLVideoElement | null>;
   volume: number;
   onMute: () => void;
@@ -188,6 +190,7 @@ function OutputControls({
         value={volume}
         onChange={(e) => onVolume(e.target.valueAsNumber)}
       />
+      {quality}
       {document.fullscreenEnabled && (
         <button
           aria-label={full ? "전체 화면 종료" : "전체 화면"}
@@ -200,5 +203,21 @@ function OutputControls({
         </button>
       )}
     </>
+  );
+}
+
+function PlaybackTime({
+  current,
+  duration,
+}: {
+  current: number;
+  duration: number;
+}) {
+  return (
+    <span className="tabular-nums">
+      {clock(current)}
+      <span> / </span>
+      <span>{clock(duration)}</span>
+    </span>
   );
 }

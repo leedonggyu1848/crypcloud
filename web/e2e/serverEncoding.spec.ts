@@ -158,6 +158,9 @@ async function verifyPlaybackLayout(page: Page) {
     });
     await expect(controls).toBeInViewport({ ratio: 0.99 });
     await expect(
+      controls.getByRole("combobox", { name: "화질" }),
+    ).toBeInViewport({ ratio: 0.99 });
+    await expect(
       controls.getByRole("button", { name: "전체 화면" }),
     ).toBeInViewport({ ratio: 0.99 });
     const rows = await controls

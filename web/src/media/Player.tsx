@@ -2,6 +2,7 @@ import { failed as reportFailure } from "../api/diagnostics";
 import { VideoPreferences, preferredQuality } from "./preferences";
 import { openOriginal } from "./nativeStream";
 import { useContext, useCallback, useEffect, useState, useMemo } from "react";
+import { Settings } from "lucide-react";
 import * as hls from "hls.js";
 import { dashMessage } from "./dashMessage";
 import { withDash } from "./dashStream";
@@ -57,27 +58,33 @@ export default function Player({
   useEffect(() => {
     if (failed) reportFailure(view?.error, "PLAYBACK");
   }, [failed, view?.error]);
-  const controls = <Controls {...state} dash={dash} />;
-  if (failed)
+  const quality = canSelect(state) && <Quality {...state} dash={dash} />;
+  const status = (
+    <div className="flex playback-info">
+      <Status {...state} />
+    </div>
+  );
+  if (failed || problem)
     return (
       <>
-        {controls}
-        {failure(dash, download, view?.error)}
-      </>
-    );
-  if (problem)
-    return (
-      <>
-        {controls}
-        <p role="alert">{problem}</p>
-        {download}
+        {quality}
+        {status}
+        {failed ? (
+          failure(dash, download, view?.error)
+        ) : (
+          <>
+            <p role="alert">{problem}</p>
+            {download}
+          </>
+        )}
       </>
     );
   return (
     <Video
       source={state.source}
       onFailure={state.onFailure}
-      quality={controls}
+      quality={quality}
+      status={status}
     />
   );
 }
@@ -165,76 +172,74 @@ function usePlayback(
   };
 }
 type State = ReturnType<typeof usePlayback>;
-function Controls({
+function Quality({
   view,
   selection,
   choose,
   copies,
   transport,
-  originalSource,
-  original,
   dash,
-  failed,
 }: State & { dash: boolean }) {
-  const selectable = copies.length > 0 && !view?.error?.fatal;
+  const value = view?.preference ?? selection;
+  const selected = copies.find((copy) => copy.id === value);
   return (
     <div
-      className="flex playback-info"
+      className="quality-picker"
+      title="화질"
       data-transport={dash ? transport : undefined}
     >
-      {selectable && (
-        <label>
-          화질{" "}
-          <select
-            value={view?.preference ?? selection}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="original">원본</option>
-            <option value="auto">자동 (추가 화질)</option>
-            {copies.map((copy) => (
-              <option
-                key={copy.id}
-                value={copy.id}
-                disabled={view?.failed.has(copy.id)}
-              >
-                {label(copy)}
-                {view?.failed.has(copy.id) ? " (사용 불가)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {original ? (
-        <OriginalStatus ready={!!originalSource} selectable={selectable} />
+      <Settings aria-hidden="true" />
+      {value === "auto" && <span>자동</span>}
+      {view?.active ? (
+        <output>
+          <span className="sr-only">현재 </span>
+          {label(view.active.copy)}
+        </output>
       ) : (
-        <Status view={view} failed={failed} />
+        value !== "auto" && (selected ? label(selected) : "원본")
       )}
+      <select
+        aria-label="화질"
+        value={value}
+        onChange={(e) => choose(e.target.value)}
+      >
+        <option value="original">원본</option>
+        <option value="auto">자동 (추가 화질)</option>
+        {copies.map((copy) => (
+          <option
+            key={copy.id}
+            value={copy.id}
+            disabled={view?.failed.has(copy.id)}
+          >
+            {label(copy)}
+            {view?.failed.has(copy.id) ? " (사용 불가)" : ""}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
-function OriginalStatus({
-  ready,
-  selectable,
-}: {
-  ready: boolean;
-  selectable: boolean;
-}) {
-  if (ready && selectable) return null;
-  return <output>{ready ? "원본" : "원본 준비 중…"}</output>;
+function canSelect({ copies, view }: State) {
+  return copies.length > 0 && !view?.error?.fatal;
 }
 
-function Status({ view, failed }: Pick<State, "view" | "failed">) {
+function Status(state: State) {
+  const { original, originalSource, view, failed } = state;
+  if (original) {
+    if (originalSource && canSelect(state)) return null;
+    return <output>{originalSource ? "원본" : "원본 준비 중…"}</output>;
+  }
+  return <CopyStatus view={view} failed={failed} />;
+}
+
+function CopyStatus({ view, failed }: Pick<State, "view" | "failed">) {
   if (!view) return <output>추가 화질 확인 중…</output>;
   const { active, copies } = view;
   return (
     <>
-      {active ? (
-        <output>
-          현재 {label(active.copy)}
-          {view.pending ? " · " + label(view.pending) + " 확인 중…" : ""}
-        </output>
-      ) : (
-        !failed && <output>추가 화질 확인 중…</output>
+      {!active && !failed && <output>추가 화질 확인 중…</output>}
+      {active && view.pending && (
+        <output>{label(view.pending)} 확인 중…</output>
       )}
       {view.temporary && <output>{label(view.temporary)} 사용 불가</output>}
       {view.failed.size ? (
