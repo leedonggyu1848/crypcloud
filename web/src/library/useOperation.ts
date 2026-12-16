@@ -18,12 +18,14 @@ function failureMessage(error: unknown) {
 }
 
 function useJob(
+  keyOperation: boolean,
   partial: boolean,
   close: () => void,
   refetch: () => Promise<unknown>,
 ) {
   const [message, notify] = useState(""),
-    [busy, wait] = useState(false);
+    [phase, wait] = useState<"idle" | "pending" | "progress">("idle");
+  const busy = phase !== "idle";
   const control = useRef(new AbortController());
   useSessionReset(control);
   // A terminated worker cannot settle pending Comlink calls. Release the UI
@@ -31,8 +33,24 @@ function useJob(
   function interrupt() {
     discardOperation(control.current);
     control.current = new AbortController();
-    wait(false);
+    wait("idle");
     reportProgress(0);
+  }
+  function startProgress(current: AbortController) {
+    if (!keyOperation) {
+      wait("progress");
+      return () => {};
+    }
+    // Avoid resizing the key dialog for quick operations and moving its
+    // progress indicator to the file list during the subsequent refresh.
+    wait("pending");
+    const timer = window.setTimeout(() => {
+      if (current === control.current) wait("progress");
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      if (current === control.current) wait("pending");
+    };
   }
   async function execute(
     job: (signal: AbortSignal) => Promise<unknown>,
@@ -43,7 +61,7 @@ function useJob(
     const current = new AbortController();
     control.current = current;
     let dirty = partial;
-    wait(true);
+    const finishProgress = startProgress(current);
     notify("");
     reportProgress(0);
     try {
@@ -54,17 +72,26 @@ function useJob(
       const text = failureMessage(e);
       if (current === control.current && text) notify(text);
     } finally {
+      finishProgress();
       try {
         if (refresh && dirty) await refetch();
       } finally {
         if (current === control.current) {
-          wait(false);
+          wait("idle");
           reportProgress(0);
         }
       }
     }
   }
-  return { busy, message, notify, control, execute, interrupt };
+  return {
+    busy,
+    showProgress: phase === "progress",
+    message,
+    notify,
+    control,
+    execute,
+    interrupt,
+  };
 }
 
 export function useOperation(
@@ -79,7 +106,12 @@ export function useOperation(
   partial: boolean,
   close: () => void,
 ) {
-  const { execute, ...jobState } = useJob(partial, close, library.refetch);
+  const { execute, ...jobState } = useJob(
+    panel === "keys",
+    partial,
+    close,
+    library.refetch,
+  );
   const { control } = jobState;
   useEffect(() => {
     if (warning) control.current.abort();

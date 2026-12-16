@@ -42,14 +42,14 @@ function useRemoteLock(state: WorkspaceState) {
 }
 
 function Status({
-  busy,
+  showProgress,
   control,
   message,
   notify,
   warning,
 }: Pick<
   WorkspaceState,
-  "busy" | "control" | "message" | "notify" | "warning"
+  "showProgress" | "control" | "message" | "notify" | "warning"
 >) {
   const percent = usePercent();
   if (warning)
@@ -59,7 +59,7 @@ function Status({
         <button onClick={() => location.reload()}>새로 고침</button>
       </div>
     );
-  const status = busy ? (
+  const status = showProgress ? (
     <div className="notice">
       <progress aria-label="작업 진행률" max="1" value={percent || undefined} />
       <button title="취소" onClick={() => control.current.abort()}>
@@ -102,7 +102,13 @@ export default function Workspace({
   useWarnOnLeave(busy);
   const status = (
     <Status
-      {...select(state, ["busy", "control", "message", "notify", "warning"])}
+      {...select(state, [
+        "showProgress",
+        "control",
+        "message",
+        "notify",
+        "warning",
+      ])}
     />
   );
   return (

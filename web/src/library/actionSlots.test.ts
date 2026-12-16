@@ -43,7 +43,7 @@ test("a section can be added or removed independently of its position", () => {
   expect(new Set(sections.map((s) => s.id)).size).toBe(sections.length);
 });
 test("panel discovery preserves titles for built-in and feature dialogs", () => {
-  expect(panelTitle("keys")).toBe("키 관리");
+  expect(panelTitle("keys")).toBe("키 설정");
   for (const panel of panelEntries) {
     expect(panelTitle(panel.id)).toBe(panel.title);
     expect(panel.Content).toBeTypeOf("function");

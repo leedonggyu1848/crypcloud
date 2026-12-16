@@ -25,8 +25,11 @@ export function infoLocked(file: Item) {
 export function fileSize(file: Item) {
   return infoLocked(file) ? "크기 잠김" : size(file.size);
 }
+export function keyAction(data?: Library) {
+  return data?.keyCheck ? "키 잠금 해제" : "키 설정";
+}
 export const panelTitles = {
-  keys: "키 관리",
+  keys: "키 설정",
 
   newFolder: "새 폴더",
   folder: "폴더 관리",

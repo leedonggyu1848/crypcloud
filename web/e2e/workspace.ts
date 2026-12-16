@@ -21,7 +21,7 @@ export async function uploadAndPreview(
     mimeType,
     buffer: typeof content === "string" ? Buffer.from(content) : content,
   });
-  if (plain) await page.getByLabel(name + " 보호 방식").selectOption("plain");
+  if (plain) await page.getByLabel(name + " 암호화 여부").selectOption("plain");
   await click(page, "1개 업로드");
   await click(page, name);
   await click(page, "미리보기");

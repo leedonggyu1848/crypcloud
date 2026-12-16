@@ -4,12 +4,19 @@ import { expectUnloadWarning } from "./unload.ts";
 import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { keySchema } from "../src/api/schemas.ts";
+export async function openUnlockDialog(page: Page) {
+  await page
+    .getByTitle(process.env.E2E_CAPTURE ? "키 관리" : "키 잠금 해제")
+    .click();
+}
 export async function verifyResumedUpload(
   page: Page,
   pass: string,
   click: (name: string) => Promise<void>,
 ) {
-  await page.click('[title="키 관리"]');
+  await page.click(
+    process.env.E2E_CAPTURE ? '[title="키 관리"]' : '[title="키 설정"]',
+  );
   const keyPassword = page.locator("[role=dialog] input[type=password]");
   const chooser = page.locator("input[type=file]");
   const download = page.waitForEvent("download");
@@ -51,7 +58,7 @@ export async function verifyResumedUpload(
   await expect(page.getByText(resumeHint)).toBeVisible();
   await page.unroute("**/parts/1");
   await page.reload();
-  await page.click('[title="키 관리"]');
+  await openUnlockDialog(page);
   await keyPassword.fill(pass);
   await chooser.setInputFiles(key);
   await expect(page.locator('[title="키 잠금"]')).toBeVisible();

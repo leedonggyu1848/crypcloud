@@ -2,7 +2,7 @@ import { verifySidebarMotion } from "./sidebar.ts";
 import { decide } from "./decision.ts";
 import { accountAction, manageCopies } from "./workspace.ts";
 import { mockIndex } from "./indexFixture.ts";
-import { verifyResumedUpload } from "./vaultUpload.ts";
+import { openUnlockDialog, verifyResumedUpload } from "./vaultUpload.ts";
 import { captureLegacy } from "./legacy.ts";
 import { verifyHlsFallback, verifyNativeFallback } from "./mediaFallback.ts";
 import { verifyHistory } from "./history.ts";
@@ -66,7 +66,7 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await click("미리보기");
   await expect(page.locator("[role=dialog] img")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.click('[title="키 관리"]');
+  await openUnlockDialog(page);
   await keyPassword.fill(pass);
   await chooser.setInputFiles(key);
   await click("secret.txt");

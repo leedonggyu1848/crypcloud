@@ -142,7 +142,7 @@ async function verifyReads(
     await click("업로드");
     await page.locator("input[type=file]").setInputFiles(path);
     if (name === "plain.mp4")
-      await page.getByLabel(name + " 보호 방식").selectOption("plain");
+      await page.getByLabel(name + " 암호화 여부").selectOption("plain");
     await expect(page.getByRole("switch")).not.toBeChecked();
     await click("1개 업로드");
     await page
@@ -263,6 +263,6 @@ test("encrypted AAC copy controls fit a narrow dialog and stay usable after uplo
   expect(await fits()).toBe(true);
   await create.check();
   await generateSelected(page);
-  await page.getByTitle("키 잠금").click();
+  await page.getByTitle("키 잠금", { exact: true }).click();
   await expect(page.locator(".copy-job")).toHaveCount(0);
 });

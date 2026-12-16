@@ -31,7 +31,7 @@ if (process.env.E2E_LEGACY) {
       })),
     });
     expect(current.files.some((f) => f.playback)).toBe(true);
-    await page.click('[title="키 관리"]');
+    await page.click('[title="키 잠금 해제"]');
     await page.locator("[role=dialog] input[type=password]").fill(legacy.pass);
     await page.locator("input[type=file]").setInputFiles({
       name: "old.key",

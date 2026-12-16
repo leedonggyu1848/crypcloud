@@ -42,7 +42,7 @@ async function signup(p: Page, name: string) {
   await expect(p.locator('[title="관리 콘솔"]')).toHaveCount(0);
 }
 async function encrypted(p: Page) {
-  await p.click('[title="키 관리"]');
+  await p.click('[title="키 설정"]');
   const pass = p.locator("[role=dialog] input[type=password]");
   await pass.fill(password);
   const download = p.waitForEvent("download");

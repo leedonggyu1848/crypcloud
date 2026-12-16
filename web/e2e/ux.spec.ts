@@ -162,7 +162,7 @@ test("adding and removing files preserves other protection choices", async ({
   await page
     .locator("input[type=file]")
     .setInputFiles([file("notes.txt"), file("other.txt")]);
-  const mode = page.getByLabel("notes.txt 보호 방식");
+  const mode = page.getByLabel("notes.txt 암호화 여부");
   const chooser = page.waitForEvent("filechooser");
   await button(page, "파일 추가").click();
   const picker = await chooser;
@@ -171,9 +171,9 @@ test("adding and removing files preserves other protection choices", async ({
   const added = "매우 긴 파일명이라도 끝까지 확장자가 보여야 하는 문서.txt";
   await picker.setFiles(file(added));
   await expect(button(page, "2개 업로드")).toBeEnabled();
-  await expect(page.getByLabel("other.txt 보호 방식")).toHaveCount(0);
+  await expect(page.getByLabel("other.txt 암호화 여부")).toHaveCount(0);
   await expect(mode).toHaveValue("plain");
-  await expect(page.getByLabel(added + " 보호 방식")).toHaveValue("secure");
+  await expect(page.getByLabel(added + " 암호화 여부")).toHaveValue("secure");
   await expect(page.locator(".upload-total")).toContainText("12 B");
   await button(page, "2개 업로드").click();
   await expect(page.locator(".filename")).toHaveCount(2);

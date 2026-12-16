@@ -152,7 +152,7 @@ test("locked folders prompt for keys and history stays private after sign out", 
   expect(recorded).not.toContain("private-node");
   await p.locator(".search input").clear();
   await button(p, "내 저장소").click();
-  await p.getByTitle("키 잠금").click();
+  await p.getByTitle("키 잠금", { exact: true }).click();
   await p.goBack();
   await expect(p.getByRole("dialog")).toBeVisible();
   await unlock();

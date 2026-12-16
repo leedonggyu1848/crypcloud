@@ -18,7 +18,8 @@ test("background upload keeps its destination while browsing and queueing files"
       mimeType: "text/plain",
       buffer: Buffer.from(name),
     });
-    if (plain) await page.getByLabel(name + " 보호 방식").selectOption("plain");
+    if (plain)
+      await page.getByLabel(name + " 암호화 여부").selectOption("plain");
     await click("1개 업로드");
     await expect(page.getByRole("dialog")).toBeHidden();
   }

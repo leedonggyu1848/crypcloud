@@ -23,7 +23,7 @@ export async function prepareVault(p: Page, user: string, signupName = user) {
   await expect(p.locator("[name=username]")).toHaveValue(user);
   await p.fill("[name=password]", pass);
   await click("로그인");
-  await p.click('[title="키 관리"]');
+  await p.click('[title="키 설정"]');
   const downloading = p.waitForEvent("download");
   await click("키 생성");
   const download = await downloading;
