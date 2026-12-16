@@ -277,10 +277,18 @@ test("large folders and files share the same virtual rows in both layouts", asyn
   const dirs = page.locator("[data-kind=folder]");
   const files = page.locator("[data-drag-file]");
   for (const layout of ["목록", "격자"]) {
-    if (layout === "격자") await page.getByTitle("격자 보기").click();
     await expect(dirs.first()).toBeInViewport();
     await expect(files).toHaveCount(0);
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.evaluate(async (grid) => {
+      if (grid) {
+        document
+          .querySelector<HTMLButtonElement>('[title="격자 보기"]')!
+          .click();
+        // A scroll on the first frame must already use the grid's full height.
+        await new Promise(requestAnimationFrame);
+      }
+      window.scrollTo(0, document.body.scrollHeight);
+    }, layout === "격자");
     await expect(files.last()).toBeInViewport();
     await expect(files).toHaveCount(3);
     const lastFolder = await dirs.last().boundingBox();

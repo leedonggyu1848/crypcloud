@@ -118,9 +118,9 @@ function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
 }
 
 export function FileList(state: ListState) {
-  const { items, dirs, grid } = state;
+  const { items, dirs, grid, compact } = state;
   const count = dirs.length + items.length;
-  const { ref, style, start, end } = useWindowedRows(count);
+  const { ref, style, start, end } = useWindowedRows(count, grid, compact);
   const menu = useFileListMenu(state);
   const { box, handlers } = useBoxSelection(state);
   return (

@@ -75,6 +75,7 @@ export function dialogProps(state: WorkspaceState) {
 }
 export function listProps(state: WorkspaceState) {
   return select(state, [
+    "compact",
     "menu",
     "warning",
     "displayOnly",
