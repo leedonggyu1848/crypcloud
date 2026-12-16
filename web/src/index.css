@@ -17,6 +17,20 @@
   color-scheme: dark;
 }
 
+@media (forced-colors: none) {
+  :root {
+    scrollbar-color: #526168 transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+  }
+
+  :is(aside, .modal, .json-tree, pre, .cm-scroller):hover {
+    scrollbar-color: #77938e transparent;
+  }
+}
+
 button,
 h1,
 h2,
