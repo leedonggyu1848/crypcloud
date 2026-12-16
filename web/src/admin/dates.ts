@@ -4,9 +4,10 @@ export const date = (back = 0) =>
 export const period = (n: number) => ({ from: date(n - 1), to: date() });
 
 export function timestamp(time?: string | null) {
-  return time
-    ? new Date(time).toISOString().slice(0, 16).replace("T", " ")
-    : "—";
+  if (!time) return "—";
+  const value = new Date(time);
+  if (Number.isNaN(value.getTime())) return "—";
+  return value.toISOString().slice(0, 16).replace("T", " ");
 }
 
 export function rangeProblem({ from, to }: UsageParams) {
