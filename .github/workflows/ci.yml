@@ -63,7 +63,7 @@ jobs:
         working-directory: backend
         run: ../scripts/ci-gradle.sh clean check bootJar --continue
       - name: Verify PostgreSQL projection batches, rollback and commit ordering
-        run: python3 -B scripts/benchmark-cqrs.py --verify-index backend/build/libs/crypcloud.jar
+        run: python3 -B scripts/check-postgres.py backend/build/libs/crypcloud.jar
       - name: Audit dependencies
         working-directory: web
         run: npm audit --audit-level=high
@@ -110,10 +110,6 @@ jobs:
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [current, upgrade]
     services:
       postgres:
         image: postgres:17
@@ -137,27 +133,9 @@ jobs:
           path: backend/build/libs
       - *media
       - *web-dependencies
-      - name: Check out the pre-account release for upgrade testing
-        if: matrix.suite == 'upgrade'
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: aaa858a57582b7b9d0f2fe82c945d462a6bd19e9
-          path: legacy-v7
-          persist-credentials: false
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-        if: matrix.suite == 'upgrade'
-        with:
-          cache-read-only: true
-      - name: Build the V7 fixture
-        if: matrix.suite == 'upgrade'
-        run: |
-          npm --prefix legacy-v7/web ci --prefer-offline --no-audit
-          npm --prefix legacy-v7/web run build
-          (cd legacy-v7/backend && ../../scripts/ci-gradle.sh bootJar)
       - name: Verify the API contract and exercise Chrome against PostgreSQL
         env:
           DB_PASSWORD: disposable-ci-db
-          LEGACY_JAR: ${{ matrix.suite == 'upgrade' && 'legacy-v7/backend/build/libs/crypcloud.jar' || '' }}
         run: scripts/integration.sh
 
   image:

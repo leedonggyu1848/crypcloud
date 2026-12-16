@@ -1,4 +1,4 @@
-"""Compare local boot jars with identical fixtures, each on a disposable PostgreSQL 17."""
+"""Check library writes and search synchronization on disposable PostgreSQL 17."""
 
 import argparse
 import concurrent.futures
@@ -8,7 +8,6 @@ import json
 import os
 import secrets
 import socket
-import statistics
 import subprocess
 import tempfile
 import time
@@ -16,7 +15,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from verify_index import verify_index
-from library_latency import measure
 
 
 FIXTURE = """
@@ -29,6 +27,9 @@ FROM generate_series(1,10000)i;
 INSERT INTO original(id,owner_id,entry_id,expected,mode,size_bytes,mime,name,state,thumbnail_bytes)
 SELECT current_id,'admin',id,0,'PLAIN',1,'text/plain',name,'ACTIVE',0 FROM entry;
 UPDATE vault SET used_bytes=10000 WHERE owner_id='admin';
+INSERT INTO index_change
+SELECT owner_id,id,false,0,false FROM entry UNION ALL
+SELECT owner_id,id,true,0,false FROM folder;
 ANALYZE;
 """
 
@@ -109,9 +110,7 @@ def contention(sql, client):
             barrier.wait()
             status = change(ids[0], 0, "true")
             barrier.wait()
-            times = []
             for i in range(20):
-                start = time.perf_counter()
                 result = change(
                     ids[index],
                     i + int(index == 0),
@@ -119,14 +118,12 @@ def contention(sql, client):
                 )
                 if result != 200:
                     raise RuntimeError(f"Unexpected HTTP {result}")
-                times.append(1000 * (time.perf_counter() - start))
-            return status, times
+            return status
         finally:
             conn.close()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        results = list(pool.map(favorite, range(workers)))
-    codes = sorted(code for code, _ in results)
+        codes = sorted(pool.map(favorite, range(workers)))
     if codes != [200] + [409] * (workers - 1):
         raise ValueError(f"Stale favorite accepted: {codes}")
     if (
@@ -136,14 +133,35 @@ def contention(sql, client):
         != "8"
     ):
         raise ValueError("Concurrent writes lost")
-    samples = [t for _, times in results for t in times]
-    print(
-        f"favorite workers={workers} conflicts={codes.count(409)} median={statistics.median(samples):.2f}ms p95={statistics.quantiles(samples,n=100,method='inclusive')[94]:.2f}ms",
-        flush=True,
-    )
+    print("Concurrent favorites passed", flush=True)
 
 
-def run(jar, work, verify, latency):
+def verify_moves(sql, client):
+    for path, folders in [("library", 3000), ("library?trash=false", 0)]:
+        page = json.loads(client.send(path))
+        if len(page["folders"]) != folders or len(page["files"]) != 200:
+            raise ValueError("Incomplete page")
+
+    ids = sql("SELECT id FROM entry ORDER BY id LIMIT 500").splitlines()
+    folder = sql("SELECT id FROM folder ORDER BY id LIMIT 1")
+    sql("SELECT pg_stat_statements_reset()")
+    for revision, target in enumerate(["?folderId=" + folder, ""]):
+        body = json.dumps([{"id": item, "revision": revision} for item in ids])
+        if json.loads(client.send("files/move" + target, body)) != []:
+            raise ValueError("Move returned failed entries")
+    writes, rows = sql(
+        """SELECT coalesce(sum(calls),0), coalesce(sum(rows),0) FROM pg_stat_statements
+           WHERE toplevel AND query LIKE 'insert into "index_change" %'"""
+    ).split("|")
+    if int(writes) != 2 or int(rows) != len(ids) * 2:
+        raise ValueError(f"Expected one batch per move, got {writes} for {rows} rows")
+    changed = sql("SELECT count(*) FROM entry WHERE revision=2 AND folder_id IS NULL")
+    if int(changed) != len(ids):
+        raise ValueError("Unexpected final revisions")
+    print("Batch moves passed", flush=True)
+
+
+def run(jar, work):
     print(jar, flush=True)
     password = secrets.token_hex(24)
     db = docker(
@@ -221,19 +239,9 @@ def run(jar, work, verify, latency):
             try:
                 client.login(password, server)
                 sql(FIXTURE)
-                # Direct fixture inserts bypass the command pipeline on V16 and later.
-                if sql("SELECT to_regclass('index_change') IS NOT NULL") == "t":
-                    if sql("SELECT count(*) FROM index_change") == "0":
-                        sql(
-                            """INSERT INTO index_change
-                            SELECT owner_id,id,false,0,false FROM entry UNION ALL
-                            SELECT owner_id,id,true,0,false FROM folder;
-                            ANALYZE index_change"""
-                        )
-                measure(sql, client, latency)
+                verify_moves(sql, client)
                 contention(sql, client)
-                if verify:
-                    verify_index(sql, client, work, db)
+                verify_index(sql, client, work, db)
             finally:
                 client.http.close()
                 server.terminate()
@@ -243,14 +251,7 @@ def run(jar, work, verify, latency):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--latency",
-        action="store_true",
-        help="Warm up for 30 requests, measure 100 requests per path and report database time",
-    )
-    parser.add_argument("--verify-index", action="store_true")
-    parser.add_argument("jars", type=Path, nargs="+")
+    parser.add_argument("jar", type=Path)
     args = parser.parse_args()
-    for jar in args.jars:
-        with tempfile.TemporaryDirectory() as work:
-            run(jar, work, args.verify_index, args.latency)
+    with tempfile.TemporaryDirectory() as work:
+        run(args.jar, work)

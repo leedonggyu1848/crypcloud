@@ -58,9 +58,9 @@
 
 ```sh
 (cd backend && ./gradlew clean check bootJar)
-python3 -B scripts/benchmark-cqrs.py --verify-index backend/build/libs/crypcloud.jar
+python3 -B scripts/check-postgres.py backend/build/libs/crypcloud.jar
 ```
 
-두 번째 명령은 Python 3과 Docker를 사용해 JAR마다 임시 PostgreSQL 17 컨테이너를 띄운다. [벤치마크](../scripts/benchmark-cqrs.py)는 폴더 3,000개와 파일 10,000개를 넣고 목록 조회와 이동 경합을 측정한다. [인덱스 검사](../scripts/verify_index.py)는 변경분과 삭제 반영, 커밋 순서가 뒤바뀐 경우를 확인한다. `--latency`를 추가하면 [SQL과 HTTP 지연 측정](../scripts/library_latency.py)을 수행한다.
+[PostgreSQL 검사](../scripts/check-postgres.py)는 Python 3과 Docker로 임시 PostgreSQL 17 컨테이너를 띄운다. 폴더 3,000개와 파일 10,000개를 넣고 목록 조회, 일괄 이동과 즐겨찾기 변경 경합을 확인한다. [인덱스 검사](../scripts/verify_index.py)는 변경·삭제 반영과 커밋 순서가 뒤바뀐 경우를 확인한다.
 
 [DB 구조](database.md) · [API 설계](api.md) · [통합 테스트](../README.md#ci-통합-테스트-재실행)

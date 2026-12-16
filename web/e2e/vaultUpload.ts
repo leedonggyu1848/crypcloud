@@ -5,18 +5,14 @@ import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { keySchema } from "../src/api/schemas.ts";
 export async function openUnlockDialog(page: Page) {
-  await page
-    .getByTitle(process.env.E2E_CAPTURE ? "키 관리" : "키 잠금 해제")
-    .click();
+  await page.getByTitle("키 잠금 해제").click();
 }
 export async function verifyResumedUpload(
   page: Page,
   pass: string,
   click: (name: string) => Promise<void>,
 ) {
-  await page.click(
-    process.env.E2E_CAPTURE ? '[title="키 관리"]' : '[title="키 설정"]',
-  );
+  await page.click('[title="키 설정"]');
   const keyPassword = page.locator("[role=dialog] input[type=password]");
   const chooser = page.locator("input[type=file]");
   const download = page.waitForEvent("download");
@@ -52,10 +48,7 @@ export async function verifyResumedUpload(
   });
   await click("1개 업로드");
   await expect(page.getByRole("alert")).toBeVisible();
-  const resumeHint = process.env.E2E_CAPTURE
-    ? "이어서 올릴 수 있습니다"
-    : "이어서 전송됩니다";
-  await expect(page.getByText(resumeHint)).toBeVisible();
+  await expect(page.getByText("이어서 전송됩니다")).toBeVisible();
   await page.unroute("**/parts/1");
   await page.reload();
   await openUnlockDialog(page);
@@ -68,8 +61,7 @@ export async function verifyResumedUpload(
     { name: "picture.png", mimeType: "image/png", buffer: picture },
   ]);
   await page.locator("select").last().selectOption("plain");
-  if (process.env.E2E_CAPTURE) await click("2개 업로드");
-  else await verifyConsoleUpload(page, click);
+  await verifyConsoleUpload(page, click);
   await page.click('[title="격자 보기"]');
   await expect(page.locator(".tile img")).toHaveCount(1);
   expect(firstParts).toBe(2);

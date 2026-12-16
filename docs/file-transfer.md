@@ -38,7 +38,7 @@ sequenceDiagram
 
 원본과 암호화 사본은 [같은 전송 함수](../web/src/transfer/sendPart.ts)를 사용한다. 네트워크 오류가 발생하면 같은 Blob과 SHA-256으로 두 번까지 재시도한다. 취소나 HTTP 오류는 자동 재시도하지 않는다. [서버의 진행률 조회](../backend/src/main/java/io/crypcloud/transfer/query/TransferViews.java)는 저장 순번에 빈자리가 있으면 재개를 거부하므로 원본 PUT은 순서대로 완료한다. 이어 올리지 않는 재생 사본은 화질마다 PUT을 최대 두 개까지 동시에 보낸다. 조각 번호와 암호화 범위는 응답 순서와 무관하며 모든 응답이 성공해야 게시한다.
 
-[업로드 성능 측정](upload-performance.md)에서 재현 명령과 단계별 결과를 확인할 수 있다.
+[업로드 성능 측정](media-validation.md#업로드-성능)에서 실행 방법과 지표의 의미를 확인할 수 있다.
 
 ## 저장과 재시도
 

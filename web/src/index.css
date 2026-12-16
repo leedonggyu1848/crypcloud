@@ -1500,6 +1500,7 @@ label.entry-button {
 }
 
 .video-player {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1538,19 +1539,42 @@ label.entry-button {
   color: var(--muted);
 }
 
-.playback-info label {
-  max-width: 100%;
+.playback-info:empty {
+  display: none;
 }
 
-.box .playback-info label {
+.quality-picker {
+  position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: fit-content;
+  height: 40px;
+  padding: 0 9px;
+  border-radius: 8px;
   white-space: nowrap;
+  font-weight: 600;
 }
 
-.playback-info select {
-  color: var(--text);
-  padding: 6px 8px;
+.quality-picker output {
+  color: var(--mint);
+}
+
+.quality-picker:hover {
+  background: var(--line);
+}
+
+.quality-picker:has(:focus-visible) {
+  outline: 2px solid var(--mint);
+}
+
+.quality-picker select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .video-player .playback-controls {
@@ -1575,6 +1599,46 @@ label.entry-button {
 .video-player svg {
   width: 18px;
   height: 18px;
+}
+
+@container (width < 440px) {
+  .video-player .playback-controls {
+    gap: 1px;
+  }
+
+  .playback-controls .tabular-nums {
+    display: grid;
+    white-space: nowrap;
+    line-height: 1.3;
+  }
+
+  .playback-controls .tabular-nums span:last-child {
+    color: var(--muted);
+  }
+
+  .playback-controls .tabular-nums span:first-child {
+    display: none;
+  }
+
+  .quality-picker {
+    padding: 0 4px;
+    gap: 3px;
+  }
+
+  .playback-controls input {
+    min-width: 32px;
+  }
+}
+
+@container (width < 340px) {
+  .video-player button {
+    width: 34px;
+    padding: 6px;
+  }
+
+  .quality-picker svg {
+    display: none;
+  }
 }
 
 .seek-preview {

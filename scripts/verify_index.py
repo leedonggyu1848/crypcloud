@@ -1,4 +1,4 @@
-"""Read-model and bulk-purge checks for the disposable benchmark fixture."""
+"""Read-model and bulk-purge checks for the disposable PostgreSQL fixture."""
 
 import concurrent.futures
 import hashlib
@@ -8,30 +8,6 @@ from pathlib import Path
 from uuid import UUID
 import time
 from urllib.parse import urlencode
-
-
-def legacy_index(client):
-    start = time.perf_counter()
-    path = "library"
-    total = pages = 0
-    files = set()
-    while True:
-        raw = client.send(path)
-        pages += 1
-        total += len(raw)
-        page = json.loads(raw)
-        files.update(f["id"] for f in page["files"])
-        if len(page["files"]) < 200:
-            break
-        last = page["files"][-1]
-        path = "library?" + urlencode({"before": last["modified"], "after": last["id"]})
-    head = client.send("library")
-    if len(files) != 10000 or len(json.loads(head)["folders"]) != 3000:
-        raise ValueError("Incomplete legacy index")
-    print(
-        f"index {pages+1} requests {total+len(head)} bytes {(time.perf_counter()-start)*1000:.2f}ms",
-        flush=True,
-    )
 
 
 def overlapping_commits(db, sql, read, since, client):
@@ -101,11 +77,6 @@ def overlapping_commits(db, sql, read, since, client):
 
 
 def verify_index(sql, client, work, db):
-    if sql("SELECT to_regclass('index_change') is not null") == "f":
-        legacy_index(client)
-        purge(sql, client, work)
-        return
-
     def read(params):
         raw = client.send("search-index?" + urlencode(params))
         return json.loads(raw), len(raw)

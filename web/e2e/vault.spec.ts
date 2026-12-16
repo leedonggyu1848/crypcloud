@@ -3,7 +3,6 @@ import { decide } from "./decision.ts";
 import { accountAction, manageCopies } from "./workspace.ts";
 import { mockIndex } from "./indexFixture.ts";
 import { openUnlockDialog, verifyResumedUpload } from "./vaultUpload.ts";
-import { captureLegacy } from "./legacy.ts";
 import { verifyHlsFallback, verifyNativeFallback } from "./mediaFallback.ts";
 import { verifyHistory } from "./history.ts";
 import { test, expect, type Page } from "@playwright/test";
@@ -50,14 +49,12 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   const original = api.files.find((f) => f.mode === "ENCRYPTED");
   if (!original || !src) throw Error("Missing upload");
   expect(original.name).not.toContain("secret.txt");
-  if (!process.env.E2E_CAPTURE)
-    await verifyVaultSearch(page, api, original, content.length);
+  await verifyVaultSearch(page, api, original, content.length);
   for (const path of [src, "/api/versions/" + original.version + "/parts/0"]) {
     expect((await request.get(url + path)).status()).toBe(401);
     expect((await page.request.get(url + path)).status()).toBe(200);
   }
-  if (process.env.E2E_CAPTURE) await page.click("[title=로그아웃]");
-  else await accountAction(page, "로그아웃");
+  await accountAction(page, "로그아웃");
   await expect(page.locator("[name=password]")).toBeVisible();
   expect((await page.request.get(url + src)).status()).toBe(401);
   await login();
@@ -75,11 +72,9 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await expect(page.getByText(/앞부분만 표시합니다/)).toBeVisible();
   if (process.env.E2E_VIDEO) {
     await verifyStreaming(page, process.env.E2E_VIDEO);
-    if (!process.env.E2E_CAPTURE) await verifyNativeFallback(page);
+    await verifyNativeFallback(page);
     await verifyVideoCover(page, process.env.E2E_VIDEO);
-    await captureLegacy(page, url, pass, key.buffer);
-    if (!process.env.E2E_CAPTURE)
-      await verifyHistory(page, click, content, original.id);
+    await verifyHistory(page, click, content, original.id);
   }
 });
 async function verifyVideoCover(page: Page, video: string) {
@@ -116,9 +111,7 @@ async function verifyStreaming(page: Page, video: string) {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "업로드", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles(video);
-  await page
-    .getByLabel(process.env.E2E_CAPTURE ? /MP4 재생용 사본/ : /추가 화질/)
-    .check();
+  await page.getByLabel(/추가 화질/).check();
   await page.getByRole("button", { name: "1개 업로드" }).click();
   await page.getByText("video.mp4", { exact: true }).first().click();
   await expect(page.getByText("기본 MP4만 삭제")).toBeHidden();
@@ -150,7 +143,6 @@ async function verifyStreaming(page: Page, video: string) {
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(9.1);
-  if (process.env.E2E_CAPTURE) return;
 
   await page.keyboard.press("Escape");
   await verifyHlsFallback(page, video);

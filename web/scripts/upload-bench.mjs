@@ -91,14 +91,7 @@ try {
   const tracks = await page.evaluate(async () =>
     (await import("../scripts/uploadFixture.ts")).verify(),
   );
-  if (encode)
-    process.stdout.write(JSON.stringify({ mode: "verify", tracks }) + "\n");
-  for (let i = 0; i < (encode ? 0 : 5); i++) {
-    const stage = await page.evaluate(async () =>
-      (await import("../scripts/uploadFixture.ts")).measureStages(),
-    );
-    process.stdout.write(JSON.stringify({ mode: "stages", ...stage }) + "\n");
-  }
+  process.stdout.write(JSON.stringify({ mode: "verify", tracks }) + "\n");
 } finally {
   await browser.close();
   await vite.close();
