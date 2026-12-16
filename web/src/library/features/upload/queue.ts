@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../../../shared/sessionEvents";
 import type { VideoProgress, ObserveVideo } from "./videoProgress";
 import { createStore } from "zustand";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -223,9 +224,9 @@ export function useUploadQueue(
     if (warning) queue.reset();
   }, [queue, warning]);
   useEffect(() => {
-    window.addEventListener("session-reset", queue.reset);
+    window.addEventListener(SESSION_RESET_EVENT, queue.reset);
     return () => {
-      window.removeEventListener("session-reset", queue.reset);
+      window.removeEventListener(SESSION_RESET_EVENT, queue.reset);
       queue.reset();
     };
   }, [queue]);

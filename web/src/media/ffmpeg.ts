@@ -8,7 +8,7 @@ import { targetSize } from "./copyProfile";
 import { openRemux } from "./mp4";
 import { keyframeIntervalUs } from "./renditions";
 import { open, timeline, type Profile } from "./transcode";
-import { memoryBudget, type VideoInput } from "./videoInput";
+import { memoryBudget, SOURCE_READ_BYTES, type VideoInput } from "./videoInput";
 
 type FileSystem = Awaited<ReturnType<typeof createCore>>["FS"];
 
@@ -24,7 +24,7 @@ async function stage(fs: FileSystem, file: VideoInput) {
   }
   const stream = fs.open("/source", "w");
   for (let start = 0; start < file.size;) {
-    const end = Math.min(start + 4 * 1024 * 1024, file.size);
+    const end = Math.min(start + SOURCE_READ_BYTES, file.size);
     const data = new Uint8Array(await file.read(start, end));
     if (
       data.length !== end - start ||

@@ -1,3 +1,8 @@
+import {
+  SESSION_EXPIRED_EVENT,
+  SESSION_EXPIRED_KEY,
+  SESSION_RESET_EVENT,
+} from "./shared/sessionEvents";
 import { answer } from "./shared/decisionStore";
 import { configureDiagnostics } from "./api/diagnostics";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -92,7 +97,7 @@ function useSession() {
     queryFn: async ({ signal }) => {
       const s = await readSession(signal);
       if (identity.current && identity.current !== s.accountId)
-        window.dispatchEvent(new Event("expired"));
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
       identity.current = s.accountId;
       setCsrf(s.csrf, s.accountId);
       configureDiagnostics(Boolean(s.accountId && s.diagnostics));
@@ -103,7 +108,7 @@ function useSession() {
     clearCheckpoints();
     const clear = (event: Event) => {
       configureDiagnostics(false);
-      window.dispatchEvent(new Event("session-reset"));
+      window.dispatchEvent(new Event(SESSION_RESET_EVENT));
       clearCheckpoints(identity.current);
 
       document.querySelectorAll("video,audio").forEach((el) => {
@@ -112,16 +117,17 @@ function useSession() {
       lock();
       client.clear();
       try {
-        if (event.type === "expired") sessionStorage.setItem("expired", "1");
+        if (event.type === SESSION_EXPIRED_EVENT)
+          sessionStorage.setItem(SESSION_EXPIRED_KEY, "1");
       } finally {
         location.reload();
       }
     };
-    window.addEventListener("expired", clear);
+    window.addEventListener(SESSION_EXPIRED_EVENT, clear);
     window.addEventListener("signed-out", clear);
     sessions?.addEventListener("message", clear);
     return () => {
-      window.removeEventListener("expired", clear);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, clear);
       window.removeEventListener("signed-out", clear);
       sessions?.removeEventListener("message", clear);
     };
@@ -198,7 +204,9 @@ function useIdleLogout(username?: string | null) {
         () => {
           void endSession({ signal: AbortSignal.timeout(5000) })
             .catch(() => undefined)
-            .finally(() => window.dispatchEvent(new Event("expired")));
+            .finally(() =>
+              window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)),
+            );
         },
         30 * 60 * 1000,
       );

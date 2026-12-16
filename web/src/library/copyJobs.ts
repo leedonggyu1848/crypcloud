@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../shared/sessionEvents";
 import type { Activity, Observe } from "../media/copyActivity";
 import type { View } from "./library";
 import { create } from "zustand";
@@ -106,7 +107,7 @@ export function clearEncryptedJobs() {
   useCopyJobs.setState({ jobs: jobs.filter((job) => !job.encrypted) });
 }
 
-window.addEventListener("session-reset", () => {
+window.addEventListener(SESSION_RESET_EVENT, () => {
   for (const controller of controllers.values()) controller.abort();
   useCopyJobs.setState({ jobs: [] });
 });

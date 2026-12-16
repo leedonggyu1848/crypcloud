@@ -1,5 +1,6 @@
 package io.crypcloud.transfer.command;
 
+import io.crypcloud.transfer.domain.ContentRules;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,7 +24,7 @@ class TransferController {
     }
 
     record Commit(
-            @NotBlank @Size(max = 524288) String manifest,
+            @NotBlank @Size(max = ContentRules.MAX_MANIFEST_LENGTH) String manifest,
             @Size(max = 2048) String encryptedName) {}
 
     @PostMapping("/uploads")

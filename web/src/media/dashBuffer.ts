@@ -1,6 +1,6 @@
 import { mark } from "../api/failureStep";
 import type { DashPlan, DashPlayback } from "./dashStream";
-import type { StreamEvents as DashEvents } from "./stream";
+import { COPY_CHECK_MS, type StreamEvents as DashEvents } from "./stream";
 import { hasForwardRoom } from "./forwardBuffer";
 import { PlaybackError, type TransferSample as DashSample } from "./playback";
 import { retryDashRead } from "./dashRead";
@@ -271,7 +271,7 @@ export function attachDash(
     } catch (error) {
       return fail(error);
     }
-    if (!signal.aborted) timer = setTimeout(() => void check(), 4000);
+    if (!signal.aborted) timer = setTimeout(() => void check(), COPY_CHECK_MS);
   }
   lifetime.addEventListener("abort", stop, { once: true });
   video.addEventListener("error", decodeError, { signal });

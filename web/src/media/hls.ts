@@ -10,7 +10,7 @@ import HlsPlayer, {
 } from "hls.js";
 import { FORWARD_BUFFER_BYTES, hasForwardRoom } from "./forwardBuffer";
 import { PlaybackError, type Playback, type TransferSample } from "./playback";
-import type { Stream, StreamEvents } from "./stream";
+import { COPY_CHECK_MS, type Stream, type StreamEvents } from "./stream";
 
 function playlist(durations: number[]) {
   return [
@@ -232,9 +232,9 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
         if (terminal(error)) return fatal(error);
       }
       if (!checks.signal.aborted)
-        timer = window.setTimeout(() => void check(), 4000);
+        timer = window.setTimeout(() => void check(), COPY_CHECK_MS);
     }
-    timer = window.setTimeout(() => void check(), 4000);
+    timer = window.setTimeout(() => void check(), COPY_CHECK_MS);
     let player: HlsPlayer | undefined;
     function stop() {
       if (checks.signal.aborted) return;

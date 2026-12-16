@@ -40,7 +40,7 @@ public class ContentReader {
     public byte[] read(UUID id, int index) {
         var part = records.locate(CurrentOwner.id(), id, index);
         var bytes = store.get(part.id());
-        if (index == -1) require(bytes.length <= 524288);
+        if (index == -1) require(bytes.length <= ContentRules.MAX_THUMBNAIL_BYTES);
         require(ContentRules.digest(bytes).equals(part.digest()));
         return bytes;
     }

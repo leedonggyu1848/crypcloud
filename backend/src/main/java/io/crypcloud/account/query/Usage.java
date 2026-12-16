@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @AdminAccess
 @Transactional(readOnly = true)
 class Usage {
+    static final int MAX_RANGE_DAYS = 365;
+
     private final UsageRepository records;
     private final long fallback;
 
@@ -50,7 +52,7 @@ class Usage {
 
     static void checkRange(LocalDate from, LocalDate to) {
         if (to.isBefore(from)
-                || to.isAfter(from.plusDays(365))
+                || to.isAfter(from.plusDays(MAX_RANGE_DAYS))
                 || to.isAfter(LocalDate.now(ZoneOffset.UTC)))
             throw new Failure(Failure.Reason.INVALID);
     }

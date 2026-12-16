@@ -5,6 +5,8 @@ import type { SegmentWorker } from "./segment.worker";
 import type { VideoPlan, Save } from "./transcode";
 import type { VideoInput } from "./videoInput";
 
+const BRIDGE_BUFFER_BYTES = 4 * 1024 * 1024;
+
 export class StreamFailure extends Error {
   constructor(step: Step) {
     super("FFmpeg 영상 변환 실패");
@@ -32,7 +34,7 @@ export async function runStream(
 ) {
   const { checkFragments } = await import("./checkFragment");
   const check = checkFragments(plan.duration, plan.audio);
-  const shared = new SharedArrayBuffer(4 + 4 * 1024 * 1024);
+  const shared = new SharedArrayBuffer(4 + BRIDGE_BUFFER_BYTES);
   const state = new Int32Array(shared, 0, 1);
   let count = 0;
   const { port1, port2 } = new MessageChannel();

@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../../shared/sessionEvents";
 import { confirmAction } from "../../shared/decisionStore";
 import { useLayoutEffect, useRef } from "react";
 
@@ -50,11 +51,11 @@ export function useDirtyGuard(dirty: boolean) {
     };
     window.addEventListener("workspace-leave", guard);
     window.addEventListener("beforeunload", warn);
-    window.addEventListener("session-reset", release);
+    window.addEventListener(SESSION_RESET_EVENT, release);
     return () => {
       window.removeEventListener("workspace-leave", guard);
       window.removeEventListener("beforeunload", warn);
-      window.removeEventListener("session-reset", release);
+      window.removeEventListener(SESSION_RESET_EVENT, release);
     };
   }, [dirty]);
   return () => {

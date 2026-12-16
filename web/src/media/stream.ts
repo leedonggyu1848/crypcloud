@@ -18,3 +18,5 @@ export type Stream = ((
   preview: (seconds: number, signal: AbortSignal) => Promise<Blob>;
 };
 export type Source = Stream | string;
+
+export const COPY_CHECK_MS = 4000;

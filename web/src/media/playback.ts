@@ -104,8 +104,9 @@ export function listRenditions(
   );
 }
 
+const MAX_MANIFEST_LENGTH = 512 * 1024;
 const description = z.object({
-  manifest: z.string().min(1).max(524288),
+  manifest: z.string().min(1).max(MAX_MANIFEST_LENGTH),
   digests: z
     .array(z.string().regex(/^[a-f0-9]{64}$/))
     .min(PLAYBACK_INIT_PARTS + 1)

@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "./sessionEvents";
 import * as Dialog from "@radix-ui/react-dialog";
 import { CircleHelp } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -14,9 +15,9 @@ function useDecisionDismiss() {
       cancel();
     };
     window.addEventListener("keydown", escape, true);
-    window.addEventListener("session-reset", cancel);
+    window.addEventListener(SESSION_RESET_EVENT, cancel);
     return () => {
-      window.removeEventListener("session-reset", cancel);
+      window.removeEventListener(SESSION_RESET_EVENT, cancel);
       window.removeEventListener("keydown", escape, true);
     };
   }, []);
