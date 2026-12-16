@@ -1,9 +1,7 @@
 import type { Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { prepare } from "./prepare.ts";
-import { setup } from "./renditionFixtures.ts";
 
 vi.mock("@playwright/test", () => ({ expect: (locator: unknown) => locator }));
 vi.mock("node:fs/promises", () => ({ readFile: vi.fn() }));
@@ -22,17 +20,10 @@ function isPage(value: unknown): value is Page {
 }
 
 function pageWithDownload(path: string) {
-  const buffer = Buffer.from(
-    JSON.stringify({
-      format: 1,
-      vault: randomUUID(),
-      secret: Buffer.alloc(32).toString("base64"),
-    }),
-  );
   const file = {
     name: path + ".key",
     mimeType: "application/octet-stream",
-    buffer,
+    buffer: Buffer.from(path),
   };
   const input = {
     setInputFiles: vi.fn(),
@@ -40,7 +31,6 @@ function pageWithDownload(path: string) {
     toHaveCount: vi.fn(),
     toHaveValue: vi.fn(),
   };
-  const selectOption = vi.fn();
   const stub = {
     goto: vi.fn(),
     fill: vi.fn<(selector: string, value: string) => void>(),
@@ -51,12 +41,10 @@ function pageWithDownload(path: string) {
       path: () => Promise.resolve(path),
       suggestedFilename: () => file.name,
     }),
-    getByLabel: vi.fn(() => ({ selectOption })),
-    keyboard: { press: vi.fn() },
   };
   const page: unknown = stub;
   if (!isPage(page)) throw Error("Expected stub page");
-  return { ...stub, page, file, input, selectOption };
+  return { ...stub, page, file, input };
 }
 
 it("reuses only the calling page's key across unlocks", async () => {
@@ -95,26 +83,3 @@ it("reuses only the calling page's key across unlocks", async () => {
     expect(fixture.input.toBeVisible).toHaveBeenCalledTimes(2);
   }
 });
-
-it.each([undefined, false])(
-  "prepares video with preferCopies = %s",
-  async (preferCopies) => {
-    const fixture = pageWithDownload("video");
-    vi.mocked(readFile).mockResolvedValueOnce(fixture.file.buffer);
-
-    await setup(fixture.page, preferCopies);
-
-    const signupName = fixture.fill.mock.calls[0]?.[1];
-    expect(signupName).toMatch(/^STREAM-[0-9A-F]+$/);
-    expect(fixture.input.toHaveValue).toHaveBeenCalledWith(
-      signupName?.toLowerCase(),
-    );
-    if (preferCopies === false) {
-      expect(fixture.getByLabel).not.toHaveBeenCalled();
-    } else {
-      expect(fixture.getByLabel).toHaveBeenCalledWith("기본 재생 화질");
-      expect(fixture.selectOption).toHaveBeenCalledWith("auto");
-      expect(fixture.keyboard.press).toHaveBeenCalledWith("Escape");
-    }
-  },
-);

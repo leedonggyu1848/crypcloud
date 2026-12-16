@@ -2,6 +2,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Use complementary filters so a new spec is included even before it is classified.
+media='e2e/(adaptive|dash|decode|diagnostics|original|preview|renditions|serverEncoding|transcode|vault)\.spec\.ts'
+suite=${1:-all}
+shard=${2:-1/1}
+options=()
+case "$suite" in
+  all) ;;
+  browser) options=(--grep-invert "$media") ;;
+  media) options=(--grep "$media") ;;
+  *) echo "Unknown suite: $suite" >&2; exit 2 ;;
+esac
+if [[ $suite != all ]]; then
+  options+=(--forbid-only --fully-parallel --workers=2 --shard="$shard" --reporter=list)
+fi
+
 # Always isolate the generated vault, even across repeated local test runs.
 : "${DB_PASSWORD:?Set DB_PASSWORD for a disposable local PostgreSQL database}"
 db_port=${TEST_DB_PORT:-5432}
@@ -28,8 +43,10 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 12 \
-  -vf "drawbox=color=black:t=fill:enable='lt(t,2)'" -c:v libx264 -preset ultrafast -g 96 -movflags +faststart "$E2E_VIDEO"
+if [[ $suite != browser ]]; then
+  ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 12 \
+    -vf "drawbox=color=black:t=fill:enable='lt(t,2)'" -c:v libx264 -preset ultrafast -g 96 -movflags +faststart "$E2E_VIDEO"
+fi
 java -jar backend/build/libs/crypcloud.jar >"$work/server.log" 2>&1 &
 pid=$!
 for attempt in {1..60}; do
@@ -41,6 +58,9 @@ for attempt in {1..60}; do
   sleep 1
 done
 
-npm --prefix web run api
-git diff --exit-code -- web/openapi.json web/src/api/generated
-npm --prefix web run e2e
+# One fresh schema is sufficient for the generated client contract.
+if [[ $suite == all || ( $suite == browser && $shard == 1/* ) ]]; then
+  npm --prefix web run api
+  git diff --exit-code -- web/openapi.json web/src/api/generated
+fi
+npm --prefix web run e2e -- "${options[@]}"

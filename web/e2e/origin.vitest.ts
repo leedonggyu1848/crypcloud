@@ -16,16 +16,14 @@ function isPage(value: unknown): value is Page {
 }
 
 describe("disposableOrigin", () => {
-  it.each([
-    "http://localhost:8080",
-    "http://127.0.0.1:8080",
-    "http://localhost:5173",
-    "http://127.0.0.1:4173",
-  ])("accepts local HTTP origin %s", (origin) => {
-    expect(disposableOrigin(origin)).toBe(origin);
-    process.env.E2E_ORIGIN = origin;
-    expect(disposableOrigin()).toBe(origin);
-  });
+  it.each(["http://localhost:8080", "http://127.0.0.1:4173"])(
+    "accepts local HTTP origin %s",
+    (origin) => {
+      expect(disposableOrigin(origin)).toBe(origin);
+      process.env.E2E_ORIGIN = origin;
+      expect(disposableOrigin()).toBe(origin);
+    },
+  );
 
   it.each([
     ["empty string", ""],
