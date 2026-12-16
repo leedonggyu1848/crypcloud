@@ -35,12 +35,15 @@ test("JSON tree preserves literals, exposes duplicate keys and copies paths and 
     .toBe("9007199254740993");
   await click(page, "모두 접기");
   await expect(tree).toContainText("{…} 2개");
+  const warning = page.getByText("중복 키가 있습니다.", { exact: true });
+  await expect(warning).toBeVisible();
   await click(page, "펼치기");
   await expect(tree).toContainText("[…] 1개");
   await click(page, "모두 펼치기");
   await expect(tree).toContainText("1.0");
   await click(page, "원문 보기");
   await expect(page.locator(".json-preview")).toContainText("9007199254740993");
+  await expect(warning).toBeVisible();
   await click(page, "정렬 보기");
   await expect(tree).toBeVisible();
 });
@@ -63,6 +66,9 @@ test("JSON at the preview limit renders a window of rows and reaches the final v
   await preview(page, "large.json", text);
   const tree = page.locator(".json-tree");
   await expect(tree).toBeVisible();
+  await expect(
+    page.getByText("중복 키가 있습니다.", { exact: true }),
+  ).toHaveCount(0);
   expect(await tree.locator(".json-line").count()).toBeLessThan(200);
   await tree.evaluate((element) => {
     element.scrollTop = element.scrollHeight;

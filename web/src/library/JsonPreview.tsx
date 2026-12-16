@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import CodePreview from "./CodePreview";
 import { FoldButtons, JsonTree } from "./json/JsonTree";
 import type { Row } from "./json/rows";
@@ -10,6 +10,13 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
   const [raw, setRaw] = useState(false);
   const [folded, fold] = useState(new Set<number>());
   const [location, setLocation] = useState<{ line: number }>();
+  const hasDuplicates = useMemo(
+    () => rows.some((row) => row.duplicate),
+    [rows],
+  );
+  const warning = hasDuplicates && (
+    <small className="json-warning">중복 키가 있습니다.</small>
+  );
   const error =
     rows.length === 1 && rows[0]!.kind === "Error" ? rows[0] : undefined;
   function showError(sourceLine: number) {
@@ -22,7 +29,12 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
         <CodePreview
           {...props}
           jump={location}
-          tools={<button onClick={() => setRaw(false)}>정렬 보기</button>}
+          tools={
+            <>
+              <button onClick={() => setRaw(false)}>정렬 보기</button>
+              {warning}
+            </>
+          }
         />
       </div>
     );
@@ -36,6 +48,7 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
         <div className="flex json-tools">
           <button onClick={() => setRaw(true)}>원문 보기</button>
           <FoldButtons rows={rows} fold={fold} />
+          {warning}
         </div>
       )}
       {error ? (
