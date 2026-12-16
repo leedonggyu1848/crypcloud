@@ -42,6 +42,8 @@
 
 ‘편집’을 누르면 [CodeMirror 편집기](../web/src/library/text/TextEditor.tsx)와 해당 형식의 문법을 동적으로 읽는다. 긴 행은 편집 영역의 폭에 맞춰 표시하고 실제 줄바꿈은 그대로 둔다. Markdown은 읽기 전용 미리보기와 같은 렌더러를 사용한다. 데이터 형식의 문법 오류는 경고만 표시한다. 편집 내용은 탭 메모리에만 두며, 변경이 있으면 화면을 떠날 때 `workspace-leave` 이벤트로 취소할 수 있다. 탭 종료에는 `beforeunload` 경고를 쓴다. 키를 잠그거나 세션을 초기화하면 편집 상태를 버린다.
 
+JSON, JSONC, JSON5, JavaScript, JSX, TypeScript, TSX, HTML, CSS, Markdown, YAML에서는 ‘Prettier’로 초안의 서식을 정리한다. [형식 등록표](../web/src/library/textFormatRegistry.ts)의 `formatter`로 파서를 선택하고 [전용 워커](../web/src/library/text/format.worker.ts)에서 필요한 플러그인만 불러온다. 문서는 브라우저 안에서 처리하며 실행 취소 한 번으로 이전 초안으로 돌아간다. 오류나 취소 시 초안을 유지한다.
+
 저장 버튼과 Ctrl/Cmd+S는 [저장 함수](../web/src/library/text/save.ts)를 호출한다. 원래 BOM, 줄바꿈(LF 또는 CRLF), 마지막 줄바꿈 유무를 복원하고 CP949로 표현할 수 없는 글자는 UTF-8 변환 동의를 받는다. 인코딩 후에도 100,000바이트를 넘길 수 없다. 편집한 파일 한 개를 기존 업로드 대기열에 넣고 게시 결과를 기다린다. 오류가 나면 대기열의 재시도 목록에 평문 사본을 남기지 않고 편집기에서 다시 시도한다. 충돌 처리 기준은 [업무 규칙](domain.md)을 따른다.
 ## 컨텍스트 메뉴에 동작 추가
 

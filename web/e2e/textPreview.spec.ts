@@ -178,3 +178,26 @@ test("mobile Markdown starts with the document and keeps navigation available", 
   await page.getByRole("button", { name: "서식 보기" }).click();
   await expect(toc).toBeVisible();
 });
+
+test("Prettier edits only the draft, undoes in one step and preserves invalid input", async ({
+  page,
+}) => {
+  await prepare(page);
+  const raw = '{"items":[1,2],"id":9007199254740993}';
+  await uploadAndPreview(page, "data.json", "application/json", raw);
+  await page.getByTitle("편집").click();
+  const editor = page.getByLabel("파일 내용");
+  const format = page.getByRole("button", { name: "Prettier" });
+  const save = page.getByRole("button", { name: "저장", exact: true });
+  await format.click();
+  await expect(save).toBeEnabled();
+  await expect(editor).toContainText('"id": 9007199254740993');
+  await editor.press("Control+z");
+  await expect(editor).toHaveText(raw);
+  await expect(save).toBeDisabled();
+  await editor.press("Control+End");
+  await editor.press("Backspace");
+  await format.click();
+  await expect(page.getByText(/서식을 적용할 수 없습니다/)).toBeVisible();
+  await expect(editor).toHaveText(raw.slice(0, -1));
+});
