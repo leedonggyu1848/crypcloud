@@ -1,6 +1,11 @@
-import { useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
-import { emptyFilters, criteria, type Filters } from "./search";
+import { useDisclosure } from "../../useDisclosure";
+import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
+import {
+  emptyFilters,
+  criteria,
+  type filterProblem,
+  type Filters,
+} from "./search";
 import type { Listing } from "../../useListing";
 import type { Sort } from "./sort";
 type SearchProps = Pick<Listing, "trash" | "index"> &
@@ -10,72 +15,130 @@ type SearchProps = Pick<Listing, "trash" | "index"> &
     filters: Filters;
     setFilters: (next: Filters) => void;
     filtered: boolean;
+    problem: ReturnType<typeof filterProblem>;
     clearSelection: () => void;
     busy: boolean;
     loaded: boolean;
   };
 
-export function SearchControls({
-  sort,
-  setSort,
+export function SearchControls(props: SearchProps) {
+  const {
+    sort,
+    vaultSearch,
+    index,
+    indexQuery,
+    filters,
+    filtered,
+    problem,
+    setFilters,
+  } = props;
+  const { panelId, expanded, toggle } = useDisclosure();
+  const hasInput = Object.values(filters).some(Boolean);
+  const applied =
+    filtered || vaultSearch || sort.ascending || sort.field !== "modified";
+  return (
+    <>
+      <button
+        {...toggle}
+        title="정렬 및 필터"
+        aria-label="정렬 및 필터"
+        aria-describedby={applied ? "applied-search" : undefined}
+        data-applied={applied}
+        className="filter-toggle"
+      >
+        <SlidersHorizontal />
+        <span>정렬 및 필터</span>
+      </button>
+      {applied && (
+        <span className="sr-only" id="applied-search">
+          검색 범위, 정렬 또는 필터 적용 중
+        </span>
+      )}
+      {expanded && (
+        <section className="search-options" id={panelId} aria-label="검색 옵션">
+          <div className="search-controls flex">
+            <Scope {...props} />
+            <SortControls sort={sort} setSort={props.setSort} />
+            {hasInput && (
+              <button onClick={() => setFilters(emptyFilters)}>
+                필터 초기화
+              </button>
+            )}
+          </div>
+          <SearchFields
+            filters={filters}
+            setFilters={setFilters}
+            problem={problem}
+          />
+        </section>
+      )}
+      {problem && (
+        <p className="filter-error" role="alert" id="filter-error">
+          {problem.message}
+        </p>
+      )}
+      {vaultSearch && (
+        <div className="index-status flex">
+          <IndexStatus index={index} indexQuery={indexQuery} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Scope({
   trash,
   vaultSearch,
   requestIndex,
   loaded,
-  index,
-  indexQuery,
-  filters,
-  setFilters,
-  filtered,
   clearSelection,
   busy,
 }: SearchProps) {
-  const [expanded, expand] = useState(false);
+  if (trash) return null;
+  return (
+    <select
+      aria-label="검색 범위"
+      disabled={scopeDisabled(busy, loaded, vaultSearch)}
+      value={vaultSearch ? "vault" : "folder"}
+      onChange={(e) => {
+        clearSelection();
+        requestIndex(e.target.value === "vault", "search");
+      }}
+    >
+      <option value="folder">현재 폴더</option>
+      <option value="vault">전체 저장소</option>
+    </select>
+  );
+}
+
+function SortControls({
+  sort,
+  setSort,
+}: Pick<SearchProps, "sort" | "setSort">) {
+  const direction = sort.ascending ? "오름차순" : "내림차순";
   return (
     <>
-      <div className="search-controls flex">
-        {!trash && (
-          <select
-            aria-label="검색 범위"
-            disabled={scopeDisabled(busy, loaded, vaultSearch)}
-            value={vaultSearch ? "vault" : "folder"}
-            onChange={(e) => {
-              clearSelection();
-              requestIndex(e.target.value === "vault", "search");
-            }}
-          >
-            <option value="folder">현재 폴더</option>
-            <option value="vault">전체 저장소</option>
-          </select>
-        )}
-        <select
-          aria-label="정렬 기준"
-          value={sort.field}
-          onChange={(event) => {
-            const field = event.target.value;
-            if (field === "name" || field === "size" || field === "modified")
-              setSort({ ...sort, field });
-          }}
-        >
-          <option value="modified">수정일</option>
-          <option value="name">파일명</option>
-          <option value="size">크기</option>
-        </select>
-        <button
-          onClick={() => setSort({ ...sort, ascending: !sort.ascending })}
-        >
-          {sort.ascending ? "오름차순 ↑" : "내림차순 ↓"}
-        </button>
-        <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
-          <SlidersHorizontal />
-          파일 필터{filtered && " 적용 중"}
-        </button>
-        {filtered && (
-          <button onClick={() => setFilters(emptyFilters)}>필터 초기화</button>
-        )}
-        {vaultSearch && <IndexStatus index={index} indexQuery={indexQuery} />}
-      </div>
-      {expanded && <SearchFields filters={filters} setFilters={setFilters} />}
+      <select
+        aria-label="정렬 기준"
+        value={sort.field}
+        onChange={(event) => {
+          const field = event.target.value;
+          if (field === "name" || field === "size" || field === "modified")
+            setSort({ ...sort, field });
+        }}
+      >
+        <option value="modified">수정일</option>
+        <option value="name">파일명</option>
+        <option value="size">크기</option>
+      </select>
+      <button
+        className="sort-order"
+        aria-label={direction}
+        title={sort.ascending ? "내림차순으로 전환" : "오름차순으로 전환"}
+        onClick={() => setSort({ ...sort, ascending: !sort.ascending })}
+      >
+        {sort.ascending ? <ArrowUp /> : <ArrowDown />}
+      </button>
     </>
   );
 }
@@ -108,10 +171,14 @@ function IndexStatus({
 function SearchFields({
   filters,
   setFilters,
-}: Pick<SearchProps, "filters" | "setFilters">) {
+  problem,
+}: Pick<SearchProps, "filters" | "setFilters" | "problem">) {
   function filterField(key: keyof Filters) {
+    const invalid = problem?.fields.includes(key);
     return {
       value: filters[key],
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": invalid ? "filter-error" : undefined,
       onChange: (
         event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
       ) => setFilters({ ...filters, [key]: event.target.value }),

@@ -176,10 +176,13 @@ function Controls({
   dash,
   failed,
 }: State & { dash: boolean }) {
-  const blocked = view?.error?.fatal;
+  const selectable = copies.length > 0 && !view?.error?.fatal;
   return (
-    <div className="flex" data-transport={dash ? transport : undefined}>
-      {copies.length > 0 && !blocked && (
+    <div
+      className="flex playback-info"
+      data-transport={dash ? transport : undefined}
+    >
+      {selectable && (
         <label>
           화질{" "}
           <select
@@ -202,15 +205,24 @@ function Controls({
         </label>
       )}
       {original ? (
-        <output>{originalSource ? "원본" : "원본 준비 중…"}</output>
+        <OriginalStatus ready={!!originalSource} selectable={selectable} />
       ) : (
-        <>
-          <Status view={view} failed={failed} />
-        </>
+        <Status view={view} failed={failed} />
       )}
     </div>
   );
 }
+function OriginalStatus({
+  ready,
+  selectable,
+}: {
+  ready: boolean;
+  selectable: boolean;
+}) {
+  if (ready && selectable) return null;
+  return <output>{ready ? "원본" : "원본 준비 중…"}</output>;
+}
+
 function Status({ view, failed }: Pick<State, "view" | "failed">) {
   if (!view) return <output>재생 사본 확인 중…</output>;
   const { active, copies } = view;

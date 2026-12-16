@@ -7,40 +7,18 @@ import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
 import { motion } from "motion/react";
-import {
-  Folder as FolderIcon,
-  Lock,
-  Square,
-  SquareCheck,
-  RotateCcw,
-  Ellipsis,
-} from "lucide-react";
+import { Square, SquareCheck, RotateCcw, Ellipsis } from "lucide-react";
+import { EmptyList } from "./EmptyList";
 import { category, fileBadges } from "./sections";
-import { fileSize, type View } from "./library";
+import { entryNameId, fileSize, type View } from "./library";
 import { openFolderManage, restoreFile, restoreFolder } from "./libraryActions";
 import { fileKey, folderKey, toggleSelection } from "./selection";
-import * as api from "../api/generated/client";
+import { EntryIcon } from "./EntryIcon";
 type ListState = ReturnType<typeof listProps>;
-type MenuBindings = ReturnType<typeof useFileListMenu>;
-function TrashFolder({
-  state,
-  selectionKey,
-}: {
-  state: Pick<WorkspaceState, "selected" | "mark" | "busy">;
-  selectionKey: string;
-}) {
-  return (
-    <input
-      type="checkbox"
-      aria-label="폴더 선택"
-      checked={state.selected.has(selectionKey)}
-      disabled={state.busy}
-      onChange={() =>
-        state.mark((previous) => toggleSelection(previous, selectionKey))
-      }
-    />
-  );
-}
+type RowProps = {
+  state: ListState;
+  menu: ReturnType<typeof useFileListMenu>;
+};
 function Location({
   parent,
   state,
@@ -61,147 +39,133 @@ function Location({
   );
 }
 
-function Directories({
-  state,
-  menu,
-}: {
-  state: ListState;
-  menu: MenuBindings;
-}) {
-  const { dirs, trash, nav, busy } = state;
-  const { ref, style, visible } = useWindowedRows(dirs);
-  return (
+type Folder = ListState["dirs"][number];
+function FolderName({ folder, state }: { folder: Folder; state: ListState }) {
+  const { grid, trash, multi, busy, nav, selected, mark } = state;
+  const key = folderKey(folder);
+  const content = (
     <>
-      {" "}
-      <section ref={ref} style={style} className="dirs">
-        {visible.map((f) => {
-          const key = folderKey(f);
-          const highlighted =
-            menu.isTargetFolder(f.id) || (trash && state.selected.has(key));
-          return (
-            <div
-              key={f.id}
-              data-drop-folder={f.id}
-              className={highlighted ? "context-selected" : undefined}
-              {...menu.handlers({ kind: "folder", folder: f })}
-            >
-              <div className="entry-name">
-                <button disabled={trash} onClick={() => nav(f.id)}>
-                  <FolderIcon />
-                  {f.sealedName && <Lock aria-label="폴더명 암호화" />}
-                  <b>{f.name}</b>
-                </button>
-                <Location parent={f.parentId} state={state} />
-              </div>
-              {trash && state.multi && (
-                <TrashFolder state={state} selectionKey={key} />
-              )}
-              {trash ? (
-                <button
-                  title="폴더 복원"
-                  disabled={busy || f.nameState === "pending"}
-                  onClick={() => restoreFolder(f, state)}
-                >
-                  <RotateCcw />
-                </button>
-              ) : (
-                <button
-                  title="폴더 관리"
-                  disabled={busy}
-                  onClick={() => openFolderManage(f, state)}
-                >
-                  <Ellipsis />
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </section>
+      <EntryIcon entry={folder} grid={grid} trash={trash} />
+      <b id={entryNameId(folder)}>{folder.name}</b>
     </>
+  );
+  if (trash && multi)
+    return (
+      <label className="entry-button" title={folder.name}>
+        <input
+          type="checkbox"
+          aria-label={`${folder.name} 폴더 선택`}
+          checked={selected.has(key)}
+          disabled={busy}
+          onChange={() => mark((previous) => toggleSelection(previous, key))}
+        />
+        {content}
+      </label>
+    );
+  return (
+    <button
+      className="entry-button"
+      title={folder.name}
+      aria-describedby="folder-kind"
+      disabled={trash}
+      onClick={() => nav(folder.id)}
+    >
+      {content}
+    </button>
   );
 }
 
-function Tile({
-  file: f,
-  grid,
-  trash,
-}: {
-  file: View;
-  grid: boolean;
-  trash: boolean;
-}) {
-  const Icon = category(f).icon;
+function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
+  const { trash, grid, busy } = state;
+  const highlighted =
+    menu.isTargetFolder(folder.id) ||
+    (trash && state.selected.has(folderKey(folder)));
   return (
-    <>
-      {" "}
-      {grid ? (
-        <div className="tile">
-          {f.mode === "ENCRYPTED" ? (
-            <Lock />
-          ) : f.thumbnail && !trash ? (
-            <img
-              draggable={false}
-              alt=""
-              src={api.getImageUrl(f.version)}
-              loading="lazy"
-            />
-          ) : (
-            <Icon />
-          )}
-        </div>
+    <motion.div
+      data-drop-folder={folder.id}
+      data-kind="folder"
+      className={rowClass(grid, highlighted)}
+      whileHover={grid ? { y: -2 } : undefined}
+      transition={{ duration: 0.22 }}
+      {...menu.handlers({ kind: "folder", folder })}
+    >
+      <div className="entry-name">
+        <FolderName folder={folder} state={state} />
+        <Location parent={folder.parentId} state={state} />
+      </div>
+      <small>{grid ? "폴더" : "—"}</small>
+      {!grid && <small className="date">—</small>}
+      <ProtectionIcon mode={folder.sealedName ? "ENCRYPTED" : "PLAIN"} folder />
+      {trash ? (
+        <button
+          title="폴더 복원"
+          aria-describedby={entryNameId(folder)}
+          disabled={busy || folder.nameState === "pending"}
+          onClick={() => restoreFolder(folder, state)}
+        >
+          <RotateCcw />
+        </button>
       ) : (
-        <Icon />
+        <button
+          className="manage-folder"
+          title="폴더 관리"
+          aria-describedby={entryNameId(folder)}
+          disabled={busy}
+          onClick={() => openFolderManage(folder, state)}
+        >
+          <Ellipsis />
+        </button>
       )}
-    </>
+    </motion.div>
   );
-}
-function emptyMessage({
-  data,
-  sorting,
-  vaultSearch,
-  index,
-  search,
-  trash,
-}: Pick<
-  WorkspaceState,
-  "data" | "sorting" | "vaultSearch" | "index" | "search" | "trash"
->) {
-  if (!data || sorting || (vaultSearch && index.status === "syncing"))
-    return "불러오는 중…";
-  if (search) return "검색 결과가 없습니다.";
-  return trash ? "휴지통이 비어 있습니다." : "표시할 파일이 없습니다.";
 }
 
 export function FileList(state: ListState) {
   const { items, dirs, grid } = state;
-  const { ref, style, visible } = useWindowedRows(items);
+  const count = dirs.length + items.length;
+  const { ref, style, start, end } = useWindowedRows(count);
   const menu = useFileListMenu(state);
   const { box, handlers } = useBoxSelection(state);
-  const status = state.vaultSearch ? state.index.status : "idle";
   return (
     <section
       aria-label="파일 목록"
       className="file-list"
+      tabIndex={-1}
       {...handlers}
       onClickCapture={menu.onClickCapture}
       {...menu.handlers({ kind: "empty" })}
     >
-      <Directories state={state} menu={menu} />{" "}
-      {status !== "error" && !items.length && !dirs.length && (
-        <p className="empty">{emptyMessage(state)}</p>
-      )}
-      {!grid && items.length > 0 && (
+      {!count && <EmptyList state={state} />}
+      <span hidden id="folder-kind">
+        폴더
+      </span>
+      {!grid && count > 0 && (
         <div className="row head">
-          <span>파일 이름</span>
+          <span>이름</span>
           <span>크기</span>
           <span className="date">수정일</span>
           <span>보호</span>
         </div>
       )}
       <section ref={ref} style={style} className={grid ? "cards" : "rows"}>
-        {visible.map((f) => (
-          <FileRow key={f.id} f={f} state={state} menu={menu} />
-        ))}
+        <div className="dirs">
+          {dirs.slice(start, end).map((folder) => (
+            <FolderRow
+              key={folder.id}
+              folder={folder}
+              state={state}
+              menu={menu}
+            />
+          ))}
+        </div>
+        {items
+          .slice(
+            Math.max(0, start - dirs.length),
+            Math.max(0, end - dirs.length),
+          )
+          .map((f) => (
+            <FileRow key={f.id} f={f} state={state} menu={menu} />
+          ))}
       </section>
       {box && (
         <div
@@ -240,39 +204,52 @@ function entryDisabled(state: ListState) {
   return state.busy || (state.trash && !state.multi);
 }
 
-function FileRow({
-  f,
-  state,
-  menu,
-}: {
-  f: View;
-  state: ListState;
-  menu: MenuBindings;
-}) {
+function FileName({ name }: { name: string }) {
+  const suffix = name.match(/^.+(\.[a-z0-9]{1,8})$/i)?.[1] ?? "";
+  return (
+    <b>
+      <span className="truncate">
+        {name.slice(0, name.length - suffix.length)}
+      </span>
+      {suffix}
+    </b>
+  );
+}
+
+function FileRow({ f, state, menu }: RowProps & { f: View }) {
   const { trash, grid, busy, multi, selected } = state;
   const checked = selected.has(fileKey(f));
+  const name = fileBadges(f) + f.display;
+  const kind = category(f);
+  const nameId = entryNameId(f);
+  const kindId = nameId + "-kind";
   const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
     <motion.article
       data-drag-file={f.id}
+      data-kind={kind.id}
       className={rowClass(grid, highlighted)}
-      whileHover={grid ? { y: -4 } : undefined}
+      whileHover={grid ? { y: -2 } : undefined}
       transition={{ duration: 0.22 }}
       {...menu.handlers({ kind: "file", file: f })}
     >
       <div className="entry-name">
+        <span hidden id={kindId}>
+          {kind.title}
+        </span>
         <button
+          id={nameId}
           disabled={entryDisabled(state)}
           aria-pressed={multi ? checked : undefined}
-          className="filename"
+          aria-label={name}
+          aria-describedby={kindId}
+          className="entry-button filename"
+          title={f.display}
           onClick={() => selectFileEntry(f, state)}
         >
           {multi && (checked ? <SquareCheck /> : <Square />)}
-          <Tile file={f} grid={grid} trash={trash} />{" "}
-          <b>
-            {fileBadges(f)}
-            {f.display}
-          </b>
+          <EntryIcon entry={f} grid={grid} trash={trash} />
+          <FileName name={name} />
         </button>
         <Location parent={f.folderId} state={state} />
       </div>
@@ -286,6 +263,7 @@ function FileRow({
       {trash ? (
         <button
           title="복원"
+          aria-describedby={nameId}
           disabled={busy}
           onClick={() => restoreFile(f, state)}
         >

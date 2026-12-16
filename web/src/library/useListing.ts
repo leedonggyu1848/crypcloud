@@ -67,6 +67,7 @@ export function useBrowse(
 
 export type Listing = Omit<ReturnType<typeof useBrowse>, "names"> & {
   sorting: boolean;
+  filtered: boolean;
   search: string;
   query: (text: string) => void;
   resetFilters: () => void;
@@ -78,6 +79,7 @@ export function useDefaultListing(request: ListingRequest): Listing {
   return {
     ...listing,
     sorting: false,
+    filtered: false,
     search: "",
     query: () => {},
     resetFilters: () => {},

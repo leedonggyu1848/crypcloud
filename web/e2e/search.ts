@@ -77,6 +77,7 @@ export async function verifyVaultSearch(
 ) {
   const encrypted = await verifyRename(page, initial);
   const { route, requests } = await mockPages(page, snapshot, encrypted);
+  await page.getByRole("button", { name: "정렬 및 필터" }).click();
   const scope = page.getByLabel("검색 범위");
   const search = page.getByPlaceholder("전체 저장소 검색");
   await scope.selectOption("vault");
@@ -92,7 +93,6 @@ export async function verifyVaultSearch(
   await search.fill("SECRET.txt");
   const path = page.locator("article .location");
   await expect(path).toHaveText("내 저장소 / Trips / Photos");
-  await page.getByRole("button", { name: "파일 필터" }).click();
   await page.getByRole("combobox", { name: "유형" }).selectOption("document");
   await page.getByRole("combobox", { name: "보호" }).selectOption("ENCRYPTED");
   await page.getByLabel("최소 크기 (B)").fill(String(originalBytes));
@@ -101,7 +101,10 @@ export async function verifyVaultSearch(
   await page.getByLabel("수정 종료일").fill("2099-12-31");
   await expect(path).toBeVisible();
   await page.getByLabel("최대 크기 (B)").fill("0");
-  await expect(page.getByText("검색 결과가 없습니다.")).toBeVisible();
+  await expect(page.getByLabel("최대 크기 (B)")).toHaveAccessibleDescription(
+    /최소 크기 이상/,
+  );
+  await expect(path).toHaveText("내 저장소 / Trips / Photos");
   await page.getByText("필터 초기화").click();
   await path.click();
   await expect(scope).toHaveValue("folder");
@@ -128,13 +131,14 @@ export async function verifyVaultSearch(
 
 export async function verifyPageSort(page: Page) {
   await page.reload();
+  await page.getByRole("button", { name: "정렬 및 필터" }).click();
   const sort = page.getByLabel("정렬 기준");
   await sort.selectOption("size");
   const first = page.locator(".filename").first();
   await expect(first).toHaveText("row-404.txt");
   await sort.selectOption("name");
   await expect(first).toHaveText("row-404.txt");
-  await page.getByText("내림차순 ↓").click();
+  await page.getByRole("button", { name: "내림차순" }).click();
   await expect(first).toHaveText("row-0.txt");
   await sort.selectOption("modified");
   await expect(first).toHaveText("row-404.txt");

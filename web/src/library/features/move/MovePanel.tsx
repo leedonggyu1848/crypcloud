@@ -91,7 +91,13 @@ export function MovePanel({
     >
       <label>
         대상 폴더
-        <select name="destination" required disabled={busy} defaultValue="">
+        <select
+          data-initial-focus="true"
+          name="destination"
+          required
+          disabled={busy}
+          defaultValue=""
+        >
           <option value="" disabled>
             폴더 선택
           </option>

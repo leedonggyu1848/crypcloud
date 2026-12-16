@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { verifyAacCopy } from "./audioPackets.ts";
 import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -49,7 +50,7 @@ export async function setup(page: Page, preferCopies = true) {
   const key = keySchema.parse(JSON.parse(buffer.toString()));
   if (key.format !== 1) throw Error("Expected ephemeral test key");
   if (preferCopies) {
-    await click("동영상 설정");
+    await accountAction(page, "동영상 설정");
     await page.getByLabel("기본 재생 화질").selectOption("auto");
     await page.keyboard.press("Escape");
   }

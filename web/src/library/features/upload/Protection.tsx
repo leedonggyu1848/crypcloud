@@ -1,6 +1,6 @@
 import { selectedPlans } from "./generateCopies";
 import type { UploadRow } from "./uploads";
-import { Info, Lock, LockOpen } from "lucide-react";
+import { Info, Lock, LockOpen, X } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
 import { isVideo } from "./useVideoPlans";
@@ -13,6 +13,7 @@ export type ProtectionProps = {
   options?: VideoOptions;
   offer: boolean;
   multiple?: boolean;
+  remove?: () => void;
   change: (
     patch: Partial<
       Pick<
@@ -22,9 +23,9 @@ export type ProtectionProps = {
     >,
   ) => void;
 };
-export function ProtectionRow(props: ProtectionProps) {
+function ProtectionRow(props: ProtectionProps) {
   const { row, busy, change, offer } = props;
-  const { file: f, secure, status, resumable } = row;
+  const { file: f, secure, status } = row;
   return (
     <div className="upload-row">
       <span>
@@ -50,7 +51,16 @@ export function ProtectionRow(props: ProtectionProps) {
         <option value="secure">암호화</option>
         <option value="plain">비암호화</option>
       </select>
-      <ResumeInfo resumable={resumable} />
+      {props.remove && (
+        <button
+          title="목록에서 제외"
+          aria-label={displayName(f) + " 목록에서 제외"}
+          disabled={busy}
+          onClick={props.remove}
+        >
+          <X />
+        </button>
+      )}
       {offer && <CopyDetails {...props} />}
     </div>
   );
@@ -60,12 +70,13 @@ export function Protection({
   plans,
   uploads,
   setUploads,
+  remove,
   busy,
   stream,
   enableStream,
 }: Pick<
   UploadState,
-  "uploads" | "setUploads" | "busy" | "stream" | "enableStream"
+  "uploads" | "setUploads" | "remove" | "busy" | "stream" | "enableStream"
 > & { plans?: Map<File, VideoOptions> }) {
   const offer = (file: File, status: string) =>
     stream && status !== "저장 완료" && isVideo(file);
@@ -84,9 +95,10 @@ export function Protection({
           options={plans?.get(row.file)}
           offer={offer(row.file, row.status)}
           multiple={uploads.length > 1}
+          remove={() => remove(i)}
           change={(patch) =>
-            setUploads(
-              uploads.map((entry, j) =>
+            setUploads((current) =>
+              current.map((entry, j) =>
                 i === j ? { ...entry, ...patch } : entry,
               ),
             )
@@ -104,11 +116,6 @@ export function Protection({
           )}
         </div>
       )}
-      {uploads.some((row) => !row.secure) && (
-        <p className="warning">
-          서버에서 비암호화 파일의 이름과 내용을 볼 수 있습니다.
-        </p>
-      )}
     </>
   );
 }
@@ -124,9 +131,21 @@ function estimate(uploads: UploadRow[], plans?: Map<File, VideoOptions>) {
   }, 0);
 }
 
-function ResumeInfo({ resumable }: { resumable?: boolean }) {
-  if (!resumable) return null;
-  return <small>다시 올리면 이어서 전송됩니다.</small>;
+export function UploadResult({ row }: { row: UploadRow }) {
+  const { file, status, secure, resumable } = row;
+  return (
+    <li className="upload-row">
+      {displayName(file)}
+      <small>
+        <span className={status === "실패" ? "danger" : undefined}>
+          {status}
+        </span>
+        {" · "}
+        {secure ? "암호화" : "비암호화"} · {size(file.size)}
+      </small>
+      {resumable && <small>다시 올리면 이어서 전송됩니다.</small>}
+    </li>
+  );
 }
 
 function displayName(file: File) {

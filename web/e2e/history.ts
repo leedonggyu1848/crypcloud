@@ -2,6 +2,21 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { snapshotSchema } from "../src/api/schemas.ts";
+async function changeProtection(
+  page: Page,
+  click: () => Promise<void>,
+  mode: string,
+) {
+  const [message] = await Promise.all([
+    page.waitForEvent("dialog").then(async (dialog) => {
+      await dialog.accept();
+      return dialog.message();
+    }),
+    click(),
+  ]);
+  expect(message).toContain("\n" + mode + "로 전환");
+  expect(message).toContain("파일명");
+}
 export async function verifyHistory(
   page: Page,
   click: (name: string) => Promise<void>,
@@ -34,8 +49,7 @@ export async function verifyHistory(
     buffer: Buffer.from("new plain content"),
   });
   await page.locator(".upload-row select").selectOption("plain");
-  page.once("dialog", (d) => d.accept());
-  await click("교체");
+  await changeProtection(page, () => click("교체"), "비암호화");
   await expect(page.getByLabel("업로드 진행률")).toBeHidden();
   await expect(
     page.getByRole("button", { name: "changed.txt", exact: true }),
@@ -50,8 +64,11 @@ export async function verifyHistory(
   ] as const) {
     await click(name);
     await page.getByText("이전 버전", { exact: true }).click();
-    page.once("dialog", (d) => d.accept());
-    await click("버전 복원");
+    await changeProtection(
+      page,
+      () => click("버전 복원"),
+      next === "secret.txt" ? "암호화" : "비암호화",
+    );
     await click(next);
     const restored = await current();
     expect(restored.version).toBe(
@@ -138,7 +155,7 @@ async function raceTabs(page: Page) {
       .getByRole("button", { name, exact: true })
       .click();
     await loser.getByText("이전 버전", { exact: true }).click();
-    await expect(loser.getByText(/17 B · 일반/)).toBeVisible();
+    await expect(loser.getByText(/17 B · 비암호화/)).toBeVisible();
     loser.once("dialog", (dialog) => dialog.accept());
     const retry = loser.waitForResponse((response) =>
       response.url().includes("/restore?revision="),

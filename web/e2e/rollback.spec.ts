@@ -201,6 +201,7 @@ test("prior search results are display-only after an unsuccessful refresh", asyn
   page,
 }) => {
   const { click, server } = await uploaded(page);
+  await click("정렬 및 필터");
   await page.getByLabel("검색 범위").selectOption("vault");
   await expect(page.locator("article .location")).toBeVisible();
   await page.route(

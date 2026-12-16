@@ -10,6 +10,8 @@ export default defineConfig({
         "src/library/library.ts",
         "src/library/sections.ts",
         "src/library/features/search/search.ts",
+        "src/admin/dates.ts",
+        "src/shared/size.ts",
         "src/shared/highWater.ts",
         "src/library/features/move/move.ts",
         "src/library/features/search/sort.ts",

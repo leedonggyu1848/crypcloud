@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState } from "react";
+import { FileText, Pencil } from "lucide-react";
 import { ActionSlot } from "./ActionSlot";
 import { textFormat } from "./textFormat";
 import { TextContent } from "./TextContent";
-import { TEXT_LIMIT } from "../transfer/restore";
 import type { WorkspaceState } from "./useWorkspace";
 import type { TextSource } from "./text/encoding";
 import type { View } from "./library";
@@ -15,6 +15,7 @@ type PreviewState = Pick<
   WorkspaceState,
   | "item"
   | "preview"
+  | "editPreview"
   | "enqueue"
   | "guard"
   | "close"
@@ -26,13 +27,6 @@ type PreviewState = Pick<
   | "busy"
 >;
 
-function readOnlyReason(source: TextSource, truncated: boolean) {
-  return truncated
-    ? `원본이 더 길어 앞부분만 표시합니다. ${TEXT_LIMIT.toLocaleString()}바이트까지 편집할 수 있습니다.`
-    : source.encoding === "unknown" || source.text.includes("\0")
-      ? "지원하지 않는 인코딩이거나 바이너리 데이터가 있어 읽기만 가능합니다."
-      : null;
-}
 function TextPreview({
   state,
   item,
@@ -42,10 +36,14 @@ function TextPreview({
   item: View;
   source: TextSource;
 }) {
-  const { mime, truncated = false, edit } = state.preview!;
+  const {
+    mime,
+    truncated = false,
+    edit,
+    readOnlyReason: reason,
+  } = state.preview!;
   const format = textFormat(item.display, mime);
   const [visible, reveal] = useState(!source.ambiguous);
-  const [editing, start] = useState(!!edit);
   if (!visible)
     return (
       <>
@@ -56,8 +54,7 @@ function TextPreview({
         <button onClick={() => reveal(true)}>텍스트로 열기</button>
       </>
     );
-  const reason = readOnlyReason(source, truncated);
-  if (editing && !reason && filePanel)
+  if (edit && !reason && filePanel)
     return (
       <Suspense fallback="편집기 준비 중…">
         <TextEditor
@@ -71,11 +68,16 @@ function TextPreview({
     );
   return (
     <>
-      {reason ? (
-        <p>{reason}</p>
-      ) : (
-        filePanel && <button onClick={() => start(true)}>편집</button>
-      )}
+      <div className="flex preview-name">
+        <FileText />
+        <strong>{item.display}</strong>
+        {!reason && filePanel && (
+          <button title="편집" onClick={state.editPreview}>
+            <Pencil />
+          </button>
+        )}
+      </div>
+      {reason && <p>{reason}</p>}
       <TextContent text={source.text} format={format} truncated={truncated} />
     </>
   );

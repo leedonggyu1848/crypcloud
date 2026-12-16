@@ -1,3 +1,4 @@
+import { accountAction, manageCopies } from "./workspace.ts";
 import {
   test,
   expect,
@@ -60,7 +61,7 @@ test("large originals stream without copies and encrypted copies can be added la
       .toBeGreaterThan(1);
   await verifyReads(page, info, clip, click, video, ready);
   await click("secure.mp4");
-  await page.getByText("더보기", { exact: true }).click();
+  await manageCopies(page);
   await click("사본 추가 생성");
   await page.getByRole("checkbox", { name: /기본 MP4/ }).check();
   await generateSelected(page);
@@ -180,7 +181,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
 }, info) => {
   test.setTimeout(120000);
   const { click } = await setup(page, false);
-  await click("동영상 설정");
+  await accountAction(page, "동영상 설정");
   await page.getByLabel("업로드 시 MP4 사본 자동 생성").check();
   await page.getByLabel("기본 재생 화질").selectOption("360");
   await page.keyboard.press("Escape");
@@ -200,7 +201,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await expect(page.getByLabel("화질", { exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await click("one.mp4");
-  await page.getByText("더보기", { exact: true }).click();
+  await manageCopies(page);
   await click("사본 추가 생성");
   await page.getByRole("checkbox", { name: /360p/ }).check();
   await generateSelected(page);
@@ -214,7 +215,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
     .toBe(360);
   await page.keyboard.press("Escape");
   await click("one.mp4");
-  await page.getByText("더보기", { exact: true }).click();
+  await manageCopies(page);
   page.once("dialog", (d) => d.accept());
   await click("모든 사본 삭제");
   await closed();
@@ -254,7 +255,7 @@ test("encrypted AAC copy controls fit a narrow dialog and stay usable after uplo
     timeout: 45000,
   });
   await click("audio.mp4");
-  await page.getByText("더보기", { exact: true }).click();
+  await manageCopies(page);
   await click("사본 추가 생성");
   const create = page.getByRole("checkbox", { name: /720p/ });
   await expect(create).toBeEnabled({ timeout: 20000 });

@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -109,7 +110,7 @@ test("remember only the verified file location and ask again for the key passwor
   await page.check("[name=protect]");
   await press(page, "만들기");
   await expect(page.locator(".dirs")).toContainText("private-name");
-  await page.getByTitle("로그아웃").click();
+  await accountAction(page, "로그아웃");
   await login();
   await expect(password(page)).toHaveValue("");
   await press(page, useSaved);

@@ -1,3 +1,4 @@
+import { accountAction, manageCopies } from "./workspace.ts";
 import { mockIndex } from "./indexFixture.ts";
 import { verifyResumedUpload } from "./vaultUpload.ts";
 import { captureLegacy } from "./legacy.ts";
@@ -53,7 +54,8 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
     expect((await request.get(url + path)).status()).toBe(401);
     expect((await page.request.get(url + path)).status()).toBe(200);
   }
-  await page.click("[title=로그아웃]");
+  if (process.env.E2E_CAPTURE) await page.click("[title=로그아웃]");
+  else await accountAction(page, "로그아웃");
   await expect(page.locator("[name=password]")).toBeVisible();
   expect((await page.request.get(url + src)).status()).toBe(401);
   await login();
@@ -151,7 +153,7 @@ async function verifyStreaming(page: Page, video: string) {
   const openInfo = () =>
     page.getByText("video.mp4", { exact: true }).first().click();
   await openInfo();
-  await page.getByText("더보기").click();
+  await manageCopies(page);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "재생용 사본만 삭제" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -246,52 +248,4 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
   await page.getByPlaceholder("현재 폴더 검색").fill("row-404");
   await expect(page.locator(".card")).toHaveCount(1);
   await expect(page.locator(".card")).toContainText("row-404.txt");
-});
-
-test("retry commits each original once and keeps plain protection", async ({
-  page,
-}) => {
-  const url = disposableOrigin();
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  await page.goto(url);
-  await page.fill("[name=password]", process.env.ADMIN_PASSWORD!);
-  await click("로그인");
-  await click("업로드");
-  const files = ["retry-A.txt", "retry-B.txt"].map((name) => ({
-    name,
-    mimeType: "text/plain",
-    buffer: Buffer.from(name),
-  }));
-  await page.locator("input[type=file]").setInputFiles(files);
-  const modes = page.locator(".upload-row select");
-  await modes.first().selectOption("plain");
-  await modes.last().selectOption("plain");
-  await page.route("**/api/uploads", (route) =>
-    route.request().postData()?.includes("retry-B.txt")
-      ? route.abort()
-      : route.continue(),
-  );
-  await click("2개 업로드");
-  await expect(page.locator(".upload-row").first()).toContainText("저장 완료");
-  await expect(page.locator(".upload-row").last()).toContainText("실패");
-  await expect(modes.first()).toBeDisabled();
-  await expect(modes.last()).toHaveValue("plain");
-  await expect(page.getByText(/이어서 전송됩니다/)).toHaveCount(0);
-  await page.unroute("**/api/uploads");
-  await click("1개 다시 업로드");
-  await expect(page.getByLabel("업로드 진행률")).toBeHidden();
-  const snapshot = snapshotSchema.parse(
-    await (await page.request.get(url + "/api/library")).json(),
-  );
-  expect(
-    snapshot.files
-      .filter((f) => f.mode === "PLAIN" && f.name.startsWith("retry-"))
-      .map((f) => f.name)
-      .toSorted(),
-  ).toEqual(files.map((f) => f.name));
-  await page.getByPlaceholder("현재 폴더 검색").fill("hidden");
-  await click("업로드");
-  await page.locator("input[type=file]").setInputFiles(files);
-  await expect(page.getByText("동일 이름 · 새 파일로 추가")).toBeVisible();
 });

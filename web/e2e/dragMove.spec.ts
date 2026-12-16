@@ -6,17 +6,17 @@ import type { Item } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 async function fixture(
   page: Page,
-  { extra = 0, trash = false, locked = false } = {},
+  { extra = 0, trash = false, locked = false, folderCount = 1 } = {},
 ) {
   const vaultId = crypto.randomUUID(),
     accountId = crypto.randomUUID();
-  const folder = {
+  const folders = Array.from({ length: folderCount }, (_, i) => ({
     id: crypto.randomUUID(),
-    name: "대상",
+    name: i ? "폴더 " + i : "대상",
     parentId: null,
     revision: 1,
     trashed: trash,
-  };
+  }));
   const files: Item[] = [
     "one.txt",
     "two.txt",
@@ -46,13 +46,13 @@ async function fixture(
         json: { username: "demo", accountId, csrf: "mock" },
       });
     if (pathname === "/api/search-index")
-      return route.fulfill({ json: indexFixture(vaultId, [folder]) });
+      return route.fulfill({ json: indexFixture(vaultId, folders) });
     if (pathname === "/api/library")
       return route.fulfill({
         json: {
           vaultId,
           keyCheck: null,
-          folders: [folder],
+          folders,
           files: files.filter(
             (file) => file.folderId === searchParams.get("folder"),
           ),
@@ -177,14 +177,23 @@ test("grid gaps start selection in just the intersected column", async ({
   await page.setViewportSize({ width: 1280, height: 1100 });
   await fixture(page, { extra: 3 });
   await page.getByTitle("격자 보기").click();
+  const folder = await bounds(page, ".dirs .card");
   const second = await bounds(page, ".card", 1);
+  expect(second.y).toBeCloseTo(folder.y, 0);
+  expect(second.x).toBeGreaterThan(folder.x);
+  expect(second.height).toBeCloseTo(folder.height, 0);
+  await expect(page.locator(".card").nth(1)).toHaveAttribute(
+    "data-drag-file",
+    /.+/,
+  );
   const fifth = await bounds(page, ".card", 4);
   await page.mouse.move(second.x - 5, second.y + 15);
   await page.mouse.down();
   await page.mouse.move(fifth.x + 15, fifth.y + 30);
   await page.mouse.up();
   await expect(page.locator(".filename[aria-pressed=true]")).toHaveCount(2);
-  for (const index of [1, 4])
+  // The folder occupies the first cell, followed by the files.
+  for (const index of [0, 3])
     await expect(page.locator(".filename").nth(index)).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -258,4 +267,28 @@ test("empty-space context menu and touch long-press remain available", async ({
   });
   await expect(menu).toBeVisible();
   await expect(page.getByLabel("전체 선택")).toBeHidden();
+});
+
+test("large folders and files share the same virtual rows in both layouts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 730 });
+  await fixture(page, { folderCount: 81 });
+  const dirs = page.locator("[data-kind=folder]");
+  const files = page.locator("[data-drag-file]");
+  for (const layout of ["목록", "격자"]) {
+    if (layout === "격자") await page.getByTitle("격자 보기").click();
+    await expect(dirs.first()).toBeInViewport();
+    await expect(files).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(files.last()).toBeInViewport();
+    await expect(files).toHaveCount(3);
+    const lastFolder = await dirs.last().boundingBox();
+    const firstFile = await files.first().boundingBox();
+    expect(firstFile!.height).toBeCloseTo(lastFolder!.height, 0);
+    if (layout === "격자") expect(firstFile!.y).toBeCloseTo(lastFolder!.y, 0);
+    else
+      expect(firstFile!.y).toBeCloseTo(lastFolder!.y + lastFolder!.height, 0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
 });

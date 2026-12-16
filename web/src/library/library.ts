@@ -1,9 +1,20 @@
+import { size } from "../shared/size";
 import { nameKey } from "./names";
 import { unknownName } from "./folderNames";
 import type { nameIndex } from "./nameIndex";
 import { create } from "zustand";
 import { allFiles, trashSection, type Section } from "./sections";
 import type { Library, Folder, Item } from "../api/schemas";
+export { size };
+
+export function originalNameNotice(current: Item["mode"], next: Item["mode"]) {
+  if (current === next) return "";
+  const protection = next === "ENCRYPTED" ? "암호화" : "비암호화";
+  return (
+    "\n" + protection + "로 전환되며 해당 원본을 올릴 때의 파일명을 사용합니다."
+  );
+}
+
 export const useLayout = create<{ compact: boolean; grid: boolean }>(() => ({
   compact: false,
   grid: false,
@@ -13,17 +24,6 @@ export function infoLocked(file: Item) {
 }
 export function fileSize(file: Item) {
   return infoLocked(file) ? "크기 잠김" : size(file.size);
-}
-export function size(bytes: number) {
-  const scale = Math.min(
-    4,
-    Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024)),
-  );
-  return (
-    +(bytes / 1024 ** scale).toFixed(1) +
-    " " +
-    ["B", "KiB", "MiB", "GiB", "TiB"][scale]
-  );
 }
 export const panelTitles = {
   keys: "키 관리",
@@ -36,6 +36,10 @@ export const panelTitles = {
 export type ExtensionId = `feature:${string}`;
 export type Panel = keyof typeof panelTitles | ExtensionId;
 export type View = Item & { display: string };
+
+export function entryNameId(entry: View | Folder) {
+  return ("mode" in entry ? "file-name-" : "folder-name-") + entry.id;
+}
 
 export function folderTrail(tree: Map<string, Folder>, current: string) {
   if (!current) return [];

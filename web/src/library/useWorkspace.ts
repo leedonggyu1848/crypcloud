@@ -124,7 +124,7 @@ function useDialog() {
     resume(panel);
     show("keys");
   }
-  function resumeAfterUnlock() {
+  function resumeDialog() {
     if (resumePanel) show(resumePanel);
     resume(undefined);
   }
@@ -143,7 +143,7 @@ function useDialog() {
     reset,
     resumePanel,
     requestKeys,
-    resumeAfterUnlock,
+    resumeDialog,
   };
 }
 

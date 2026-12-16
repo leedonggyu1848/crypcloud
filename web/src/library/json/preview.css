@@ -16,14 +16,21 @@
 .json-tools button,
 .json-tools select {
   width: auto;
+  max-width: 100%;
+  min-height: 38px;
   padding: 6px 9px;
 }
 
 .json-tools code {
-  flex: 1 1 12ch;
+  flex: 1;
+  min-width: 0;
   overflow: auto;
   white-space: nowrap;
   color: var(--mint);
+}
+
+.json-tools output:not(:empty) {
+  flex-basis: 100%;
 }
 
 .json-tree {
@@ -33,7 +40,7 @@
   padding: 10px 12px 10px 32px;
   font-family: ui-monospace, monospace;
   overflow: auto;
-  max-height: 48dvh;
+  max-height: clamp(120px, 92dvh - 280px, 48dvh);
 }
 
 .json-line {

@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { visibleRows, foldAt, pathOf, type Row } from "./rows";
 
 type Props = {
@@ -87,24 +87,52 @@ function Selection({ path, value }: { path: string; value: string }) {
   }
   return (
     <div className="flex json-tools">
-      <code>{path}</code>
-      <button onClick={() => copy(path)}>경로 복사</button>
+      <code title={path}>{path}</code>
+      <button title="경로 복사" onClick={() => copy(path)}>
+        <Copy />
+      </button>
       <button onClick={() => copy(value)}>값 복사</button>
       <output>{message}</output>
     </div>
   );
 }
 
-export function JsonTree(props: Props) {
-  const { text, rows } = props;
-  const [selected, select] = useState(0);
-  const [folded, fold] = useState(new Set<number>());
-  const [start, setStart] = useState(0);
-  const indices = useMemo(() => visibleRows(rows, folded), [rows, folded]);
+type Fold = (folded: Set<number>) => void;
+
+export function FoldMenu({ rows, fold }: { rows: Row[]; fold: Fold }) {
   const maxDepth = useMemo(
     () => rows.reduce((max, r) => Math.max(max, r.depth), 0),
     [rows],
   );
+  if (!maxDepth) return null;
+  return (
+    <select
+      aria-label="펼칠 깊이"
+      value=""
+      onChange={(e) => {
+        const depth = e.target.value;
+        fold(depth === "all" ? new Set() : foldAt(rows, Number(depth)));
+      }}
+    >
+      <option value="" disabled>
+        펼칠 깊이
+      </option>
+      <option value="0">모두 접기</option>
+      <option value="all">모두 펼치기</option>
+      {Array.from({ length: maxDepth }, (_, i) => (
+        <option key={i} value={i + 1}>
+          {i + 1}단계 펼치기
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function JsonTree(props: Props & { folded: Set<number>; fold: Fold }) {
+  const { text, rows, folded, fold } = props;
+  const [selected, select] = useState(0);
+  const [start, setStart] = useState(0);
+  const indices = useMemo(() => visibleRows(rows, folded), [rows, folded]);
   const first = Math.max(0, Math.min(start, indices.length - 100));
   const last = Math.min(first + 100, indices.length);
   const chosen = rows[selected]!;
@@ -116,26 +144,6 @@ export function JsonTree(props: Props) {
 
   return (
     <>
-      <div className="flex json-tools">
-        <button onClick={() => fold(foldAt(rows, 0))}>모두 접기</button>
-        <button onClick={() => fold(new Set())}>모두 펼치기</button>
-        {maxDepth > 0 && (
-          <select
-            aria-label="펼칠 깊이"
-            value=""
-            onChange={(e) => fold(foldAt(rows, Number(e.target.value)))}
-          >
-            <option value="" disabled>
-              깊이 선택
-            </option>
-            {Array.from({ length: maxDepth }, (_, i) => (
-              <option key={i} value={i + 1}>
-                {i + 1}단계 펼치기
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
       <div
         className="json-tree"
         onScroll={(e) =>
@@ -151,7 +159,9 @@ export function JsonTree(props: Props) {
           {indices.slice(first, last).map((index) => (
             <Line
               key={index}
-              {...props}
+              text={text}
+              rows={rows}
+              showError={props.showError}
               index={index}
               collapsed={folded.has(index)}
               selected={selected === index}

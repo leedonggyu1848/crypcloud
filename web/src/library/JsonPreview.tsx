@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CodePreview } from "./CodePreview";
-import { JsonTree } from "./json/JsonTree";
+import { FoldMenu, JsonTree } from "./json/JsonTree";
 import type { Row } from "./json/rows";
 import "./json/preview.css";
 
@@ -8,6 +8,7 @@ type Props = { text: string; format: string; truncated: boolean };
 
 function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
   const [raw, setRaw] = useState(false);
+  const [folded, fold] = useState(new Set<number>());
   const [location, setLocation] = useState<{ line: number }>();
   const error =
     rows.length === 1 && rows[0]!.kind === "Error" ? rows[0] : undefined;
@@ -23,12 +24,10 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
         </button>
       ) : (
         <div className="flex json-tools">
-          <button aria-pressed={!raw} onClick={() => setRaw(false)}>
-            정렬 보기
+          <button onClick={() => setRaw(!raw)}>
+            {raw ? "정렬 보기" : "원문 보기"}
           </button>
-          <button aria-pressed={raw} onClick={() => setRaw(true)}>
-            원문 보기
-          </button>
+          {!raw && <FoldMenu rows={rows} fold={fold} />}
           {rows.some((row) => row.duplicate) && (
             <small className="json-warning">중복 키가 있습니다.</small>
           )}
@@ -37,7 +36,13 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
       {raw || error ? (
         <CodePreview {...props} jump={location} />
       ) : (
-        <JsonTree rows={rows} text={props.text} showError={showError} />
+        <JsonTree
+          rows={rows}
+          text={props.text}
+          showError={showError}
+          folded={folded}
+          fold={fold}
+        />
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { playDash } from "./workspace.ts";
 import { verifyRename } from "./display.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -122,7 +123,7 @@ async function verifyLegacyRestore(page: Page, origin: string, renamed: Item) {
 }
 async function verifyLegacyDash(page: Page) {
   await page.getByText("video.mp4", { exact: true }).first().click();
-  await page.getByRole("button", { name: "MPEG-DASH", exact: true }).click();
+  await playDash(page);
   await expect(page.locator('[data-transport="DASH"]')).toBeVisible();
   const video = page.locator(".video-player > video");
   await expect

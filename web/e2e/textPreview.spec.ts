@@ -154,3 +154,27 @@ test("highlights code and CSV with 1-based data-line attributes, copy-free gutte
   await expect(page.locator(".code-view .tok-col-1").first()).toBeVisible();
   await expect(page.locator(".code-view .tok-col-2").first()).toBeVisible();
 });
+
+test("mobile Markdown starts with the document and keeps navigation available", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 670 });
+  await prepare(page);
+  await uploadAndPreview(
+    page,
+    "notes.md",
+    "text/markdown",
+    "# 회의록\n\n## 안건\n\n확인할 내용",
+  );
+  const toc = page.getByRole("navigation", { name: "목차" });
+  const section = toc.getByRole("button", { name: "안건" });
+  await expect(toc).toBeVisible();
+  await expect(section).toBeHidden();
+  await expect(page.getByRole("heading", { name: "회의록" })).toBeInViewport();
+  await toc.locator("summary").click();
+  await expect(section).toBeVisible();
+  await section.click();
+  await page.getByRole("button", { name: "원문 보기" }).click();
+  await page.getByRole("button", { name: "서식 보기" }).click();
+  await expect(toc).toBeVisible();
+});

@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { size } from "../shared/size";
+import { rangeProblem, timestamp } from "./dates";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Pagination } from "./Pagination";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   account,
@@ -18,6 +22,20 @@ type Props = {
   open: (id: string) => void;
   overview: boolean;
 };
+const sorts = [
+  ["USED", "사용량 상위"],
+  ["RATIO", "한도 임박"],
+  ["RECENT", "최근 로그인"],
+  ["UPLOADS", "업로드 건수"],
+  ["LOGIN", "아이디"],
+] as const;
+
+function focusAccount(id: string, fallback: HTMLInputElement | null) {
+  // A delayed list must not override a focus move made while it was loading.
+  if (document.activeElement !== document.body) return;
+  (document.getElementById("account-" + id) ?? fallback)?.focus();
+}
+
 export default function Accounts({ range, id, self, open, overview }: Props) {
   const [search, find] = useState("");
   const [status, filter] = useState<AccountsStatus>();
@@ -27,21 +45,28 @@ export default function Accounts({ range, id, self, open, overview }: Props) {
   const { data, isError } = useQuery({
     queryKey: ["admin", "accounts", params],
     queryFn: ({ signal }) => accounts(params, { signal }),
-    enabled: !id,
+    enabled: !id && !rangeProblem(range),
   });
-  if (id) return <Detail id={id} self={self} close={() => open("")} />;
-  const sorts = [
-    ["USED", "사용량 상위"],
-    ["RATIO", "한도 임박"],
-    ["RECENT", "최근 로그인"],
-    ["UPLOADS", "업로드 건수"],
-    ["LOGIN", "아이디"],
-  ] as const;
+  const returnTo = useRef("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  function backToList() {
+    returnTo.current = id;
+    open("");
+  }
+  useLayoutEffect(() => {
+    if (id || !returnTo.current || (!data && !isError)) return;
+    focusAccount(returnTo.current, searchInput.current);
+    returnTo.current = "";
+  }, [id, data, isError]);
+  if (id) return <Detail id={id} self={self} close={backToList} />;
+  if (rangeProblem(range)) return null;
   return (
     <section>
-      <h2>계정별 사용량</h2>
-      <div className="tools">
+      <h2 tabIndex={-1}>계정별 사용량</h2>
+      <div className="tools account-filters">
         <input
+          ref={searchInput}
+          type="search"
           aria-label="아이디 검색"
           placeholder="아이디 검색"
           value={search}
@@ -65,33 +90,28 @@ export default function Accounts({ range, id, self, open, overview }: Props) {
           <option value="ACTIVE">정상</option>
           <option value="SUSPENDED">정지</option>
         </select>
-        {sorts.map(([key, label]) => (
-          <button
-            key={key}
-            aria-pressed={sort === key}
-            onClick={() => {
-              order(key);
-              set(0);
-            }}
-          >
-            {label}
-          </button>
-        ))}
+        <select
+          aria-label="계정 정렬"
+          value={sort}
+          onChange={(event) => {
+            const next = sorts.find(([value]) => value === event.target.value);
+            if (next) order(next[0]);
+            set(0);
+          }}
+        >
+          {sorts.map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
       {isError ? (
         <p role="alert">계정 조회 실패 · 새로고침하세요.</p>
       ) : (
-        <Rows rows={data} open={open} />
+        <Rows key={page} rows={data} open={open} />
       )}
-      <div className="tools">
-        <button disabled={!page} onClick={() => set(page - 1)}>
-          이전
-        </button>
-        {page + 1}
-        <button disabled={data?.length !== 25} onClick={() => set(page + 1)}>
-          다음
-        </button>
-      </div>
+      <Pagination page={page} count={data?.length} change={set} />
     </section>
   );
 }
@@ -105,16 +125,16 @@ function Rows({
   if (!rows) return <p>계정 불러오는 중…</p>;
   if (!rows.length) return <p>계정이 없습니다.</p>;
   return (
-    <div className="scroll">
-      <table>
+    <div className="scroll account-list">
+      <table aria-label="계정별 사용량">
         <thead>
           <tr>
             {[
               "아이디",
               "상태",
-              "사용량 / 한도 B",
+              "사용량 / 한도",
               "사용률",
-              "최근 로그인",
+              "최근 로그인 (UTC)",
               "원본 완료",
             ].map((label) => (
               <th key={label}>{label}</th>
@@ -125,19 +145,26 @@ function Rows({
           {rows.map((r) => (
             <tr key={r.id}>
               <td>
-                <button onClick={() => open(r.id!)}>{r.loginId}</button>
-              </td>
-              <td>{r.status}</td>
-              <td>
-                {r.used} / {r.capacity}
+                <button id={"account-" + r.id} onClick={() => open(r.id!)}>
+                  {r.loginId}
+                </button>
               </td>
               <td>
+                <Status status={r.status} />
+              </td>
+              <td
+                data-label="사용량 / 한도"
+                title={r.used + " / " + r.capacity + " B"}
+              >
+                {size(r.used!)} / {size(r.capacity!)}
+              </td>
+              <td data-label="사용률">
                 {r.capacity
                   ? ((100 * r.used!) / r.capacity).toFixed(1) + "%"
                   : "—"}
               </td>
-              <td>{r.lastLoginAt ?? "—"}</td>
-              <td>{r.uploads}</td>
+              <td data-label="최근 로그인 (UTC)">{timestamp(r.lastLoginAt)}</td>
+              <td data-label="원본 완료">{r.uploads}건</td>
             </tr>
           ))}
         </tbody>
@@ -145,15 +172,31 @@ function Rows({
     </div>
   );
 }
-function Detail({
-  id,
-  self,
-  close,
-}: {
-  id: string;
-  self: string;
-  close: () => void;
-}) {
+function Status({ status }: { status: Row["status"] }) {
+  return (
+    <span className={status === "ACTIVE" ? "badge" : "badge suspended"}>
+      {status === "ACTIVE" ? "정상" : "정지"}
+    </span>
+  );
+}
+
+type DetailProps = Pick<Props, "id" | "self"> & { close: () => void };
+function Detail({ id, self, close }: DetailProps) {
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    back.current?.focus();
+  }, []);
+  return (
+    <section>
+      <button ref={back} onClick={close}>
+        <ArrowLeft />
+        계정 목록
+      </button>
+      <AccountForm id={id} self={self} />
+    </section>
+  );
+}
+function AccountForm({ id, self }: Pick<Props, "id" | "self">) {
   const { r, isError, busy, message, save, reason, set } =
     useAccountActions(id);
   if (isError) return <p role="alert">계정 조회 실패 · 새로고침하세요.</p>;
@@ -161,18 +204,21 @@ function Detail({
   const suspended = r.status === "SUSPENDED";
   const action = suspended ? "재활성화" : "정지";
   return (
-    <section>
-      <button onClick={close}>계정 목록</button>
-      <h2>
-        {r.loginId} · {r.status}
+    <>
+      <h2 className="account-title">
+        {r.loginId} <Status status={r.status} />
       </h2>
       <p>
-        가입 {r.createdAt} · 최근 로그인 {r.lastLoginAt ?? "—"} · {r.used} /{" "}
-        {r.capacity} B
+        가입 {timestamp(r.createdAt)} · 최근 로그인 {timestamp(r.lastLoginAt)}{" "}
+        (UTC)
+      </p>
+      <p>
+        사용량 {size(r.used!)} / {size(r.capacity!)}
       </p>
       <label>
-        조치 사유
+        조치 사유 (필수)
         <input
+          required
           maxLength={240}
           placeholder="비밀번호, 키, 파일명 제외"
           value={reason}
@@ -190,7 +236,7 @@ function Detail({
           }}
         >
           <label>
-            한도 B
+            한도 (바이트)
             <input
               type="number"
               name="quota"
@@ -221,7 +267,7 @@ function Detail({
         )}
       </fieldset>
       <output>{busy ? "처리 중…" : message}</output>
-    </section>
+    </>
   );
 }
 

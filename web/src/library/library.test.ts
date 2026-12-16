@@ -2,7 +2,12 @@ import { id, child, dead, folder, data } from "./libraryFixture";
 import { nameIndex } from "./nameIndex";
 import { expect, test, vi } from "vitest";
 import { category, sections, allFiles, trashSection } from "./sections";
-import { size, visibleEntries } from "./library";
+import {
+  entryNameId,
+  originalNameNotice,
+  size,
+  visibleEntries,
+} from "./library";
 import { folderResolver } from "./folders";
 import { openNames } from "./names";
 import { hasDuplicate } from "./duplicates";
@@ -28,6 +33,15 @@ test("locked files reveal neither the name nor its search matches", () => {
   expect(root.dirs).toEqual([folder]);
   expect(visibleEntries(data, "", "cipher", allFiles, {}).items).toEqual([]);
 });
+test("row actions keep distinct name references when a file and folder share an ID", () => {
+  const [file] = visibleEntries(data, "", "", allFiles, {}).items;
+  if (!file) throw Error("Missing fixture");
+  expect(file.id).toBe(folder.id);
+  expect(entryNameId(file)).not.toBe(entryNameId(folder));
+  expect(entryNameId({ ...file, display: "계약서.txt" })).toBe(
+    entryNameId(file),
+  );
+});
 test("scope folders, media and trash separately", () => {
   const image = visibleEntries(data, child, "sun", section("image"), {});
   expect(image.items[0]?.display).toBe("Sun.png");
@@ -41,6 +55,22 @@ test("scope folders, media and trash separately", () => {
   expect(category({ ...first, mime: "video/mp4" }).id).toBe("video");
   expect([0, 1536, 1024 ** 4].map(size)).toEqual(["0 B", "1.5 KiB", "1 TiB"]);
 });
+test("only changing protection restores the original upload name", () => {
+  expect(originalNameNotice("PLAIN", "PLAIN")).toBe("");
+  expect(originalNameNotice("ENCRYPTED", "ENCRYPTED")).toBe("");
+  expect(originalNameNotice("ENCRYPTED", "PLAIN")).toContain("비암호화");
+  expect(originalNameNotice("PLAIN", "ENCRYPTED")).toContain("파일명");
+});
+
+test("detect repeated paths in a batch without querying the server", async () => {
+  browse.mockClear();
+  const incoming = [new File([], "same.txt"), new File([], "same.txt")];
+  expect(
+    await hasDuplicate(incoming, "", [], false, new AbortController().signal),
+  ).toBe(true);
+  expect(browse).not.toHaveBeenCalled();
+});
+
 test("reuse nested folders during a batch upload", async () => {
   const resolve = folderResolver("", [folder]);
   const signal = new AbortController().signal;

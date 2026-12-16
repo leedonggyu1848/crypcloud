@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { indexFixture } from "./indexFixture.ts";
 import { prepare } from "./prepare.ts";
@@ -111,7 +112,7 @@ test("traversal follows visits, search, selection, panels and admin", async ({
     window.scrollTo(0, 420);
   });
   await expect.poll(() => p.evaluate(() => scrollY)).toBe(420);
-  await button(p, "관리 콘솔").click();
+  await accountAction(p, "관리 콘솔");
   await expect(p.locator(".console")).toBeVisible();
   expect(
     await p.evaluate(() =>
@@ -158,7 +159,7 @@ test("locked folders prompt for keys and history stays private after sign out", 
   await expect(p.getByRole("dialog")).toBeVisible();
   await unlock();
   await expect(p.locator(".path")).toContainText("private-node");
-  await p.getByTitle("로그아웃").click();
+  await accountAction(p, "로그아웃");
   await expect(p.locator("[name=password]")).toBeVisible();
   await p.goBack();
   await expect(p.locator("[name=password]")).toBeVisible();
@@ -222,4 +223,59 @@ test("context menu traversal keeps the file list in place", async ({
   await expect(menu).toHaveCount(0);
   await p.goBack();
   await expect(p.locator(".path")).not.toContainText("Inner");
+});
+
+test("deep breadcrumbs stay on one line and reveal drop targets and keyboard links", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await prepare(page);
+  const parents = [
+    "첫 번째 폴더",
+    "두 번째 폴더",
+    "경로에 표시하기에 긴 바로 윗단계 폴더 이름",
+    "좁은 화면의 마지막 폴더 이름",
+  ];
+  const path = page.getByRole("navigation", { name: "폴더 경로" });
+  for (const name of parents) {
+    await button(page, "새 폴더").click();
+    const title = page.locator("[name=title]");
+    await title.fill(name);
+    await title.press("Enter");
+    await page
+      .locator(".dirs")
+      .getByRole("button", { name, exact: true })
+      .click();
+  }
+  const all = button(page, "전체 경로 보기");
+  await expect(all).toBeVisible();
+  await expect(path.locator('[aria-current="location"]')).toHaveText(
+    parents[3]!,
+  );
+  expect(await path.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(44);
+  expect(await path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const first = path.getByRole("button", { name: parents[0]!, exact: true });
+  await expect(first).toBeHidden();
+  await all.press("Enter");
+  await expect(first).toBeVisible();
+  await first.press("Escape");
+  await expect(all).toBeFocused();
+  await expect(first).toBeHidden();
+  await button(page, "업로드").click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "move.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("transfer"),
+  });
+  await button(page, "1개 업로드").click();
+  const file = button(page, "move.txt");
+  await file.dragTo(all);
+  await expect(first).toBeVisible();
+  await file.dragTo(first);
+  await expect(file).toBeHidden();
+  await first.click();
+  await expect(file).toBeVisible();
+  await expect(all).toBeHidden();
 });

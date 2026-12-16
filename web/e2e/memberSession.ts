@@ -1,3 +1,4 @@
+import { accountAction } from "./workspace.ts";
 import { expect, type Page } from "@playwright/test";
 export async function verifyMemberLogout(page: Page, origin: string) {
   const tab = await page.context().newPage();
@@ -21,7 +22,7 @@ export async function verifyMemberLogout(page: Page, origin: string) {
     localStorage.setItem("crypcloud:pending:v3:other:vault:test", "keep");
     return key;
   });
-  await page.click("[title=로그아웃]");
+  await accountAction(page, "로그아웃");
   await expect(tab.locator("[name=password]")).toBeVisible();
   expect(
     await tab.evaluate(
