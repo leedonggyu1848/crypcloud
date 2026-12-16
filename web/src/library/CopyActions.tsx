@@ -5,7 +5,7 @@ import { removePlayback } from "../api/generated/client";
 import { useCopyJobs } from "./copyJobs";
 import { submitSelected, withOriginal } from "./submitCopies";
 import { listRenditions, type Copy } from "../media/playback";
-import { copyHeight } from "../shared/playbackQuality";
+import { copyHeight, qualityLabel } from "../shared/playbackQuality";
 import { inspectOptions, type VideoOptions } from "../media/packageVideo";
 import type { CopyPlan } from "../media/runCopyPlans";
 import { size, type View } from "./library";
@@ -69,7 +69,7 @@ function CopyList({ locked, item, busy, run, read }: Props) {
         추가 화질 · {size(total)} (원본 포함 {size(item.size + total)})
       </legend>
       {copies.map(({ id, height, size: bytes }) => {
-        const label = height ? height + "p" : "기본 MP4";
+        const label = qualityLabel(height);
         return (
           <button
             key={id}
@@ -227,7 +227,7 @@ function ChoiceList({
           }
         />
         <span title={plan.ffmpeg ? "FFmpeg 변환" : undefined}>
-          {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"} ·{" "}
+          {!height && plan.profile ? "호환 MP4" : qualityLabel(value)} ·{" "}
           {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
         </span>
       </label>

@@ -1,7 +1,9 @@
+import type { Observe } from "../../../media/copyActivity";
 import { serverEncoding } from "../../../media/serverEncoding";
 import { beforeEach, expect, test, vi } from "vitest";
 import { packageVideo, type VideoOptions } from "../../../media/packageVideo";
-import { generateCopies, selectedPlans } from "./generateCopies";
+import { generateCopies } from "./generateCopies";
+import { videoSelection } from "./videoSelection";
 import { upload } from "../../../transfer/upload";
 import { sendUploads } from "./sendUploads";
 import type { UploadRow } from "./uploads";
@@ -32,6 +34,23 @@ const options: VideoOptions = {
   })),
 };
 const source = crypto.randomUUID();
+const available = new Map([[row.file, options]]);
+function generate(
+  input: UploadRow,
+  signal: AbortSignal,
+  report = vi.fn(),
+  observe?: Observe,
+) {
+  const { selected } = videoSelection([input], available);
+  return generateCopies(
+    input,
+    selected.get(input.file)!,
+    source,
+    signal,
+    report,
+    observe,
+  );
+}
 beforeEach(() => {
   vi.resetAllMocks();
 });
@@ -43,10 +62,8 @@ test("only the chosen encodes run in profile order and a failed quality does not
     .mockImplementationOnce(async (_file, _source, _signal, progress) => {
       progress(1);
     });
-  const results = await generateCopies(
+  const results = await generate(
     { ...row, heights: [1080, 360] },
-    options,
-    source,
     new AbortController().signal,
     report,
   );
@@ -61,21 +78,15 @@ test("cancellation preserves the earlier result and stops later encodes", async 
     controller.abort();
     controller.signal.throwIfAborted();
   });
-  await expect(
-    generateCopies(row, options, source, controller.signal, vi.fn()),
-  ).rejects.toThrow(/360p 완료.*추가 화질 생성을 취소/);
+  await expect(generate(row, controller.signal)).rejects.toThrow(
+    /360p 완료.*추가 화질 생성을 취소/,
+  );
   expect(encode).toHaveBeenCalledTimes(2);
 });
 
 test("no explicit selection retains the single unlabelled copy", async () => {
   const signal = new AbortController().signal;
-  await generateCopies(
-    { ...row, heights: [] },
-    options,
-    source,
-    signal,
-    vi.fn(),
-  );
+  await generate({ ...row, heights: [] }, signal);
   expect(encode).toHaveBeenCalledExactlyOnceWith(
     row.file,
     source,
@@ -87,23 +98,27 @@ test("no explicit selection retains the single unlabelled copy", async () => {
   );
 });
 
-test("per-file opt out wins over the batch plan and base copies are optional", () => {
-  expect(selectedPlans({ ...row, skipCopy: true }, options)).toEqual([]);
-  expect(
-    selectedPlans({ ...row, includeBase: true, heights: [720] }, options).map(
-      (p) => p.height,
-    ),
-  ).toEqual([undefined, 720]);
+test("capacity includes exactly the selected qualities, excluding skipped files", () => {
+  const skipped = { ...row, file: new File([], "skipped.mp4"), skipCopy: true };
+  const chosen: UploadRow = { ...row, includeBase: true, heights: [720] };
+  const { bytes, selected } = videoSelection(
+    [skipped, chosen],
+    new Map([...available, [skipped.file, options]]),
+  );
+  expect(selected.has(skipped.file)).toBe(false);
+  expect(selected.get(row.file)?.map((p) => p.height)).toEqual([
+    undefined,
+    720,
+  ]);
+  expect(bytes).toBe(base.bytes * 2);
 });
 
 test("plain files submit all selected heights once and never enter the local encoder", async () => {
   const signal = new AbortController().signal;
   const progress = vi.fn();
   vi.mocked(serverEncoding).mockResolvedValueOnce([0, 360]);
-  const result = await generateCopies(
+  const result = await generate(
     { ...row, secure: false, includeBase: true, heights: [360, 720] },
-    options,
-    source,
     signal,
     progress,
   );
@@ -125,10 +140,8 @@ test("encrypted uploads keep the base unlabelled and continue after a middle fai
     .mockImplementationOnce(async (_file, _source, _signal, progress) => {
       progress(0.5);
     });
-  const results = await generateCopies(
+  const results = await generate(
     { ...row, includeBase: true, heights: [720, 360] },
-    options,
-    source,
     new AbortController().signal,
     report,
   );
@@ -148,7 +161,7 @@ test("cancelling immediately after publication keeps the original and skips late
   encode.mockImplementationOnce(async () => controller.abort());
   const batch = {
     uploads: [row],
-    plans: new Map([[row.file, options]]),
+    plans: videoSelection([row], available).selected,
     folder: "",
     vaultId: crypto.randomUUID(),
     protectFolders: false,
@@ -166,12 +179,9 @@ test("cancelling immediately after publication keeps the original and skips late
 
 test("unknown server status shows the lookup hint without resubmitting", async () => {
   vi.mocked(serverEncoding).mockRejectedValueOnce(Error("offline"));
-  const results = await generateCopies(
+  const results = await generate(
     { ...row, secure: false },
-    options,
-    source,
     new AbortController().signal,
-    vi.fn(),
   );
   expect(results).toEqual([
     "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
@@ -188,7 +198,7 @@ test("retry only the failed quality against the already published source", async
     .mockRejectedValueOnce(Error("offline"))
     .mockResolvedValueOnce(undefined);
   const signal = new AbortController().signal;
-  await generateCopies(row, options, source, signal, vi.fn(), vi.fn());
+  await generate(row, signal, vi.fn(), vi.fn());
   const [job] = useCopyJobs.getState().jobs;
   expect(job?.heights).toEqual([720]);
   encode.mockClear();

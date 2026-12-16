@@ -3,10 +3,10 @@ import { trackVideo, type ObserveVideo } from "./videoProgress";
 import { uploadBatch } from "./uploads";
 import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
-import { generateCopies, selectedPlans } from "./generateCopies";
+import { generateCopies } from "./generateCopies";
 import { folderResolver } from "../../folders";
 import type { Batch } from "../../uploadQueue";
-import type { VideoOptions } from "../../../media/packageVideo";
+import type { CopyPlan } from "../../../media/runCopyPlans";
 import type { Folder } from "../../../api/schemas";
 import type { UploadRow } from "./uploads";
 
@@ -59,14 +59,7 @@ export async function sendUploads(
           if (!signal.aborted) failed = true;
         });
     },
-    (file) => {
-      const options = plans?.get(file);
-      return (
-        !!options &&
-        (!options.base.problem ||
-          options.qualities.some(({ plan }) => !plan.problem))
-      );
-    },
+    (file) => plans?.has(file) ?? false,
   );
 
   if (results.length) return "원본 저장 완료 · " + results.join(" / ");
@@ -76,27 +69,25 @@ export async function sendUploads(
 
 async function transfer(
   row: UploadRow,
-  plan: VideoOptions | undefined,
+  selected: CopyPlan[] | undefined,
   signal: AbortSignal,
   send: (update: (fraction: number) => void) => Promise<string>,
   saved: () => void,
   report: (fraction: number) => void,
   observe?: ObserveVideo,
 ) {
-  const heights = plan
-    ? selectedPlans(row, plan).map(({ height }) => copyHeight(height))
-    : [];
-  if (!plan || !heights.length) {
+  if (!selected?.length) {
     const version = await send(report);
     saved();
     return { version, outcomes: [] };
   }
+  const heights = selected.map(({ height }) => copyHeight(height));
   const video = trackVideo(row, heights, report, observe);
   const original = send(video.upload);
   const controller = new AbortController();
   const copies = generateCopies(
     row,
-    plan,
+    selected,
     original,
     AbortSignal.any([signal, controller.signal]),
     video.process,

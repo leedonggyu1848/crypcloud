@@ -1,4 +1,4 @@
-import { selectedPlans } from "./generateCopies";
+import type { VideoSelection } from "./videoSelection";
 import type { UploadRow } from "./uploads";
 import { Lock, LockOpen, X } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
@@ -77,11 +77,10 @@ export function Protection({
 }: Pick<
   UploadState,
   "uploads" | "setUploads" | "remove" | "busy" | "stream" | "enableStream"
-> & { plans?: Map<File, VideoOptions> }) {
+> & { plans?: VideoSelection }) {
   const offer = (file: File, status: string) =>
     stream && status !== "저장 완료" && isVideo(file);
   const videos = uploads.some(({ file }) => isVideo(file));
-  const extra = estimate(uploads, plans);
   return (
     <>
       {videos && (
@@ -92,7 +91,7 @@ export function Protection({
           key={i}
           row={row}
           busy={busy}
-          options={plans?.get(row.file)}
+          options={plans?.options.get(row.file)}
           offer={offer(row.file, row.status)}
           multiple={uploads.length > 1}
           remove={() => remove(i)}
@@ -111,7 +110,7 @@ export function Protection({
         <div className="copy-estimate">
           {plans ? (
             <span>
-              예상 추가 용량 <b>{size(extra)}</b>
+              예상 추가 용량 <b>{size(plans.bytes)}</b>
             </span>
           ) : (
             "영상 확인 중…"
@@ -120,17 +119,6 @@ export function Protection({
       ) : null}
     </>
   );
-}
-
-function estimate(uploads: UploadRow[], plans?: Map<File, VideoOptions>) {
-  return uploads.reduce((n, row) => {
-    const plan = plans?.get(row.file);
-    if (!plan || row.status === "저장 완료") return n;
-    return selectedPlans(row, plan).reduce(
-      (sum, choice) => sum + choice.plan.bytes,
-      n,
-    );
-  }, 0);
 }
 
 export function UploadResult({ row }: { row: UploadRow }) {

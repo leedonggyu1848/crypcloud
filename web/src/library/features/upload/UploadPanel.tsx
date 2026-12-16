@@ -15,7 +15,7 @@ import {
   type UploadState,
 } from "./useUploadDraft";
 import { importProblem } from "../../folders";
-import type { VideoOptions } from "../../../media/packageVideo";
+import type { Batch } from "../../uploadQueue";
 import { useVideoPlans } from "./useVideoPlans";
 import { Protection } from "./Protection";
 import { pickFiles } from "./picker";
@@ -222,7 +222,7 @@ function UploadForm(state: UploadState) {
       )}
       <Protection plans={plans} {...state} />
       {problem && <p role="alert">{problem.message}</p>}
-      <UploadFooter state={state} plans={plans} check={check} />
+      <UploadFooter state={state} plans={plans?.selected} check={check} />
     </>
   );
 }
@@ -233,7 +233,7 @@ function UploadFooter({
   check,
 }: {
   state: UploadState;
-  plans?: Map<File, VideoOptions>;
+  plans: Batch["plans"];
   check: ReturnType<typeof useImportCheck>;
 }) {
   const { busy, requestKeys } = state;
@@ -263,7 +263,7 @@ function UploadButton({
   state,
   count,
 }: {
-  plans?: Map<File, VideoOptions>;
+  plans: Batch["plans"];
   state: UploadState;
   count: number;
 }) {
