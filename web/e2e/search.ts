@@ -104,7 +104,7 @@ export async function verifyVaultSearch(
   await expect(page.getByLabel("최대 크기 (B)")).toHaveAccessibleDescription(
     /최소 크기 이상/,
   );
-  await expect(page.getByText("검색 결과가 없습니다.")).toBeVisible();
+  await expect(path).toHaveText("내 저장소 / Trips / Photos");
   await page.getByText("필터 초기화").click();
   await path.click();
   await expect(scope).toHaveValue("folder");

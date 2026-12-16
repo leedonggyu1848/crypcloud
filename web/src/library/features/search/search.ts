@@ -71,8 +71,8 @@ export const emptyFilters: Filters = Object.fromEntries(
   criteria.map(({ id }) => [id, ""]),
 );
 
-export function filterProblem(filters: Filters) {
-  const { min, max, since, until } = filters;
+function sizeProblem(filters: Filters) {
+  const { min, max } = filters;
   const invalid = ["min", "max"].filter((key) => {
     const value = filters[key];
     return value && (!Number.isSafeInteger(Number(value)) || Number(value) < 0);
@@ -84,18 +84,30 @@ export function filterProblem(filters: Filters) {
       fields: ["min", "max"],
       message: "최대 크기를 최소 크기 이상으로 입력하세요.",
     };
-  if (since && until && since > until)
-    return {
-      fields: ["since", "until"],
-      message: "수정 종료일을 시작일과 같거나 이후로 선택하세요.",
-    };
   return undefined;
 }
 
-export function filePredicate(filters: Filters) {
+export function filterProblem(filters: Filters) {
+  const size = sizeProblem(filters);
+  const { since, until } = filters;
+  if (!since || !until || since <= until) return size;
+  const message = "수정 종료일을 시작일과 같거나 이후로 선택하세요.";
+  return {
+    fields: [...(size?.fields ?? []), "since", "until"],
+    message: size ? size.message + " " + message : message,
+  };
+}
+
+export function compileFilters(filters: Filters) {
+  const problem = filterProblem(filters);
   const tests = criteria.flatMap(({ id, compile }) => {
     const value = filters[id];
-    return value ? [compile(value)] : [];
+    return value && !problem?.fields.includes(id) ? [compile(value)] : [];
   });
-  return (file: Item) => tests.every((matches) => matches(file));
+  return {
+    problem,
+    matches: tests.length
+      ? (file: Item) => tests.every((test) => test(file))
+      : undefined,
+  };
 }

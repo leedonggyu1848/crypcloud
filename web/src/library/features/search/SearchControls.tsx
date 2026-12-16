@@ -1,6 +1,11 @@
 import { useDisclosure } from "../../useDisclosure";
 import { ArrowDown, ArrowUp, SlidersHorizontal } from "lucide-react";
-import { emptyFilters, criteria, filterProblem, type Filters } from "./search";
+import {
+  emptyFilters,
+  criteria,
+  type filterProblem,
+  type Filters,
+} from "./search";
 import type { Listing } from "../../useListing";
 import type { Sort } from "./sort";
 type SearchProps = Pick<Listing, "trash" | "index"> &
@@ -10,6 +15,7 @@ type SearchProps = Pick<Listing, "trash" | "index"> &
     filters: Filters;
     setFilters: (next: Filters) => void;
     filtered: boolean;
+    problem: ReturnType<typeof filterProblem>;
     clearSelection: () => void;
     busy: boolean;
     loaded: boolean;
@@ -23,10 +29,11 @@ export function SearchControls(props: SearchProps) {
     indexQuery,
     filters,
     filtered,
+    problem,
     setFilters,
   } = props;
   const { panelId, expanded, toggle } = useDisclosure();
-  const problem = filterProblem(filters);
+  const hasInput = Object.values(filters).some(Boolean);
   const applied =
     filtered || vaultSearch || sort.ascending || sort.field !== "modified";
   return (
@@ -52,7 +59,7 @@ export function SearchControls(props: SearchProps) {
           <div className="search-controls flex">
             <Scope {...props} />
             <SortControls sort={sort} setSort={props.setSort} />
-            {filtered && (
+            {hasInput && (
               <button onClick={() => setFilters(emptyFilters)}>
                 필터 초기화
               </button>
@@ -165,9 +172,7 @@ function SearchFields({
   filters,
   setFilters,
   problem,
-}: Pick<SearchProps, "filters" | "setFilters"> & {
-  problem: ReturnType<typeof filterProblem>;
-}) {
+}: Pick<SearchProps, "filters" | "setFilters" | "problem">) {
   function filterField(key: keyof Filters) {
     const invalid = problem?.fields.includes(key);
     return {

@@ -3,7 +3,7 @@ import { Search, X } from "lucide-react";
 import { isEditableTarget } from "../../menuContract";
 import { useBrowse, type Listing, type ListingRequest } from "../../useListing";
 import { sortFiles, type Sort } from "./sort";
-import { emptyFilters, filePredicate, type Filters } from "./search";
+import { compileFilters, emptyFilters } from "./search";
 import { SearchControls } from "./SearchControls";
 import type { Panel } from "../../library";
 
@@ -47,7 +47,11 @@ export default function useSearch(request: ListingRequest): Listing {
     ascending: false,
   });
   const custom = sort.field !== "modified" || sort.ascending;
-  const filtered = Object.values(filters).some(Boolean);
+  const { matches, problem } = useMemo(
+    () => compileFilters(filters),
+    [filters],
+  );
+  const filtered = !!matches;
 
   const { names, ...entries } = useBrowse(
     request,
@@ -62,9 +66,8 @@ export default function useSearch(request: ListingRequest): Listing {
     items: entries.items,
     names,
     sort,
-    filters,
+    matches,
     custom,
-    filtered,
     sorting,
     vaultSearch,
   });
@@ -92,6 +95,7 @@ export default function useSearch(request: ListingRequest): Listing {
           filters,
           setFilters,
           filtered,
+          problem,
           clearSelection: request.clearSelection,
           busy,
         }}
@@ -154,27 +158,25 @@ function useVisibleItems({
   items,
   names,
   sort,
-  filters,
+  matches,
   custom,
-  filtered,
   sorting,
   vaultSearch,
 }: {
   items: Listing["items"];
   names: Record<string, string>;
   sort: Sort;
-  filters: Filters;
+  matches: ReturnType<typeof compileFilters>["matches"];
   custom: boolean;
-  filtered: boolean;
   sorting: boolean;
   vaultSearch: boolean;
 }) {
   return useMemo(() => {
     if (sorting) return [];
-    const visible = filtered ? items.filter(filePredicate(filters)) : items;
+    const visible = matches ? items.filter(matches) : items;
     // The vault index owns its decrypted names independently of the folder.
     if (vaultSearch && sort.field === "name") return visible;
     // Local pages already follow the default server cursor order.
     return custom || vaultSearch ? sortFiles(visible, sort, names) : visible;
-  }, [items, filtered, filters, sorting, custom, vaultSearch, sort, names]);
+  }, [items, matches, sorting, custom, vaultSearch, sort, names]);
 }

@@ -103,6 +103,57 @@ test("mobile navigation and trash folders keep their names and keyboard focus", 
   ).toBeLessThanOrEqual(320);
 });
 
+test("invalid filters leave folders and files visible until a valid filter applies", async ({
+  page,
+}) => {
+  await prepare(page);
+  await button(page, "새 폴더").click();
+  await page.fill("[name=title]", "자료");
+  await button(page, "만들기").click();
+  const folder = button(page, "자료");
+  await expect(folder).toBeVisible();
+  await button(page, "업로드").click();
+  await page.locator("input[type=file]").setInputFiles(file("notes.txt"));
+  await button(page, "1개 업로드").click();
+  const note = button(page, "notes.txt");
+  await expect(note).toBeVisible();
+  const toggle = button(page, "정렬 및 필터");
+  await toggle.click();
+  const min = page.getByLabel("최소 크기 (B)");
+  await min.fill("100");
+  await page.getByLabel("최대 크기 (B)").fill("20");
+  await expect(min).toHaveAccessibleDescription(/최소 크기 이상/);
+  await min.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(folder).toBeVisible();
+  await expect(note).toBeVisible();
+  await expect(toggle).toHaveAttribute("data-applied", "false");
+  await toggle.click();
+  await button(page, "필터 초기화").click();
+  await min.fill("-1");
+  await expect(min).toHaveAccessibleDescription(/정수/);
+  await expect(folder).toBeVisible();
+  await page.getByLabel("수정 시작일").fill("2099-01-02");
+  await page.getByLabel("수정 종료일").fill("2099-01-01");
+  await expect(page.getByLabel("수정 종료일")).toHaveAccessibleDescription(
+    /시작일/,
+  );
+  await expect(page.locator(".entry-count")).toHaveText("폴더 1개 · 파일 1개");
+  await page.getByRole("combobox", { name: "유형" }).selectOption("document");
+  await expect(folder).toBeHidden();
+  await expect(note).toBeVisible();
+  await expect(toggle).toHaveAttribute("data-applied", "true");
+  await min.fill("10");
+  await expect(
+    page.getByText("필터 조건에 맞는 파일이 없습니다."),
+  ).toBeVisible();
+  await button(page, "필터 초기화").click();
+  await expect(page.locator(".filter-error")).toHaveCount(0);
+  await toggle.click();
+  await expect(folder).toBeVisible();
+  await expect(note).toBeVisible();
+});
+
 test("adding and removing files preserves other protection choices", async ({
   page,
 }) => {
