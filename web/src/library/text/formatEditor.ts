@@ -8,8 +8,16 @@ function format(request: FormatRequest, signal: AbortSignal) {
   });
   const stop = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
   return new Promise<FormatResult>((resolve, reject) => {
-    stop.throwIfAborted();
-    stop.addEventListener("abort", () => reject(stop.reason), { once: true });
+    const abort = () => {
+      const reason: unknown = stop.reason;
+      reject(
+        reason instanceof DOMException && reason.name === "TimeoutError"
+          ? Error("서식 정리 시간이 초과되었습니다.", { cause: reason })
+          : reason,
+      );
+    };
+    if (stop.aborted) return abort();
+    stop.addEventListener("abort", abort, { once: true });
     worker.addEventListener("error", () =>
       reject(Error("Prettier를 불러오지 못했습니다.")),
     );

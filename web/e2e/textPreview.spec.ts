@@ -177,6 +177,20 @@ test("Prettier edits only the draft, undoes in one step and preserves invalid in
   await editor.press("Control+z");
   await expect(editor).toHaveText(raw);
   await expect(save).toBeDisabled();
+  await page.evaluate(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => {
+      if (ms !== 15000) return timeout(ms);
+      AbortSignal.timeout = timeout;
+      return timeout(0);
+    };
+  });
+  await format.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "서식 정리 시간이 초과되었습니다.",
+  );
+  await expect(editor).toHaveText(raw);
+  await expect(save).toBeDisabled();
   await editor.press("Control+End");
   await editor.press("Backspace");
   await format.click();
