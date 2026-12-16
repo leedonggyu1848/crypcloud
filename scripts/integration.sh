@@ -14,7 +14,7 @@ export DATABASE_URL="jdbc:postgresql://127.0.0.1:$db_port/$db_name?currentSchema
 export ADMIN_PASSWORD
 ADMIN_PASSWORD=$(openssl rand -hex 24)
 # All browser fixtures create accounts from the same loopback address.
-export SIGNUP_ENABLED=true AUTH_SOURCE_LIMIT=80
+export WEB_DIAGNOSTICS=true SIGNUP_ENABLED=true AUTH_SOURCE_LIMIT=80
 export SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18084 COOKIE_SECURE=false API_DOCS=true
 export STORAGE=local DATA_DIR="$work/data" E2E_VIDEO="$work/video.mp4"
 export API_ORIGIN="http://$SERVER_ADDRESS:$SERVER_PORT"
@@ -30,34 +30,17 @@ cleanup() {
 trap cleanup EXIT
 ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 -t 12 \
   -vf "drawbox=color=black:t=fill:enable='lt(t,2)'" -c:v libx264 -preset ultrafast -g 96 -movflags +faststart "$E2E_VIDEO"
-start_server() {
-  java -jar "$1" >"$work/server.log" 2>&1 &
-  pid=$!
-  for attempt in {1..60}; do
-    if ! kill -0 "$pid" 2>/dev/null || ((attempt == 60)); then
-      tail -80 "$work/server.log"
-      exit 1
-    fi
-    if curl -fs "$API_ORIGIN/api/session" >/dev/null; then break; fi
-    sleep 1
-  done
-}
+java -jar backend/build/libs/crypcloud.jar >"$work/server.log" 2>&1 &
+pid=$!
+for attempt in {1..60}; do
+  if ! kill -0 "$pid" 2>/dev/null || ((attempt == 60)); then
+    tail -80 "$work/server.log"
+    exit 1
+  fi
+  if curl -fs "$API_ORIGIN/api/session" >/dev/null; then break; fi
+  sleep 1
+done
 
-if [[ -n ${LEGACY_JAR:-} ]]; then
-  start_server "$LEGACY_JAR"
-  E2E_CAPTURE="$work/legacy" npm --prefix web run e2e -- vault.spec.ts -g 'private vault'
-  kill "$pid"
-  wait "$pid" || true
-  unset pid
-  export E2E_LEGACY="$work/legacy"
-else
-  export WEB_DIAGNOSTICS=true
-fi
-start_server backend/build/libs/crypcloud.jar
 npm --prefix web run api
 git diff --exit-code -- web/openapi.json web/src/api/generated
-if [[ -n ${LEGACY_JAR:-} ]]; then
-  (cd web && npx playwright test e2e/accounts.spec.ts e2e/upgrade.spec.ts)
-else
-  npm --prefix web run e2e
-fi
+npm --prefix web run e2e

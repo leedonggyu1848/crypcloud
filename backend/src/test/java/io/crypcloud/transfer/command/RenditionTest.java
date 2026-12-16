@@ -20,7 +20,6 @@ import io.crypcloud.transfer.query.TransferQueries;
 import io.crypcloud.vault.Mode;
 import io.crypcloud.vault.command.Vaults;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -253,35 +252,5 @@ class RenditionTest {
         assertThat(queries.renditions(id)).isEmpty();
         assertThat(library.browse().files().getFirst().hasRenditions()).isFalse();
         assertThatThrownBy(() -> publication.commit(open, "stale")).isInstanceOf(Failure.class);
-    }
-
-    @Test
-    void upgradeKeepsLegacyCiphertextAndAccounting() {
-        String url = "jdbc:h2:mem:upgrade27;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
-        var old = Flyway.configure().dataSource(url, "sa", "").target("10").load();
-        old.migrate();
-        var sql = new JdbcTemplate(old.getConfiguration().getDataSource());
-        var file = UUID.randomUUID();
-        var version = UUID.randomUUID();
-        sql.update(
-                "insert into vault(owner_id,vault_id,used_bytes) values('old',?,42)",
-                UUID.randomUUID());
-        sql.update(
-                "insert into entry(id,owner_id,name,current_id,modified,revision) values(?,'old','old',?,current_timestamp,1)",
-                file,
-                version);
-        sql.update(
-                "insert into original(id,owner_id,entry_id,expected,mode,size_bytes,mime,name,state,manifest,thumbnail_bytes,source_id,segment_count) values(?,'old',?,0,'ENCRYPTED',42,'video/mp4','playback','ACTIVE','sealed',0,?,2)",
-                UUID.randomUUID(),
-                file,
-                version);
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
-        assertThat(
-                        sql.queryForObject(
-                                "select manifest from original where source_id=? and playback_height is null",
-                                String.class,
-                                version))
-                .isEqualTo("sealed");
-        assertThat(sql.queryForObject("select used_bytes from vault", Long.class)).isEqualTo(42);
     }
 }

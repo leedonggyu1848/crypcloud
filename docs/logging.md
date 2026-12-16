@@ -7,7 +7,6 @@
 - 기본 설정에서 `docker compose logs --no-log-prefix app`으로 한 줄 JSON을 읽는다. 5xx 응답의 `X-Request-Id`를 복사한 뒤 `docker compose logs --no-log-prefix app | grep -F '요청번호'`로 찾는다. 응답 자체를 받지 못한 경우에는 사용자가 요청 번호를 알 수 없다.
 - `.env`의 `LOG_ENV`와 `RELEASE`로 환경과 배포 버전을 구분한다. 기본값은 `local`, `dev`다. 영문, 숫자, 마침표, 밑줄, 하이픈만 허용하며 최대 64자다.
 - JAR 단독 실행 시 `METRICS_ENABLED=true`로 켜면 `http://127.0.0.1:9091/metrics`에서 Prometheus 형식으로 조회한다. 인증이 없는 별도 포트이므로 `METRICS_BIND`와 `METRICS_PORT`를 바꿀 때 접근 범위를 확인한다.
-- [V17 마이그레이션](../backend/src/main/resources/db/migration/V17__upload_operation.sql)은 original에 nullable UUID 열을 추가한다. 기존 원본에 대한 소급 생성은 없다. 전환 전부터 열린 업로드는 작업 번호나 만료 통계가 누락될 수 있다.
 
 ### 대시보드와 중앙 검색 켜기
 

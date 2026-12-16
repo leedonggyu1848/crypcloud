@@ -44,11 +44,11 @@ java -jar backend/build/libs/crypcloud.jar
 
 ## 검증 경로
 
-[CI](docs/ci.md)는 웹과 서버 빌드, API 재생성, 브라우저 통합 및 이전 버전 호환성, 인프라 설정을 검사한다. [서버 검증](docs/backend.md), [웹 검증](docs/frontend.md), [미디어 검증](docs/media.md)에 개별 실행 방법을 정리했다.
+[CI](docs/ci.md)는 웹과 서버 빌드, API 재생성, 브라우저 통합, 인프라 설정을 검사한다. [서버 검증](docs/backend.md), [웹 검증](docs/frontend.md), [미디어 검증](docs/media-validation.md)에 개별 실행 방법을 정리했다.
 
 ### CI 통합 테스트 재실행
 
-일반 실행은 빈 스키마에서 시작한다. 업그레이드 검증은 웹 자산을 포함한 V7 또는 V8 JAR을 준비한 뒤 같은 명령에 `LEGACY_JAR=/absolute/path/to/v7.jar`를 추가한다. 이전 앱에서 Chrome으로 키 파일과 원본, 재생 사본을 만든 뒤 같은 스키마와 객체 디렉터리로 새 앱을 시작한다. 전체 목록과 용량이 동일한지 비교하고 기존 키로 복호화하고 표시 이름 변경과 다운로드를 확인한다. 두 모드 모두 가입·암호화 업로드·타인 접근 차단·정지·재활성화·통계를 검증한다. 테스트용 키는 종료 시 삭제한다.
+빈 스키마에서 가입·암호화 업로드·타인 접근 차단·정지·재활성화·통계를 검증한다.
 
 위의 웹과 JAR 빌드 후 로컬 전용 PostgreSQL DB에 스키마 생성 권한이 있는 계정으로 실행한다. Node.js 22.19 이상, Chrome, FFmpeg(libx264), OpenSSL, curl이 필요하다. DB 이름과 사용자 기본값은 `crypcloud`이고 포트는 5432다. DB 비밀번호는 환경 변수로 설정한다.
 

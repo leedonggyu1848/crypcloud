@@ -41,23 +41,11 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
     mode === "plain" || mode === "encrypted"
       ? new File(Array(8).fill(file), crypto.randomUUID())
       : new File([file], crypto.randomUUID() + ".mp4", { type: file.type });
-  let firstPut = 0,
-    firstMedia = 0,
-    started = 0;
-  const began = performance.now();
-  const puts: number[] = [];
-  let bytesSent = 0;
   const send = window.fetch;
   window.fetch = async (...args) => {
     if (args[1]?.method !== "PUT") return send(...args);
-    const t = performance.now();
-    if (args[1].body instanceof Blob) bytesSent += args[1].body.size;
-    const index = started++ - Math.ceil(source.size / 4194304);
-    if (index === 0) firstPut = t - began;
-    if (index === 1) firstMedia = t - began;
     const response = await send(...args);
     if (delay) await new Promise((r) => setTimeout(r, delay));
-    puts.push(performance.now() - t);
     return response;
   };
   try {
@@ -98,15 +86,11 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
       throw Error("Missing copy");
     return {
       mode,
-      firstPut,
-      firstMedia,
       delay,
       original,
       total: performance.now() - start,
       bytes: source.size,
-      bytesSent,
       engines: [...engines],
-      puts,
     };
   } finally {
     window.fetch = send;
@@ -213,29 +197,4 @@ export async function verify() {
     }
   }
   return metrics;
-}
-
-// Real Web Crypto and checkpoints with instant network acknowledgements.
-// Run after verification so the mocked PUTs cannot affect playback checks.
-export async function measureStages() {
-  const { transcode, standard } = await import("../src/media/transcode");
-
-  const source = new File(Array(8).fill(file), crypto.randomUUID());
-  const send = window.fetch;
-  window.fetch = async () =>
-    Response.json({ id: crypto.randomUUID(), entryId: crypto.randomUUID() });
-  const start = performance.now();
-  try {
-    await upload(source, undefined, true, signal, () => {}, vaultId);
-  } finally {
-    window.fetch = send;
-  }
-  const preparationMs = performance.now() - start;
-  const videoStart = performance.now();
-  let bytes = 0;
-  await transcode(file, standard, async (data) => {
-    bytes += data.byteLength;
-  });
-  const videoMs = performance.now() - videoStart;
-  return { preparationMs, videoMs, bytes };
 }

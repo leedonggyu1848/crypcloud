@@ -8,11 +8,10 @@
 |---|---|---|
 | `quality` | 웹 검사, 검색 인덱스·선택 기능 제외 검사, 웹 빌드, 서버 정적 분석·테스트·커버리지, PostgreSQL 인덱스 검증, npm 감사 | 없음 |
 | `infrastructure` | actionlint, ShellCheck, Gradle 재시도 정책 테스트, 기본·모니터링 Compose 설정, Dockerfile 정적 검사 | 없음 |
-| `integration (current)` | 빈 PostgreSQL에서 API 계약 재생성과 Chrome 통합 테스트 | quality |
-| `integration (upgrade)` | 고정된 V7에서 데이터를 생성한 뒤 현재 버전으로 이전하고 계약과 계정·복호화 동작 확인 | quality |
+| `integration` | 빈 PostgreSQL에서 API 계약 재생성과 Chrome 통합 테스트 | quality |
 | `image` | 실행 이미지 빌드, JAR 해시, 비루트 사용자, 데이터·로그 디렉터리 쓰기 권한, FFmpeg·ffprobe 확인 | quality, infrastructure |
 
-`quality`는 웹 자산을 포함한 현재 버전 JAR을 한 번 생성한다. 성공하면 같은 실행의 `application` 아티팩트로 7일간 보관한다. 두 통합 테스트는 별도 러너와 DB에서 동일한 JAR로 실행한다. 한쪽이 실패해도 다른 쪽은 계속 실행한다. 업그레이드용 구버전 빌드는 해당 작업에서만 수행한다. [통합 테스트 재실행](../README.md#ci-통합-테스트-재실행)을 참고한다.
+`quality`는 웹 자산을 포함한 현재 버전 JAR을 한 번 생성한다. 성공하면 같은 실행의 `application` 아티팩트로 7일간 보관한다. 통합 테스트와 이미지 빌드가 같은 JAR을 사용한다. [통합 테스트 재실행](../README.md#ci-통합-테스트-재실행)을 참고한다.
 
 ## 의존성 오류와 재시도
 
