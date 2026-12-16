@@ -22,7 +22,7 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
     <section
       aria-busy={encrypting}
       className="copy-jobs"
-      aria-label="사본 생성 작업"
+      aria-label="추가 화질 생성 작업"
     >
       {jobs.map((job) => {
         const percent = Math.round(job.progress * 100);
@@ -38,7 +38,7 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
             </div>
             <div className="flex">
               <progress
-                aria-label={`${job.name} 사본 생성 진행률`}
+                aria-label={`${job.name} 추가 화질 생성 진행률`}
                 max={100}
                 value={percent}
               />
@@ -58,7 +58,7 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
               )}
               <small>
                 {job.state === "running"
-                  ? "사본 생성 중"
+                  ? "추가 화질 생성 중"
                   : job.state === "done"
                     ? "완료"
                     : job.state === "cancelled"

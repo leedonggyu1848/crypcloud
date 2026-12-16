@@ -82,7 +82,7 @@ test("discovery outage uses only an independently verified original", async ({
       { times: 1 },
     );
     await open();
-    await expect(page.getByRole("alert")).toContainText("재생 사본");
+    await expect(page.getByRole("alert")).toContainText("추가 화질");
     await expect(player).toHaveCount(0);
     await page.keyboard.press("Escape");
   }

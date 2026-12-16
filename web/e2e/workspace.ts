@@ -15,5 +15,5 @@ export async function playDash(page: Page) {
 
 export async function manageCopies(page: Page) {
   await page.getByText("더보기", { exact: true }).click();
-  await page.getByText("재생 사본 관리", { exact: true }).click();
+  await page.getByText("추가 화질 관리", { exact: true }).click();
 }

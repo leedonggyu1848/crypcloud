@@ -36,7 +36,7 @@ function timeline(durations: number[]) {
 export function buildDash(copies: readonly z.input<typeof opened>[]) {
   const rows = z.array(opened).min(1).max(MAX_PLAYBACK_COPIES).parse(copies);
   const ids = rows.map((row) => row.id);
-  if (new Set(ids).size !== ids.length) throw Error("중복된 재생 사본");
+  if (new Set(ids).size !== ids.length) throw Error("중복된 추가 화질");
   const representations: string[] = [];
   const { durations, codecs: firstCodecs } = rows[0]!;
   for (const [

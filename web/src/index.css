@@ -223,8 +223,7 @@ aside {
   position: sticky;
   top: 0;
   height: 100dvh;
-  overflow-y: auto;
-  overflow-x: clip;
+  overflow: clip auto;
 }
 
 aside h1 {
@@ -1368,10 +1367,6 @@ label.entry-button {
   padding-bottom: 10px;
 }
 
-.copy-switch details[open] {
-  flex-basis: 100%;
-}
-
 .box .stream {
   cursor: pointer;
   min-height: 38px;
@@ -1755,10 +1750,6 @@ details {
   padding: 12px;
   background: var(--active);
   border-radius: 10px;
-}
-
-.copy-estimate small {
-  width: 100%;
 }
 
 .copy-estimate b {

@@ -63,7 +63,7 @@ test("large originals stream without copies and encrypted copies can be added la
   await verifyReads(page, info, clip, click, video, ready);
   await click("secure.mp4");
   await manageCopies(page);
-  await click("사본 추가 생성");
+  await click("화질 추가");
   await page.getByRole("checkbox", { name: /기본 MP4/ }).check();
   await generateSelected(page);
   await click("secure.mp4");
@@ -183,7 +183,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   test.setTimeout(120000);
   const { click } = await setup(page, false);
   await accountAction(page, "동영상 설정");
-  await page.getByLabel("업로드 시 MP4 사본 자동 생성").check();
+  await page.getByLabel("업로드 시 추가 화질 자동 생성").check();
   await page.getByLabel("기본 재생 화질").selectOption("360");
   await page.keyboard.press("Escape");
   const paths = ["one.mp4", "two.mp4"].map((name) => info.outputPath(name));
@@ -191,7 +191,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await click("업로드");
   await page.locator("input[type=file]").setInputFiles(paths);
   await expect(page.getByRole("switch")).toBeChecked();
-  await page.getByLabel("이 영상 사본 생성").last().uncheck();
+  await page.getByLabel("이 영상에 추가 화질 적용").last().uncheck();
   await click("2개 업로드");
   const closed = () =>
     expect(page.getByRole("dialog")).toBeHidden({ timeout: 45000 });
@@ -203,7 +203,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await page.keyboard.press("Escape");
   await click("one.mp4");
   await manageCopies(page);
-  await click("사본 추가 생성");
+  await click("화질 추가");
   await page.getByRole("checkbox", { name: /360p/ }).check();
   await generateSelected(page);
   await click("one.mp4");
@@ -217,7 +217,7 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await page.keyboard.press("Escape");
   await click("one.mp4");
   await manageCopies(page);
-  await click("모든 사본 삭제");
+  await click("추가 화질 모두 삭제");
   await decide(page);
   await closed();
   await click("one.mp4");
@@ -257,7 +257,7 @@ test("encrypted AAC copy controls fit a narrow dialog and stay usable after uplo
   });
   await click("audio.mp4");
   await manageCopies(page);
-  await click("사본 추가 생성");
+  await click("화질 추가");
   const create = page.getByRole("checkbox", { name: /720p/ });
   await expect(create).toBeEnabled({ timeout: 20000 });
   expect(await fits()).toBe(true);

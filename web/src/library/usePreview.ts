@@ -79,7 +79,7 @@ export function usePreview(
           show("preview");
           return;
         }
-        if (dash) throw Error("재생용 사본이 없습니다. 원본으로 재생하세요.");
+        if (dash) throw Error("추가 화질이 없습니다. 원본으로 재생하세요.");
         const blob = await restore(f, signal, progress, true);
         if (!blob) return;
         const content = await previewContent(blob, f, edit);

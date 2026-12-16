@@ -115,10 +115,10 @@ async function verifyStreaming(page: Page, video: string) {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "업로드", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles(video);
-  await page.getByLabel(/MP4 재생용 사본/).check();
+  await page.getByLabel(/추가 화질/).check();
   await page.getByRole("button", { name: "1개 업로드" }).click();
   await page.getByText("video.mp4", { exact: true }).first().click();
-  await expect(page.getByText("재생용 사본만 삭제")).toBeHidden();
+  await expect(page.getByText("기본 MP4만 삭제")).toBeHidden();
   await page.getByRole("button", { name: "재생" }).click();
   const player = page.locator("video");
   await expect
@@ -155,7 +155,7 @@ async function verifyStreaming(page: Page, video: string) {
     page.getByText("video.mp4", { exact: true }).first().click();
   await openInfo();
   await manageCopies(page);
-  await page.getByRole("button", { name: "재생용 사본만 삭제" }).click();
+  await page.getByRole("button", { name: "기본 MP4만 삭제" }).click();
   await decide(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await openInfo();

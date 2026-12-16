@@ -192,7 +192,7 @@ test("cancel stops a pending playback upload without deleting the source", async
   );
   await p.click('[title="취소"]');
   expect((await cancelled).ok()).toBe(true);
-  await expect(p.getByRole("alert")).toContainText("사본 생성을 취소");
+  await expect(p.getByRole("alert")).toContainText("추가 화질 생성을 취소");
   const { files } = await library(p);
   expect(files).toHaveLength(1);
   expect(files[0]?.playback).toBeNull();
@@ -299,7 +299,7 @@ test("failed copy upload cancels the ticket and preserves the encrypted source",
   );
   await click(p, "1개 업로드");
   expect((await cancelled).ok()).toBe(true);
-  await expect(p.getByRole("alert")).toContainText("재생 사본 실패");
+  await expect(p.getByRole("alert")).toContainText("추가 화질 생성 실패");
   const { files } = await library(p);
   expect(files).toHaveLength(1);
   expect(files[0]).toMatchObject({

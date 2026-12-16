@@ -1,6 +1,6 @@
 import { selectedPlans } from "./generateCopies";
 import type { UploadRow } from "./uploads";
-import { Info, Lock, LockOpen, X } from "lucide-react";
+import { Lock, LockOpen, X } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
 import { isVideo } from "./useVideoPlans";
@@ -105,17 +105,19 @@ export function Protection({
           }
         />
       ))}
-      {videos && stream && (
+      {videos &&
+      stream &&
+      (uploads.length > 1 || uploads[0]?.heights?.length) ? (
         <div className="copy-estimate">
           {plans ? (
             <span>
-              사본 추가 예상 <b>{size(extra)}</b>
+              예상 추가 용량 <b>{size(extra)}</b>
             </span>
           ) : (
             "영상 확인 중…"
           )}
         </div>
-      )}
+      ) : null}
     </>
   );
 }
@@ -160,25 +162,16 @@ function CopySwitch({
   return (
     <div className="copy-switch">
       <label className="stream">
-        MP4 재생용 사본
+        추가 화질
         <input
           type="checkbox"
           role="switch"
-          aria-describedby="copy-help"
           aria-checked={stream}
           checked={stream}
           disabled={busy}
           onChange={(e) => enableStream(e.target.checked)}
         />
       </label>
-      <details>
-        <summary aria-label="사본 저장 안내">
-          <Info />
-        </summary>
-        <span id="copy-help">
-          원본이 재생되지 않는 기기용 사본입니다. 저장 공간을 추가로 사용합니다.
-        </span>
-      </details>
     </div>
   );
 }

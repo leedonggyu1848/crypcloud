@@ -193,7 +193,7 @@ test("oversized original offers desktop guidance without a save picker", async (
   });
   await button(page, "재생").click();
   await page.getByRole("combobox", { name: "화질" }).selectOption("auto");
-  await expect(dialog.getByRole("alert")).toContainText("재생용 사본");
+  await expect(dialog.getByRole("alert")).toContainText("추가 화질");
   await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();
   await expect(button(page, "원본 다운로드")).toHaveCount(0);
 });

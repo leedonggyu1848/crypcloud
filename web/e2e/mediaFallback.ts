@@ -43,7 +43,7 @@ export async function verifyHlsFallback(page: Page, path: string) {
     };
   });
   await quality.selectOption("auto");
-  await expect(page.getByRole("alert")).toContainText("재생용 사본");
+  await expect(page.getByRole("alert")).toContainText("추가 화질");
   await original(page, await readFile(path), "video.mp4");
 }
 
@@ -56,7 +56,7 @@ export async function verifyNativeFallback(page: Page) {
     .locator("input[type=file]")
     .setInputFiles({ name, buffer, mimeType: "video/mp4" });
   await expect(
-    page.getByRole("switch", { name: /MP4 재생용 사본/ }),
+    page.getByRole("switch", { name: /추가 화질/ }),
   ).toHaveAccessibleDescription(/저장 공간을 추가로 사용/);
   await button(page, "1개 업로드").click();
   await button(page, name).click();

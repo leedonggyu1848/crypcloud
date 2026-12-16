@@ -133,7 +133,7 @@ async function verifyCorruptPart(
     await route.fulfill({ response, body });
   });
   await open();
-  await expect(page.getByRole("alert")).toContainText("재생 사본 검증에 실패", {
+  await expect(page.getByRole("alert")).toContainText("추가 화질 검증에 실패", {
     timeout: 15000,
   });
   await expect(player).toHaveCount(0);

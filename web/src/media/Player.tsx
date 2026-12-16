@@ -25,7 +25,7 @@ function failure(
   const message =
     error && (dash || blocked)
       ? (dash ? "" : "스트리밍 중단 · ") + dashMessage(error)
-      : "재생용 사본을 재생할 수 없습니다. 원본을 다운로드하세요.";
+      : "추가 화질을 재생할 수 없습니다. 원본을 다운로드하세요.";
   return (
     <>
       <p role="alert">{message}</p>
@@ -113,7 +113,7 @@ function usePlayback(
   const fail = useCallback((error?: PlaybackError) => {
     reportFailure(error, "PLAYBACK");
     setProblem(
-      "원본을 재생할 수 없습니다. 호환 사본을 만들거나 다운로드하세요.",
+      "원본을 재생할 수 없습니다. 호환 MP4을 만들거나 다운로드하세요.",
     );
   }, []);
   useEffect(() => {
@@ -190,7 +190,7 @@ function Controls({
             onChange={(e) => choose(e.target.value)}
           >
             <option value="original">원본</option>
-            <option value="auto">자동 (사본)</option>
+            <option value="auto">자동 (추가 화질)</option>
             {copies.map((copy) => (
               <option
                 key={copy.id}
@@ -224,7 +224,7 @@ function OriginalStatus({
 }
 
 function Status({ view, failed }: Pick<State, "view" | "failed">) {
-  if (!view) return <output>재생 사본 확인 중…</output>;
+  if (!view) return <output>추가 화질 확인 중…</output>;
   const { active, copies } = view;
   return (
     <>
@@ -234,7 +234,7 @@ function Status({ view, failed }: Pick<State, "view" | "failed">) {
           {view.pending ? " · " + label(view.pending) + " 확인 중…" : ""}
         </output>
       ) : (
-        !failed && <output>재생 사본 확인 중…</output>
+        !failed && <output>추가 화질 확인 중…</output>
       )}
       {view.temporary && <output>{label(view.temporary)} 사용 불가</output>}
       {view.failed.size ? (

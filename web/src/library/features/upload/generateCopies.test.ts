@@ -63,7 +63,7 @@ test("cancellation preserves the earlier result and stops later encodes", async 
   });
   await expect(
     generateCopies(row, options, source, controller.signal, vi.fn()),
-  ).rejects.toThrow(/360p 완료.*사본 생성을 취소/);
+  ).rejects.toThrow(/360p 완료.*추가 화질 생성을 취소/);
   expect(encode).toHaveBeenCalledTimes(2);
 });
 
@@ -156,7 +156,7 @@ test("cancelling immediately after publication keeps the original and skips late
   };
   await expect(
     sendUploads(batch, [], controller.signal, vi.fn(), update),
-  ).rejects.toThrow("360p 완료 · 사본 생성을 취소했습니다.");
+  ).rejects.toThrow("360p 완료 · 추가 화질 생성을 취소했습니다.");
   expect(update).toHaveBeenCalledWith([
     { ...row, status: "저장 완료", resumable: false },
   ]);
@@ -174,7 +174,7 @@ test("unknown server status shows the lookup hint without resubmitting", async (
     vi.fn(),
   );
   expect(results).toEqual([
-    "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 사본을 확인하세요.",
+    "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
   ]);
   expect(serverEncoding).toHaveBeenCalledTimes(1);
   expect(encode).not.toHaveBeenCalled();

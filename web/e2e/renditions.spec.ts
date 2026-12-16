@@ -131,7 +131,7 @@ test("a failed first encode leaves the second copy playable and removable", asyn
   await page.keyboard.press("Escape");
   await click("short.mp4");
   await manageCopies(page);
-  await click("720p 재생 사본만 삭제");
+  await click("720p만 삭제");
   await decide(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(
@@ -179,7 +179,7 @@ test("lost active copy resumes a verified alternate and security failures stop p
   const init = holdRead(page, "**/versions/" + copies[1]!.id + "/parts/0");
   await page.route(listing, (route) => route.fulfill({ json: [copies[1]] }));
   const release = await init;
-  await expect(page.getByText("재생 사본 확인 중…")).toBeVisible();
+  await expect(page.getByText("추가 화질 확인 중…")).toBeVisible();
   await expect
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState))
     .toBe(0);
