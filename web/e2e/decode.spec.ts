@@ -17,6 +17,10 @@ for (const paused of [false, true]) {
     const player = page.locator(".video-player > video");
     const quality = page.getByRole("combobox", { name: "화질" });
     await expect(quality).toHaveValue("original");
+    // Wait for initial autoplay before pausing, otherwise pause() can be a no-op.
+    await expect
+      .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0);
     await position(player, page, paused);
     await corruptCopies(page);
     await quality.selectOption(copies[0]!.id);
