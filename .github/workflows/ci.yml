@@ -259,14 +259,7 @@ jobs:
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=crypcloud-runtime,mode=min,ignore-error=true' || '' }}
           load: true
           tags: crypcloud:ci
-      - name: Verify the packaged JAR, runtime tools and volume permissions
-        run: |
-          expected=$(sha256sum backend/build/libs/crypcloud.jar)
-          docker run --rm --entrypoint sh crypcloud:ci -ec '
-            test "$(id -u)" = 10001
-            test -w /app/data
-            test -w /app/events
-            ffmpeg -version >/dev/null
-            ffprobe -version >/dev/null
-            echo "$1  /app/crypcloud.jar" | sha256sum -c -
-          ' sh "${expected%% *}"
+      - name: Verify the packaged application and media conversion
+        env:
+          POSTGRES_IMAGE: *postgres-image
+        run: scripts/check-image.sh

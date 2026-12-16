@@ -12,7 +12,7 @@
 | `infrastructure` | actionlint, ShellCheck, Gradle 재시도 정책 테스트, 기본·모니터링 Compose 설정, Dockerfile 정적 검사 | 없음 |
 | `integration` | 빈 PostgreSQL에서 API 계약 재생성과 Chrome 통합 테스트 | 환경 준비는 즉시 시작하고 서버 실행은 `build` 성공 후 시작 |
 | `postgres` | PostgreSQL 인덱스 일괄 처리, 롤백, 커밋 순서 | `build` 성공 |
-| `image` | 실행 이미지 빌드, JAR 해시, 비루트 사용자, 데이터·로그 디렉터리 쓰기 권한, FFmpeg·ffprobe 확인 | Buildx 준비는 즉시 시작하고 이미지 빌드는 `build` 성공 후 시작 |
+| `image` | 실행 이미지 빌드, JAR 일치 여부, 비루트 사용자, 데이터·로그 디렉터리 쓰기 권한, PostgreSQL 연결과 세션 API 응답, FFmpeg·ffprobe 영상 변환 확인 | Buildx 준비는 즉시 시작하고 이미지 빌드는 `build` 성공 후 시작 |
 
 `build`는 `npm run build`에서 `tsc -b`를 한 번 실행한다. 완성된 JAR은 `application` 아티팩트로 7일간 보관한다. `integration`, `postgres`, `image`가 같은 실행의 JAR을 사용한다. 전체 CI의 성공 여부는 모든 작업 결과로 판단한다.
 
@@ -50,8 +50,9 @@ npm 다운로드 캐시와 Gradle 사용자 홈 캐시를 사용한다. Docker �
 scripts/test-ci-gradle.sh
 docker build --check .
 docker build --build-context package=./backend/build/libs -t crypcloud:ci .
-sha256sum backend/build/libs/crypcloud.jar
-docker run --rm --entrypoint sha256sum crypcloud:ci /app/crypcloud.jar
+scripts/check-image.sh
 ```
 
-두 해시가 같아야 한다. BuildKit의 `package` 컨텍스트가 Dockerfile의 같은 이름을 가진 단계를 대체한다. `docker compose up --build`는 기존처럼 소스에서 웹과 서버를 빌드한다. 이 경로에서는 npm과 Gradle의 다운로드를 BuildKit 캐시 마운트에 보관한다. Dockerfile의 빌드 단계를 변경했다면 `docker build .`로 소스 빌드도 확인한다.
+[이미지 검사](../scripts/check-image.sh)는 JAR을 꺼내 원본과 바이트 단위로 비교하고 임시 PostgreSQL과 앱을 실행한다. 세션 API 응답을 확인한 뒤 데이터 디렉터리에 H.264/AAC 영상을 생성하고 로그 디렉터리에 fMP4 HLS로 변환한다. BuildKit의 `package` 컨텍스트가 Dockerfile의 같은 이름을 가진 단계를 대체한다. `docker compose up --build`는 기존처럼 소스에서 웹과 서버를 빌드한다. 이 경로에서는 npm과 Gradle의 다운로드를 BuildKit 캐시 마운트에 보관한다. Dockerfile의 빌드 단계를 변경했다면 `docker build .`로 소스 빌드도 확인한다.
+
+최종 이미지는 `scratch`에서 시작하므로 셸과 패키지 관리자가 없다. [Dockerfile](../Dockerfile)은 `jlink`로 Java 21 런타임을 만들고 FFmpeg와 ffprobe, JVM이 사용하는 공유 라이브러리를 빌드 대상 환경에서 수집한다. 동적으로 불러오는 모듈은 자동으로 수집되지 않을 수 있다. Java 의존성이나 코덱을 변경하면 이미지 검사와 해당 기능의 통합 테스트를 함께 실행한다.
