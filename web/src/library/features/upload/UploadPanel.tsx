@@ -1,8 +1,14 @@
 import { confirmAction } from "../../../shared/decisionStore";
-import { FilePlus, FolderOpen, KeyRound, Upload, Plus } from "lucide-react";
+import {
+  FilePlus,
+  FolderPlus,
+  KeyRound,
+  Upload,
+  CloudUpload,
+} from "lucide-react";
 import { originalNameNotice, size } from "../../library";
 import { hasDuplicate } from "../../duplicates";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   useUploadDraft,
   type UploadContext,
@@ -74,40 +80,40 @@ function useDuplicateNotice({
 
 function PickerButtons({ busy, item, start, append, uploads }: PickerProps) {
   const selected = uploads.length > 0;
+  const input = useRef<HTMLInputElement>(null);
+  const fileLabel = selected ? "파일 추가" : "파일 선택";
+  const folderLabel = selected ? "폴더 추가" : "폴더 선택";
   return (
     <div className="flex">
-      <label className="picker">
+      <input
+        hidden
+        ref={input}
+        aria-label="업로드할 파일"
+        disabled={busy}
+        type="file"
+        multiple={!item}
+        onChange={(event) => {
+          const batch = [...(event.target.files ?? [])];
+          if (batch.length) (item ? start : append)(batch);
+          event.target.value = "";
+        }}
+      />
+      <button
+        disabled={busy}
+        title={fileLabel}
+        onClick={() => input.current?.click()}
+      >
         <FilePlus />
-        {selected ? "다시 선택" : "파일 선택"}
-        <input
-          className="sr-only"
-          aria-label="업로드할 파일"
-          disabled={busy}
-          type="file"
-          multiple={!item}
-          onChange={(e) => {
-            const batch = [...(e.target.files || [])];
-            if (batch.length) start(batch);
-            e.target.value = "";
-          }}
-        />
-      </label>
-      {!item && selected && (
-        <button disabled={busy} onClick={() => pickFiles(false, append)}>
-          <Plus />
-          파일 추가
-        </button>
-      )}
+        {!selected && fileLabel}
+      </button>
       {!item && (
         <button
           disabled={busy}
-          onClick={(e) => {
-            e.preventDefault();
-            pickFiles(true, append);
-          }}
+          title={folderLabel}
+          onClick={() => pickFiles(true, append)}
         >
-          <FolderOpen />
-          {selected ? "폴더 추가" : "폴더 선택"}
+          <FolderPlus />
+          {!selected && folderLabel}
         </button>
       )}
     </div>
@@ -118,13 +124,28 @@ function FilePicker(props: PickerProps) {
   const { busy, item, start, append, blocked, notify } = props;
   const selected = props.uploads.length > 0;
   const notice = useDuplicateNotice(props);
+  const [dragging, setDragging] = useState(false);
+  if (selected && item) return null;
   return (
     <>
       <div
         className={selected ? "drop has-files" : "drop"}
-        onDragOver={(e) => e.preventDefault()}
+        data-dragging={dragging}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!busy && event.dataTransfer.types.includes("Files"))
+            setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (
+            !(event.relatedTarget instanceof Node) ||
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            setDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
+          setDragging(false);
           const batch = [...e.dataTransfer.files];
           if (busy || !batch.length) return;
           if (item && batch.length !== 1) {
@@ -135,14 +156,7 @@ function FilePicker(props: PickerProps) {
           else append(batch);
         }}
       >
-        {!selected && <Upload />}
-        <span>
-          {item
-            ? "파일 한 개 끌어다 놓기"
-            : selected
-              ? "끌어다 놓아 파일 추가"
-              : "파일 끌어다 놓기"}
-        </span>
+        <CloudUpload aria-label="파일 끌어다 놓기" />
         <PickerButtons {...props} />
       </div>
       {!blocked && notice && <output className="warning">{notice}</output>}
@@ -183,11 +197,7 @@ function UploadForm(state: UploadState) {
   const { pending, problem } = check;
   return (
     <>
-      <p>
-        {state.item
-          ? "교체할 파일 · " + state.item.display
-          : "저장 위치 · " + state.path(state.folder)}
-      </p>
+      {state.item && <p>교체할 파일 · {state.item.display}</p>}
       <FilePicker
         key={problem ? "blocked" : "ready"}
         {...state}

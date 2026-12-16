@@ -11,7 +11,6 @@ export const uploadFields = [
   "opened",
   "busy",
   "folder",
-  "path",
   "folders",
   "data",
   "enqueue",

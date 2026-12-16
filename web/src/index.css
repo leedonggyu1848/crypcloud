@@ -1638,21 +1638,22 @@ label:focus-within .picker,
   padding: 22px 6px;
 }
 
+.drop[data-dragging="true"] {
+  border-color: var(--mint);
+  background: var(--active);
+}
+
 .drop.has-files {
-  padding: 12px 4px;
-  gap: 8px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.drop.has-files :is(.picker, button) {
-  gap: 4px;
-  font-size: 13px;
-  padding: 9px 6px;
-}
-
-@media (width <= 376px) {
-  .drop.has-files .flex svg {
-    display: none;
-  }
+.drop.has-files button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
 }
 
 .drop .flex {
@@ -1691,7 +1692,6 @@ label:focus-within .picker,
   height: 28px;
 }
 
-.drop > span,
 .location,
 details {
   color: var(--muted);
@@ -1970,8 +1970,7 @@ details[open] summary {
 }
 
 @media (width<=380px) {
-  .drop .picker,
-  .drop button {
+  .drop:not(.has-files) button {
     padding: 9px 6px;
     font-size: 13px;
   }
