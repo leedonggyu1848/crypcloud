@@ -4,6 +4,7 @@ import { accountAction, manageCopies } from "./workspace.ts";
 import { mockIndex } from "./indexFixture.ts";
 import { openUnlockDialog, verifyResumedUpload } from "./vaultUpload.ts";
 import { verifyHlsFallback, verifyNativeFallback } from "./mediaFallback.ts";
+import { prepare } from "./prepare.ts";
 import { verifyHistory } from "./history.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
@@ -70,13 +71,20 @@ test("private vault, encrypted multi-part file and authenticated thumbnail", asy
   await click("미리보기");
   await expect(page.locator("pre")).toContainText("original content");
   await expect(page.getByText(/앞부분만 표시합니다/)).toBeVisible();
-  if (process.env.E2E_VIDEO) {
-    await verifyStreaming(page, process.env.E2E_VIDEO);
-    await verifyNativeFallback(page);
-    await verifyVideoCover(page, process.env.E2E_VIDEO);
-    await verifyHistory(page, click, content, original.id);
-  }
+  await verifyHistory(page, click, content, original.id);
 });
+
+test("video preview, playback fallback and cover after a black intro", async ({
+  page,
+}) => {
+  test.skip(!process.env.E2E_VIDEO, "Needs a local 12s MP4");
+  test.setTimeout(60000);
+  await prepare(page);
+  await verifyStreaming(page, process.env.E2E_VIDEO!);
+  await verifyNativeFallback(page);
+  await verifyVideoCover(page, process.env.E2E_VIDEO!);
+});
+
 async function verifyVideoCover(page: Page, video: string) {
   const chooser = page.locator("input[type=file]");
   const click = (name: string) =>
@@ -108,7 +116,6 @@ async function verifyVideoCover(page: Page, video: string) {
   ).toBe(true);
 }
 async function verifyStreaming(page: Page, video: string) {
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "업로드", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles(video);
   await page.getByLabel(/추가 화질/).check();
