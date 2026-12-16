@@ -667,9 +667,13 @@ button svg {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.cards:not(:has([data-kind])) {
+  margin-bottom: 0;
 }
 
 .dirs {
@@ -1055,9 +1059,6 @@ label.entry-button {
   }
 }
 
-.cards,
-.empty,
-.upload-status,
 .notice,
 .login form {
   animation: fade-in 160ms ease-out;
@@ -1066,7 +1067,6 @@ label.entry-button {
 .search-options,
 .selection-actions,
 .more[open] > :not(summary),
-.upload-row,
 .console section {
   animation: enter 170ms ease-out;
 }
@@ -1075,6 +1075,35 @@ label.entry-button {
   from {
     opacity: 0;
     transform: translateY(7px);
+  }
+}
+
+@media (height <= 540px) {
+  .empty {
+    padding-block: 10px;
+  }
+
+  .empty svg {
+    display: none;
+  }
+
+  .library .tools {
+    margin-block: 8px;
+  }
+}
+
+@media (width >= 821px) and (height <= 540px) {
+  aside {
+    padding-block: 10px;
+    gap: 10px;
+  }
+
+  aside nav {
+    gap: 2px;
+  }
+
+  aside nav button {
+    padding-block: 9px;
   }
 }
 
@@ -2117,8 +2146,7 @@ output.upload-status {
   position: relative;
   margin-inline: -12px;
   padding-inline: 12px;
-  flex: 1;
-  min-height: 200px;
+  flex: 1 0 auto;
   -webkit-touch-callout: none;
 }
 
