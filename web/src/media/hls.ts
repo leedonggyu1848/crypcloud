@@ -174,6 +174,12 @@ function measureTransfers(
   }
   return { read, track };
 }
+export class HlsDecodeError extends PlaybackError {
+  constructor(error: MediaError) {
+    super("media", error);
+  }
+}
+
 function hlsError(data: ErrorData, video: HTMLVideoElement) {
   return mark(
     new PlaybackError(
@@ -272,7 +278,7 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
           if (error && error.code === MediaError.MEDIA_ERR_DECODE)
             fatal(
               mark(
-                new PlaybackError("media", error),
+                new HlsDecodeError(error),
                 video.seeking ? "SEEK" : "PLAYBACK",
               ),
             );

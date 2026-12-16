@@ -9,7 +9,7 @@ import { withDash } from "./dashStream";
 
 import type { Item } from "../api/schemas";
 import { PlaybackError, type Copy } from "./playback";
-import { hlsStream } from "./hls";
+import { HlsDecodeError, hlsStream } from "./hls";
 import { qualitySession, type View } from "./quality";
 import Video from "./Video";
 import type { Source, StreamFactory } from "./stream";
@@ -260,7 +260,7 @@ function CopyStatus({ view, failed }: Pick<State, "view" | "failed">) {
 
 function playbackMode(view: View | undefined, selection: string) {
   const unavailable = !!view && !view.active && !view.pending;
-  const fallback = unavailable && view.error?.kind === "media";
+  const fallback = unavailable && view.error instanceof HlsDecodeError;
   return {
     original: selection === "original" || fallback,
     failed: unavailable && !fallback,
