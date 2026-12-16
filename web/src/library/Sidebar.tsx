@@ -25,14 +25,18 @@ type SidebarProps = ReturnType<typeof sidebarProps> & {
 export function Sidebar(state: SidebarProps) {
   const { compact, filter, nav, folder } = state;
   const { panelId, expanded, collapse, toggle } = useDisclosure();
+  const position: React.CSSProperties & { "--active-index": number } = {
+    "--active-index": sections.findIndex((section) => section.id === filter.id),
+  };
   return (
     <aside>
       <h1>
         <button className="nav-toggle" title="저장소 메뉴" {...toggle}>
           {expanded ? <X /> : <Menu />}
         </button>
-        <Layers />
-        <span>CrypCloud</span>
+        <span className="brand">
+          <Layers /> CrypCloud
+        </span>
         <button
           className="sidebar-toggle"
           title="사이드바 전환"
@@ -42,7 +46,12 @@ export function Sidebar(state: SidebarProps) {
           <PanelLeft />
         </button>
       </h1>
-      <nav id={panelId} data-expanded={expanded} aria-label="저장소 메뉴">
+      <nav
+        id={panelId}
+        data-expanded={expanded}
+        aria-label="저장소 메뉴"
+        style={position}
+      >
         {sections.map((section) => {
           const { icon: Icon, title, id } = section;
           const current = id === filter.id;

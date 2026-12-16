@@ -1,3 +1,4 @@
+import { verifySidebarMotion } from "./sidebar.ts";
 import { decide } from "./decision.ts";
 import { accountAction, manageCopies } from "./workspace.ts";
 import { mockIndex } from "./indexFixture.ts";
@@ -246,6 +247,7 @@ test("cursor pages keep the last row searchable and the DOM bounded", async ({
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(page.getByText("row-404.txt", { exact: true })).toBeVisible();
   expect(await page.locator("article").count()).toBeLessThan(60);
+  await verifySidebarMotion(page);
   await verifyPageSort(page);
   await page.locator('[title="격자 보기"]').click();
   await page.getByPlaceholder("현재 폴더 검색").fill("row-404");
