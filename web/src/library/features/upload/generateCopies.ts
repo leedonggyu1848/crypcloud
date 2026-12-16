@@ -1,7 +1,7 @@
 import type { Observe } from "../../../media/copyActivity";
 import { qualityLabel } from "../../../shared/playbackQuality";
 import { runCopyPlans, type CopyPlan } from "../../../media/runCopyPlans";
-import type { UploadRow } from "./uploads";
+import type { UploadNotice, UploadRow } from "./uploads";
 
 export async function generateCopies(
   row: UploadRow,
@@ -10,9 +10,8 @@ export async function generateCopies(
   signal: AbortSignal,
   report: (fraction: number, completed?: number[]) => void,
   observe?: Observe,
-) {
+): Promise<UploadNotice> {
   const { file, secure } = row;
-  if (!selected.length) return [];
   const cancelled = new Set<number>();
   let outcome;
   try {
@@ -32,11 +31,12 @@ export async function generateCopies(
     );
   } catch (error) {
     if (secure) throw error;
-    return [
-      signal.aborted
+    return {
+      warning: true,
+      text: signal.aborted
         ? "서버 인코딩 취소 요청"
         : "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
-    ];
+    };
   }
   const messages = outcome.results.flatMap(({ height, success }) => {
     if (cancelled.has(height) && !success)
@@ -55,7 +55,10 @@ export async function generateCopies(
     outcome.results,
     cancelled,
   );
-  return messages;
+  return {
+    text: messages.join(" · "),
+    warning: outcome.results.some((result) => !result.success),
+  };
 }
 async function retryFailed(
   observe: Observe | undefined,

@@ -1,6 +1,11 @@
 import { copyHeight } from "../../../shared/playbackQuality";
 import { trackVideo, type ObserveVideo } from "./videoProgress";
-import { uploadBatch } from "./uploads";
+import {
+  displayName,
+  uploadBatch,
+  type UploadNotice,
+  type UploadRow,
+} from "./uploads";
 import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
 import { generateCopies } from "./generateCopies";
@@ -8,7 +13,6 @@ import { folderResolver } from "../../folders";
 import type { Batch } from "../../uploadQueue";
 import type { CopyPlan } from "../../../media/runCopyPlans";
 import type { Folder } from "../../../api/schemas";
-import type { UploadRow } from "./uploads";
 
 export async function sendUploads(
   state: Batch,
@@ -17,10 +21,11 @@ export async function sendUploads(
   progress: (n: number) => void,
   setUploads: (rows: UploadRow[]) => void,
   observe?: ObserveVideo,
-) {
+): Promise<UploadNotice | undefined> {
   const { uploads, folder, plans, item } = state;
   if (item) await state.guard([item], signal);
-  let failed = false;
+  let thumbnailFailed = false;
+  let warning = false;
   const results: string[] = [];
   const resolve = folderResolver(folder, folders, state.protectFolders);
   await uploadBatch(
@@ -44,7 +49,7 @@ export async function sendUploads(
           resumable,
           item ? () => state.guard([item], signal) : undefined,
         );
-      const { version, outcomes } = await transfer(
+      const { version, outcome } = await transfer(
         row,
         plans?.get(f),
         signal,
@@ -53,18 +58,24 @@ export async function sendUploads(
         report,
         observe,
       );
-      if (outcomes.length) results.push(f.name + " · " + outcomes.join(" · "));
+      if (outcome?.text) {
+        warning ||= outcome.warning;
+        results.push(displayName(f) + " · " + outcome.text);
+      }
       if (!secure)
         await thumbnail(f, version, signal).catch(() => {
-          if (!signal.aborted) failed = true;
+          if (!signal.aborted) thumbnailFailed = true;
         });
     },
     (file) => plans?.has(file) ?? false,
   );
 
-  if (results.length) return "원본 저장 완료 · " + results.join(" / ");
-  if (failed) return "원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.";
-  return "";
+  if (thumbnailFailed) results.push("일부 썸네일을 만들지 못했습니다.");
+  if (!results.length) return undefined;
+  return {
+    text: "원본 저장 완료 · " + results.join(" / "),
+    warning: warning || thumbnailFailed,
+  };
 }
 
 async function transfer(
@@ -79,7 +90,7 @@ async function transfer(
   if (!selected?.length) {
     const version = await send(report);
     saved();
-    return { version, outcomes: [] };
+    return { version, outcome: undefined };
   }
   const heights = selected.map(({ height }) => copyHeight(height));
   const video = trackVideo(row, heights, report, observe);
@@ -100,7 +111,7 @@ async function transfer(
   });
   saved();
   video.publish();
-  const outcomes = await copies;
+  const outcome = await copies;
   observe?.();
-  return { version, outcomes };
+  return { version, outcome };
 }

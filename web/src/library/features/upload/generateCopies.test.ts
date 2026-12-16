@@ -68,7 +68,7 @@ test("only the chosen encodes run in profile order and a failed quality does not
     report,
   );
   expect(encode.mock.calls.map((args) => args[5])).toEqual([360, 1080]);
-  expect(results).toEqual(["360p 실패", "1080p 완료"]);
+  expect(results).toEqual({ warning: true, text: "360p 실패 · 1080p 완료" });
   expect(report).toHaveBeenLastCalledWith(1);
 });
 
@@ -129,7 +129,10 @@ test("plain files submit all selected heights once and never enter the local enc
     progress,
   );
   expect(encode).not.toHaveBeenCalled();
-  expect(result).toEqual(["기본 MP4 완료", "360p 완료", "720p 실패"]);
+  expect(result).toEqual({
+    warning: true,
+    text: "기본 MP4 완료 · 360p 완료 · 720p 실패",
+  });
 });
 
 test("encrypted uploads keep the base unlabelled and continue after a middle failure", async () => {
@@ -151,7 +154,7 @@ test("encrypted uploads keep the base unlabelled and continue after a middle fai
     720,
   ]);
   expect(report.mock.calls).toEqual([[1 / 3], [2 / 3], [2.5 / 3], [1]]);
-  expect(results).toEqual(["360p 실패", "720p 완료"]);
+  expect(results).toEqual({ warning: true, text: "360p 실패 · 720p 완료" });
 });
 
 test("cancelling immediately after publication keeps the original and skips later qualities", async () => {
@@ -183,9 +186,10 @@ test("unknown server status shows the lookup hint without resubmitting", async (
     { ...row, secure: false },
     new AbortController().signal,
   );
-  expect(results).toEqual([
-    "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
-  ]);
+  expect(results).toEqual({
+    warning: true,
+    text: "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
+  });
   expect(serverEncoding).toHaveBeenCalledTimes(1);
   expect(encode).not.toHaveBeenCalled();
 });

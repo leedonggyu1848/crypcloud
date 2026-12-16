@@ -1,6 +1,6 @@
 import { holdRequest } from "./holdRequest.ts";
 import { decide } from "./decision.ts";
-import { accountAction, manageCopies } from "./workspace.ts";
+import { accountAction, manageCopies, uploadResult } from "./workspace.ts";
 import {
   test,
   expect,
@@ -252,7 +252,7 @@ test("encrypted AAC copy controls fit a narrow dialog and stay usable after uplo
   await page.getByText("최대 360p", { exact: true }).click();
   await expect(choice).toBeChecked();
   await click("1개 업로드");
-  await expect(page.getByRole("alert")).toContainText("360p 완료", {
+  await expect(uploadResult(page)).toContainText("360p 완료", {
     timeout: 45000,
   });
   await click("audio.mp4");

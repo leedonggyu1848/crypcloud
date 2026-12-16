@@ -2089,6 +2089,15 @@ details[open] summary {
   padding: 6px 12px;
 }
 
+.upload-status .notice[role="status"] {
+  color: var(--mint);
+  margin: 0;
+}
+
+.upload-status .notice > span {
+  flex: 1;
+}
+
 output.upload-status {
   color: var(--mint);
   padding-block: 12px;

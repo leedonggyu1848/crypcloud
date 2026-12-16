@@ -100,3 +100,10 @@
   color: var(--mint);
   background: var(--active);
 }
+
+@media (width <= 400px) {
+  .progress-line {
+    grid-template-columns: 54px minmax(0, 1fr) 48px 32px;
+    gap: 4px;
+  }
+}

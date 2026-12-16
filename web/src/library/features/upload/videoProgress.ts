@@ -1,5 +1,5 @@
 import type { Activity } from "../../../media/copyActivity";
-import type { UploadRow } from "./uploads";
+import { displayName, type UploadRow } from "./uploads";
 
 export type VideoProgress = {
   name: string;
@@ -22,7 +22,7 @@ export function trackVideo(
   observe?: ObserveVideo,
 ) {
   let video: VideoProgress = {
-    name: row.file.webkitRelativePath || row.file.name,
+    name: displayName(row.file),
     original: 0,
     processed: 0,
     published: false,

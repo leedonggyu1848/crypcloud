@@ -27,6 +27,10 @@ export async function uploadAndPreview(
   await click(page, "미리보기");
 }
 
+export function uploadResult(page: Page, failed = false) {
+  return page.getByRole(failed ? "alert" : "status", { name: "업로드 결과" });
+}
+
 export async function accountAction(
   page: Page,
   name: "동영상 설정" | "관리 콘솔" | "로그아웃",

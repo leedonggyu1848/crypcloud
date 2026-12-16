@@ -1,5 +1,5 @@
 import type { VideoSelection } from "./videoSelection";
-import type { UploadRow } from "./uploads";
+import { displayName, type UploadRow } from "./uploads";
 import { Lock, LockOpen, X } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
@@ -119,27 +119,6 @@ export function Protection({
       ) : null}
     </>
   );
-}
-
-export function UploadResult({ row }: { row: UploadRow }) {
-  const { file, status, secure, resumable } = row;
-  return (
-    <li className="upload-row">
-      {displayName(file)}
-      <small>
-        <span className={status === "실패" ? "danger" : undefined}>
-          {status}
-        </span>
-        {" · "}
-        {secure ? "암호화" : "비암호화"} · {size(file.size)}
-      </small>
-      {resumable && <small>다시 올리면 이어서 전송됩니다.</small>}
-    </li>
-  );
-}
-
-function displayName(file: File) {
-  return file.webkitRelativePath || file.name;
 }
 
 function CopySwitch({
