@@ -115,7 +115,14 @@ jobs:
           "$(go env GOPATH)/bin/actionlint"
           shellcheck scripts/*.sh
           scripts/test-ci-gradle.sh
-      - name: Validate Compose
+      - &buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Validate Compose and Dockerfile
         env:
           DB_PASSWORD: disposable-ci-db
           ADMIN_PASSWORD: disposable-ci-admin
@@ -123,7 +130,7 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose -f compose.yaml -f compose.monitoring.yaml config --quiet
-          docker build --check .
+          docker buildx build --check .
 
   integration:
     name: ${{ matrix.name }}
@@ -175,7 +182,7 @@ jobs:
             specs: vault
     services:
       postgres:
-        image: postgres:17
+        image: &postgres-image public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: crypcloud
           POSTGRES_PASSWORD: disposable-ci-db
@@ -231,6 +238,8 @@ jobs:
       - *java
       - *application
       - name: Verify projection batches, rollback and commit ordering
+        env:
+          POSTGRES_IMAGE: *postgres-image
         run: python3 -B scripts/check-postgres.py backend/build/libs/crypcloud.jar
 
   image:
@@ -239,7 +248,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - *checkout
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - *buildx
       - *await-build
       - *application
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

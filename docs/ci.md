@@ -36,6 +36,8 @@ scripts/integration.sh media decode diagnostics
 
 ## 의존성 오류와 재시도
 
+CI 러너의 Docker Hub 인증 오류가 여러 검사에 동시에 영향을 주는 일을 줄이기 위해 두 PostgreSQL 검사 환경은 Amazon ECR Public에서 공식 PostgreSQL 17 이미지를 받는다. Dockerfile 검사와 이미지 빌드는 같은 Buildx 설정을 사용한다. BuildKit은 `mirror.gcr.io`에서 받고, 기본 이미지도 이 미러에서 먼저 찾는다. 로컬 검증과 배포에 사용하는 기본 이미지 경로는 그대로 유지한다.
+
 npm 다운로드 캐시와 Gradle 사용자 홈 캐시를 사용한다. Docker 이미지 작업은 `main`에서 GitHub Actions 캐시를 갱신하며 다른 브랜치에서는 읽기만 한다. [Gradle 실행 스크립트](../scripts/ci-gradle.sh)는 모든 실패 블록에 의존성 다운로드 문제와 일시적인 오류가 함께 나타날 때만 재시도한다. HTTP 429, 500, 502, 503, 504와 연결 시간 초과·초기화가 대상이다. 첫 실패 후 30~40초, 두 번째 실패 후 60~70초를 기다리며 세 번째 실패를 그대로 반환한다.
 
 테스트·컴파일 오류나 404는 자동 재시도하지 않는다. 실패한 실행에서 가장 먼저 실패한 작업과 해당 단계의 원문을 확인한다. 서버 분석과 테스트 보고서는 `quality-reports`에, 웹 커버리지는 `web-coverage`에 저장한다. 다운로드 장애가 해소된 뒤에는 실패한 작업만 다시 실행할 수 있다. JAR 아티팩트가 만료되면 전체 워크플로를 다시 실행한다.
