@@ -38,7 +38,7 @@ export function VideoSettings({
               checked={value.copies}
               onChange={(e) => update({ copies: e.target.checked })}
             />{" "}
-            업로드 시 MP4 사본 자동 생성
+            업로드 시 추가 화질 자동 생성
           </label>
           <label>
             기본 재생 화질{" "}
@@ -51,7 +51,7 @@ export function VideoSettings({
               }
             >
               <option value="original">원본</option>
-              <option value="auto">자동 (사본)</option>
+              <option value="auto">자동 (추가 화질)</option>
               {qualities.map((h) => (
                 <option key={h} value={h}>
                   {h}p
@@ -71,7 +71,7 @@ export function VideoSettings({
             >
               <option value="default">기본 설정</option>
               <option value="360">360p 우선</option>
-              <option value="auto">자동 (사본)</option>
+              <option value="auto">자동 (추가 화질)</option>
             </select>
           </label>
           {diagnosticsChoice()}

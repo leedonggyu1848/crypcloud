@@ -1,6 +1,5 @@
 import { decodeText, type TextSource } from "./text/encoding";
 import { textFormat } from "./textFormat";
-import { mayLeave } from "./text/leave";
 import { dashMessage } from "../media/dashMessage";
 import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { isSupportedImageMime, isVideoFormat } from "../shared/mediaFormat";
@@ -35,16 +34,21 @@ async function discover(item: View, signal: AbortSignal, dash: boolean) {
   }
 }
 
+type PreviewDialog = {
+  item?: View;
+  panel?: Panel;
+  show: (panel: Panel) => void;
+  pick: (item: View) => void;
+  reset: () => void;
+};
+
 export function usePreview(
-  {
-    show,
-    pick,
-    item,
-  }: { item?: View; show: (panel: Panel) => void; pick: (item: View) => void },
+  { show, pick, item, panel, reset }: PreviewDialog,
   {
     read: run,
     progress,
-  }: Pick<ReturnType<typeof useOperation>, "read" | "progress">,
+    busy,
+  }: Pick<ReturnType<typeof useOperation>, "read" | "progress" | "busy">,
   opened: boolean,
 ) {
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
@@ -58,7 +62,13 @@ export function usePreview(
     truncated?: boolean;
     mime: string;
   }>();
-  if (preview && item && needsKey(item)) display(undefined);
+  if (item && needsKey(item)) {
+    if (preview) display(undefined);
+    if (panel === "preview") reset();
+  } else if (panel === "preview" && item && !busy && !preview) {
+    // A restored preview has no content while loading. Keep file actions on failure.
+    show("file");
+  }
   useEffect(
     () => () => {
       if (preview?.url) URL.revokeObjectURL(preview.url);
@@ -66,7 +76,6 @@ export function usePreview(
     [preview],
   );
   function open(f: View, dash = false, edit = false) {
-    if (!mayLeave()) return;
     if (needsKey(f)) {
       show("keys");
       return;
@@ -80,7 +89,7 @@ export function usePreview(
           show("preview");
           return;
         }
-        if (dash) throw Error("재생용 사본이 없습니다. 원본으로 재생하세요.");
+        if (dash) throw Error("추가 화질이 없습니다. 원본으로 재생하세요.");
         const blob = await restore(f, signal, progress, true);
         if (!blob) return;
         const content = await previewContent(blob, f, edit);
@@ -123,8 +132,8 @@ async function previewContent(blob: Blob, item: View, edit: boolean) {
 
 function readOnlyReason(source: TextSource, truncated: boolean) {
   return truncated
-    ? `원본이 더 길어 앞부분만 표시합니다. ${TEXT_LIMIT.toLocaleString()}바이트까지 편집할 수 있습니다.`
+    ? `앞부분만 표시합니다. (최대 ${TEXT_LIMIT.toLocaleString()}바이트)`
     : source.encoding === "unknown" || source.text.includes("\0")
-      ? "지원하지 않는 인코딩이거나 바이너리 데이터가 있어 읽기만 가능합니다."
+      ? "지원하지 않는 인코딩 또는 바이너리 · 읽기 전용"
       : null;
 }

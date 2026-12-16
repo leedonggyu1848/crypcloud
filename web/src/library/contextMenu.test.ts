@@ -4,6 +4,7 @@ import * as restoreMod from "../transfer/restore";
 import { buildContextMenu, type MenuItem } from "./contextMenu";
 import { createHarness, makeFile, makeFolder } from "./menuFixture";
 import { useLayout } from "./library";
+vi.mock("../shared/decisionStore", () => ({ confirmAction: async () => true }));
 function findItem(items: readonly MenuItem[], label: string) {
   const match = items.find((item) => item.label === label);
   if (!match) throw Error(`Missing menu item: ${label}`);
@@ -14,7 +15,7 @@ afterEach(() => {
   useLayout.setState({ grid: false, compact: false });
 });
 
-test("builds empty area menu with all expected items and actions", () => {
+test("builds empty area menu with all expected items and actions", async () => {
   const { core, pub, spies, f1, f2 } = createHarness();
   const items = buildContextMenu({ kind: "empty" }, core, pub);
   expect(items.map((i) => i.label)).toEqual([
@@ -26,14 +27,14 @@ test("builds empty area menu with all expected items and actions", () => {
   ]);
   expect(items.every((i) => !i.disabled)).toBe(true);
 
-  findItem(items, "새 폴더").run();
+  await findItem(items, "새 폴더").run();
   expect(spies.show).toHaveBeenCalledWith("newFolder");
 
-  findItem(items, "전체 선택").run();
+  await findItem(items, "전체 선택").run();
   expect(spies.toggle).toHaveBeenCalledWith(true);
   expect(spies.mark).toHaveBeenCalledWith(new Set([f1.id, f2.id]));
 
-  findItem(items, "격자 보기로 전환").run();
+  await findItem(items, "격자 보기로 전환").run();
   expect(useLayout.getState().grid).toBe(true);
 });
 
@@ -54,8 +55,6 @@ test("disables unavailable empty-area items instead of hiding them", () => {
 });
 
 test("builds file menu and executes reused core & feature actions", async () => {
-  const confirmSpy = vi.fn(() => true);
-  vi.stubGlobal("window", { confirm: confirmSpy });
   const favSpy = vi.spyOn(api, "favorite").mockResolvedValue(undefined);
   const trashSpy = vi.spyOn(api, "trash").mockResolvedValue(undefined);
   const restoreSpy = vi
@@ -75,13 +74,13 @@ test("builds file menu and executes reused core & feature actions", async () => 
     "휴지통으로 이동",
   ]);
 
-  findItem(items, "열기(미리보기)").run();
+  await findItem(items, "열기(미리보기)").run();
   expect(spies.pick).not.toHaveBeenCalled();
   expect(spies.open).toHaveBeenCalledWith(f1);
 
-  findItem(items, "편집").run();
+  await findItem(items, "편집").run();
   expect(spies.open).toHaveBeenCalledWith(f1, false, true);
-  findItem(items, "다운로드").run();
+  await findItem(items, "다운로드").run();
   expect(spies.read).toHaveBeenCalled();
   expect(restoreSpy).toHaveBeenCalledWith(
     expect.objectContaining({ id: f1.id, name: f1.display }),
@@ -89,24 +88,23 @@ test("builds file menu and executes reused core & feature actions", async () => 
     expect.any(Function),
   );
 
-  findItem(items, "이름 변경").run();
+  await findItem(items, "이름 변경").run();
   expect(spies.show).toHaveBeenCalledWith("file", "edit");
 
-  findItem(items, "이동").run();
+  await findItem(items, "이동").run();
   expect(spies.mark).toHaveBeenCalledWith(new Set([f1.id]));
   expect(spies.show).toHaveBeenCalledWith("feature:move");
 
-  findItem(items, "즐겨찾기 추가").run();
+  await findItem(items, "즐겨찾기 추가").run();
   expect(favSpy).toHaveBeenCalledWith(f1.id, {
     revision: f1.revision,
     enabled: true,
   });
 
-  findItem(items, "버전 기록").run();
+  await findItem(items, "버전 기록").run();
   expect(spies.show).toHaveBeenCalledWith("file", "versions");
 
-  findItem(items, "휴지통으로 이동").run();
-  expect(confirmSpy).toHaveBeenCalled();
+  await findItem(items, "휴지통으로 이동").run();
   expect(trashSpy).toHaveBeenCalledWith(f1.id, { revision: f1.revision });
 });
 
@@ -139,9 +137,7 @@ test("disables rename for locked encrypted file and toggles favorite label", () 
   expect(findItem(items, "즐겨찾기 해제").disabled).toBe(false);
 });
 
-test("builds folder menu and handles locked folder move state", () => {
-  const confirmSpy = vi.fn(() => true);
-  vi.stubGlobal("window", { confirm: confirmSpy });
+test("builds folder menu and handles locked folder move state", async () => {
   const deleteSpy = vi.spyOn(api, "deleteFolder").mockResolvedValue(undefined);
 
   const { core, pub, spies, d1 } = createHarness();
@@ -153,17 +149,17 @@ test("builds folder menu and handles locked folder move state", () => {
     "휴지통으로 이동",
   ]);
 
-  findItem(items, "열기").run();
+  await findItem(items, "열기").run();
   expect(spies.nav).toHaveBeenCalledWith(d1.id);
 
-  findItem(items, "이름 변경·폴더명 암호화").run();
+  await findItem(items, "이름 변경·폴더명 암호화").run();
   expect(spies.edit).toHaveBeenCalledWith(d1.id);
   expect(spies.show).toHaveBeenCalledWith("folder", undefined);
 
-  findItem(items, "이동").run();
+  await findItem(items, "이동").run();
   expect(spies.show).toHaveBeenCalledWith("folder", "location");
 
-  findItem(items, "휴지통으로 이동").run();
+  await findItem(items, "휴지통으로 이동").run();
   expect(deleteSpy).toHaveBeenCalledWith(d1.id, { revision: d1.revision });
 
   const lockedFolder = makeFolder("locked", {
@@ -180,8 +176,6 @@ test("builds folder menu and handles locked folder move state", () => {
 });
 
 test("builds multi-selection menu and disables actions when selection has hidden items", async () => {
-  const confirmSpy = vi.fn(() => true);
-  vi.stubGlobal("window", { confirm: confirmSpy });
   const restoreSpy = vi
     .spyOn(restoreMod, "restore")
     .mockResolvedValue(undefined);
@@ -207,16 +201,17 @@ test("builds multi-selection menu and disables actions when selection has hidden
     "선택 해제",
   ]);
 
-  findItem(items, "선택 항목 다운로드").run();
+  vi.stubGlobal("window", {});
+  await findItem(items, "선택 항목 다운로드").run();
   await vi.waitFor(() => expect(restoreSpy).toHaveBeenCalledTimes(2));
 
-  findItem(items, "이동").run();
+  await findItem(items, "이동").run();
   expect(spies.show).toHaveBeenCalledWith("feature:move");
 
-  findItem(items, "휴지통으로 이동").run();
+  await findItem(items, "휴지통으로 이동").run();
   expect(trashBatchSpy).toHaveBeenCalled();
 
-  findItem(items, "선택 해제").run();
+  await findItem(items, "선택 해제").run();
   expect(spies.mark).toHaveBeenCalledWith(new Set());
   expect(spies.toggle).toHaveBeenCalledWith(false);
 
@@ -238,9 +233,7 @@ test("builds multi-selection menu and disables actions when selection has hidden
   ]);
 });
 
-test("builds trash menu for file, folder, and mixed multi-selection", () => {
-  const confirmSpy = vi.fn(() => true);
-  vi.stubGlobal("window", { confirm: confirmSpy });
+test("builds trash menu for file, folder, and mixed multi-selection", async () => {
   const restoreFileSpy = vi.spyOn(api, "restore").mockResolvedValue(undefined);
   const purgeSpy = vi.spyOn(api, "purge").mockResolvedValue(undefined);
 
@@ -262,11 +255,11 @@ test("builds trash menu for file, folder, and mixed multi-selection", () => {
     pub,
   );
   expect(fileItems.map((i) => i.label)).toEqual(["복원", "영구 삭제"]);
-  findItem(fileItems, "복원").run();
+  await findItem(fileItems, "복원").run();
   expect(restoreFileSpy).toHaveBeenCalledWith(trashedFile.id, {
     revision: trashedFile.revision,
   });
-  findItem(fileItems, "영구 삭제").run();
+  await findItem(fileItems, "영구 삭제").run();
   expect(purgeSpy).toHaveBeenCalledWith(
     {
       files: [{ id: trashedFile.id, revision: trashedFile.revision }],

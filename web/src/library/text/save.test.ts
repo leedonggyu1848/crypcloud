@@ -77,12 +77,12 @@ test("a conflict offers a verified target without retrying the write", async () 
     save(state(new ApiError(403)), base, file, signal, false),
   ).rejects.toThrow();
 });
-test("editor limits apply to encoded bytes including line endings", () => {
+test("editor limits apply to encoded bytes including line endings", async () => {
   const source = decodeText(new TextEncoder().encode("a\r\n"));
-  expect(() =>
+  await expect(
     editedFile("name", "text/plain", source, "가".repeat(33333)),
-  ).toThrow("최대");
+  ).rejects.toThrow("최대");
   expect(
-    editedFile("name", "text/plain", source, "a".repeat(99998))?.size,
+    (await editedFile("name", "text/plain", source, "a".repeat(99998)))?.size,
   ).toBe(100000);
 });

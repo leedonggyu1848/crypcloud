@@ -1,3 +1,4 @@
+import { confirmAction } from "../../shared/decisionStore";
 import { ApiError } from "../../api/http";
 import { MetadataConflict } from "../../shared/highWater";
 import { TEXT_LIMIT } from "../../transfer/restore";
@@ -14,7 +15,7 @@ export type SaveState = Pick<
 >;
 export type Conflict = { latest?: View };
 
-export function editedFile(
+export async function editedFile(
   name: string,
   mime: string,
   source: TextSource,
@@ -27,9 +28,9 @@ export function editedFile(
   let bytes = encodeText(source, draft);
   if (!bytes) {
     if (
-      !window.confirm(
+      !(await confirmAction(
         "CP949로 표현할 수 없는 글자가 있습니다. UTF-8로 바꿔 저장할까요?",
-      )
+      ))
     )
       return undefined;
     bytes = encodeText(source, draft, true)!;

@@ -1,3 +1,4 @@
+import { confirmAction } from "../shared/decisionStore";
 import type { WorkspaceState } from "./useWorkspace";
 import { convertFolders } from "./folderNames";
 export function Conversion({
@@ -16,8 +17,8 @@ export function Conversion({
   return (
     <button
       disabled={busy || !opened}
-      onClick={() => {
-        if (window.confirm(`일반 폴더명 ${count}개를 암호화할까요?`))
+      onClick={async () => {
+        if (await confirmAction(`일반 폴더명 ${count}개를 암호화할까요?`))
           void run(async (signal) => {
             await convertFolders(folders, signal, progress);
             notify(`폴더명 ${count}개 전환 완료`);

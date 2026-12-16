@@ -1,3 +1,4 @@
+import { holdRequest } from "./holdRequest.ts";
 import { test, expect } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 test.use({ channel: "chrome" });
@@ -21,21 +22,9 @@ test("background upload keeps its destination while browsing and queueing files"
     await click("1개 업로드");
     await expect(page.getByRole("dialog")).toBeHidden();
   }
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    "**/parts/0",
-    async (route) => {
-      await gate;
-      await route.continue();
-    },
-    { times: 1 },
-  );
-  const first = page.waitForRequest("**/parts/0");
+  const first = holdRequest(page, "**/parts/0");
   await add("secret.txt");
-  await first;
+  const release = await first;
   await click("work");
   await add("discard.txt", true);
   await page.getByLabel("discard.txt 업로드 취소").click();

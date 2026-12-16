@@ -173,7 +173,7 @@ export function ContextMenu({
             className={item.danger ? "danger" : undefined}
             onClick={() => {
               onClose(false);
-              item.run();
+              void item.run();
             }}
           >
             {Icon && <Icon />}

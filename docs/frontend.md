@@ -28,7 +28,7 @@
 | [uploadQueue.ts](../web/src/library/features/upload/uploadQueue.ts) | 파일 탐색 화면에서 사용할 전송 대기열과 진행 표시를 등록한다. 이 모듈을 제외해도 폴더 탐색이 가능하다. |
 | [listing.tsx](../web/src/library/features/search/listing.tsx) | 기본 폴더 탐색에 검색창과 필터·정렬을 추가한다. |
 
-목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](../web/src/library/useListing.ts)을 사용한다. 전송을 시작하기 전까지 업로드 설정은 [업로드 패널](../web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. 업로드를 시작하면 [작업 대기열](../web/src/library/features/upload/queue.ts)에 파일과 목적지, 보호 방식, 영상 설정을 넘기고 패널을 닫는다. 대기열은 파일 탐색 화면에서 유지하고 [진행 표시](../web/src/library/features/upload/UploadStatus.tsx)만 전송 진행률을 구독한다. 목록을 갱신할 때 현재 경로와 검색어, 열려 있는 대화상자를 유지한다.
+목록을 구성하는 `listing.tsx`와 드롭한 파일을 받는 `acceptsFiles` 패널은 각각 최대 하나만 등록한다. 등록된 목록 기능이 없으면 [기본 폴더 탐색](../web/src/library/useListing.ts)을 사용한다. 전송을 시작하기 전까지 업로드 설정은 [업로드 패널](../web/src/library/features/upload/UploadPanel.tsx)이 소유한다. 키를 요청하면 해당 패널의 입력 상태를 유지하고 잠금 해제 후 복귀한다. [추가 화질 선택](../web/src/library/features/upload/videoSelection.ts)에서 실제 생성할 화질을 한 번 고르고 이를 예상 용량과 전송 일정, 화질별 진행 표시에 함께 쓴다. 업로드를 시작하면 [작업 대기열](../web/src/library/features/upload/queue.ts)에 파일과 목적지, 보호 방식, 영상 설정을 넘기고 패널을 닫는다. 대기열은 파일 탐색 화면에서 유지하고 [진행 표시](../web/src/library/features/upload/UploadStatus.tsx)만 전송 진행률을 구독한다. 전송 결과의 성공 여부로 일반 완료 알림과 확인이 필요한 경고를 구분한다. 목록을 갱신할 때 현재 경로와 검색어, 열려 있는 대화상자를 유지한다.
 
 `web`에서 `node scripts/check-optional.mts`를 실행하면 임시 복사본에서 모든 기능 모듈을 제외하고 타입 검사와 프로덕션 빌드를 수행한다. Chrome에서 모의 API로 폴더 진입과 루트 복귀를 확인한다. CI에서도 이 검사를 실행한다.
 
@@ -42,10 +42,15 @@
 
 ‘편집’을 누르면 [CodeMirror 편집기](../web/src/library/text/TextEditor.tsx)와 해당 형식의 문법을 동적으로 읽는다. 긴 행은 편집 영역의 폭에 맞춰 표시하고 실제 줄바꿈은 그대로 둔다. Markdown은 읽기 전용 미리보기와 같은 렌더러를 사용한다. 데이터 형식의 문법 오류는 경고만 표시한다. 편집 내용은 탭 메모리에만 두며, 변경이 있으면 화면을 떠날 때 `workspace-leave` 이벤트로 취소할 수 있다. 탭 종료에는 `beforeunload` 경고를 쓴다. 키를 잠그거나 세션을 초기화하면 편집 상태를 버린다.
 
+JSON, JSONC, JSON5, JavaScript, JSX, TypeScript, TSX, HTML, CSS, Markdown, YAML에서는 ‘Prettier’로 초안의 서식을 정리한다. [형식 등록표](../web/src/library/textFormatRegistry.ts)의 `formatter`로 파서를 선택하고 [전용 워커](../web/src/library/text/format.worker.ts)에서 필요한 플러그인만 불러온다. 문서는 브라우저 안에서 처리하며 실행 취소 한 번으로 이전 초안으로 돌아간다. 오류나 취소 시 초안을 유지한다.
+
 저장 버튼과 Ctrl/Cmd+S는 [저장 함수](../web/src/library/text/save.ts)를 호출한다. 원래 BOM, 줄바꿈(LF 또는 CRLF), 마지막 줄바꿈 유무를 복원하고 CP949로 표현할 수 없는 글자는 UTF-8 변환 동의를 받는다. 인코딩 후에도 100,000바이트를 넘길 수 없다. 편집한 파일 한 개를 기존 업로드 대기열에 넣고 게시 결과를 기다린다. 오류가 나면 대기열의 재시도 목록에 평문 사본을 남기지 않고 편집기에서 다시 시도한다. 충돌 처리 기준은 [업무 규칙](domain.md)을 따른다.
+
 ## 컨텍스트 메뉴에 동작 추가
 
 파일 목록 컨텍스트 메뉴는 [contextMenu.ts](../web/src/library/contextMenu.ts)가 기본 동작과 각 기능의 `menu.ts`를 합쳐 `order` 오름차순으로 구성한다. 기본 버튼과 메뉴가 같은 실행 경로를 쓰도록 공통 동작은 기본 기능은 [libraryActions.ts](../web/src/library/libraryActions.ts)에, 확장 기능은 각 기능 디렉터리 안의 별도 모듈(예: `features/favorite/favoriteAction.ts`)에 둔다. `actions.tsx`는 [ActionSlot](../web/src/library/ActionSlot.tsx) 슬롯 이름만 내보내야 하므로 공유 함수는 `actions.tsx` 바깥에 둔다.
+
+확인이 필요한 동작에는 [공통 확인창](../web/src/shared/decisionStore.ts)의 `confirmAction`을 사용한다. 메뉴의 `run`은 비동기 동작의 Promise를 반환할 수 있다.
 
 새 기능에서 컨텍스트 메뉴 항목을 추가하려면 기능 디렉터리에 `menu.ts`를 만들고 [menuContributor](../web/src/library/menuContract.ts)를 기본 내보내기(`export default`)로 등록한다.
 
@@ -119,15 +124,16 @@ export default menuContributor(
 
 [useWorkspaceHistory](../web/src/library/useWorkspaceHistory.ts)가 열린 폴더·보기와 검색, 다중 선택, 대화상자의 변경을 [Visits](../web/src/library/navigation.ts)에 전달한다. 다른 폴더나 보기로 이동하면 방문 기록을 추가한다. 실시간 검색은 첫 검색 결과에서 기록을 추가하고 이후 입력과 범위 변경은 같은 기록에 반영한다. 다중 선택과 대화상자, 오른쪽 클릭 메뉴를 열면 각각 한 단계씩 추가한다. 메뉴에서 폴더를 열면 그 폴더가 메뉴의 기록을 대체한다. 파일 정보에서 미리보기로 바꿀 때는 같은 대화상자를 사용한다. 닫기 버튼이나 Esc로 닫으면 `history.go`로 열린 단계만큼 되돌아간다.
 
-URL에는 관리자 화면을 나타내는 `#admin`만 사용한다. `history.state`에는 임의의 방문 ID만 넣고, 폴더 경로의 ID, 선택한 ID, 검색어, 스크롤 위치는 탭 메모리에서 관리한다. 키를 잠그면 기록의 검색어를 지운다. 앞으로가기로 미리보기를 다시 열면 현재 목록에서 파일을 찾아 내용을 새로 읽는다. 새로고침하면 파일 화면은 루트에서 시작하고, 로그아웃하면 이전 세션의 기록을 복원할 수 없다. 관리자 화면을 열 때 파일 화면을 숨기고 유지하므로 돌아오면 이전 위치가 보인다.
+URL에는 관리자 화면을 나타내는 `#admin`만 사용한다. `history.state`에는 임의의 방문 ID만 넣고, 폴더 경로의 ID, 선택한 ID, 검색어, 스크롤 위치는 탭 메모리에서 관리한다. 키를 잠그면 기록의 검색어를 지운다. 앞으로가기로 미리보기를 다시 열면 현재 목록에서 파일을 찾아 내용을 새로 읽는다. 새로고침하면 파일 화면은 루트에서 시작하고, 로그아웃하면 이전 세션의 기록을 복원할 수 없다. 관리 콘솔을 열면 같은 탭에서 파일 화면을 숨기고 업로드 대기열과 영상 변환 작업을 유지한다. 콘솔의 ‘내 저장소’ 또는 브라우저 뒤로가기로 돌아오면 이전 위치에서 진행 상황과 결과를 확인할 수 있다.
 
-폴더로 돌아갈 때 디렉터리를 다시 조회한다. 경로가 달라졌으면 마지막으로 일치하는 상위 폴더에서 안내하고, 이름이 암호화된 폴더에서는 잠금 해제를 요청한다. 브라우저 이동 전에 `window`의 취소 가능한 `workspace-leave` 이벤트로 편집 중인 작업을 확인한다. 화면에 종속된 작업이 진행 중이면 이동을 되돌린다. 업로드와 영상 사본 생성은 탐색 중에도 계속하며 탭을 닫을 때는 `beforeunload`로 경고한다.
+폴더로 돌아갈 때 디렉터리를 다시 조회한다. 경로가 달라졌으면 마지막으로 일치하는 상위 폴더에서 안내하고, 이름이 암호화된 폴더에서는 잠금 해제를 요청한다. 브라우저 이동 전에 `window`의 취소 가능한 `workspace-leave` 이벤트로 편집 중인 작업을 확인한다. 화면에 종속된 작업이 진행 중이면 이동을 되돌린다. 업로드와 추가 화질 생성은 탐색 중에도 계속하며 탭을 닫을 때는 `beforeunload`로 경고한다.
+
 ## 텍스트 미리보기
 
 [형식 판별](../web/src/library/textFormat.ts)은 파일명·확장자·MIME 순으로 [등록표](../web/src/library/textFormatRegistry.ts)의 표준 형식을 찾는다. 등록표는 파일 미리보기 종류, 편집기 문법, 원문과 Markdown 코드 블록에 쓰는 강조 방식을 지정한다. 편집기와 강조 워커는 [문법 로더](../web/src/library/text/grammarLoaders.ts)에서 필요한 문법을 동적으로 가져온다. CSV·TSV·로그는 [전용 강조 함수](../web/src/library/highlightCustom.ts)를 사용한다. 줄 번호는 CSS로 표시해 복사에서 제외한다.
 
 [Markdown](../web/src/library/MarkdownPreview.tsx)은 CommonMark와 GFM 파서의 구문 트리에서 지원하는 노드만 React 요소로 변환한다. 원시 HTML은 렌더링하지 않는다. [URL 검사](../web/src/library/markdownSanitize.ts)를 거친 HTTP·HTTPS·메일 링크만 새 탭에서 열고 문서 내부 링크는 미리보기 안에서 이동한다. CSP의 `img-src`를 유지한다. 외부 HTTPS 이미지는 사용자가 ‘이미지 불러오기’를 누르면 `noopener,noreferrer`로 새 탭에서 연다. 열기 전에 외부 서버에 IP 주소가 전달된다고 안내한다. 내장 이미지는 256 KiB 이하의 Base64 래스터 데이터 URI만 허용한다. SVG와 상대 경로는 표시하지 않는다.
 
-Markdown과 JSON은 원문과 서식 또는 트리 화면 사이를 버튼 하나로 전환한다. 좁은 화면에서 Markdown 목차는 처음에 접혀 있다. JSON의 ‘펼칠 깊이’에는 모두 접기, 모두 펼치기와 단계별 펼치기가 있다.
+Markdown과 JSON은 원문과 서식 또는 트리 화면 사이를 버튼 하나로 전환한다. 좁은 화면에서 Markdown 목차는 처음에 접혀 있다. JSON 트리는 모두 접기와 모두 펼치기 버튼을 제공한다. 각 객체와 배열은 개별적으로 접거나 펼칠 수 있다.
 
 읽기 한도는 `TEXT_LIMIT`이다. Markdown이 32,768 UTF-16 코드 단위나 1,000줄을 넘으면 원문으로 표시한다. 원문은 500줄씩 표시하며, 강조 워커가 2.5초 안에 응답하지 않거나 한 줄이 8,000자를 초과하면 강조를 생략한다. 한 페이지에 토큰이 6,000개를 넘으면 해당 페이지만 원문으로 표시한다. [JSON 미리보기](../web/src/library/JsonPreview.tsx)는 별도 워커에서 구문 트리를 만들고 값의 시작·끝 위치로 원문 표기를 유지한다. 일부만 읽은 파일은 정렬과 접기를 비활성화한다.

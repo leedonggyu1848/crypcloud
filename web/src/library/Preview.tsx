@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { FileText, Pencil } from "lucide-react";
 import { ActionSlot } from "./ActionSlot";
 import { textFormat } from "./textFormat";
-import { TextContent } from "./TextContent";
+import { TextContent, PreviewPending } from "./TextContent";
 import type { WorkspaceState } from "./useWorkspace";
 import type { TextSource } from "./text/encoding";
 import type { View } from "./library";
@@ -47,16 +47,13 @@ function TextPreview({
   if (!visible)
     return (
       <>
-        <p>
-          텍스트인지 확인할 수 없습니다. 원본 다운로드를 이용하거나 텍스트로
-          열어 보세요.
-        </p>
+        <p>텍스트 형식을 확인할 수 없습니다.</p>
         <button onClick={() => reveal(true)}>텍스트로 열기</button>
       </>
     );
   if (edit && !reason && filePanel)
     return (
-      <Suspense fallback="편집기 준비 중…">
+      <Suspense fallback={<PreviewPending />}>
         <TextEditor
           state={state}
           item={item}
@@ -87,7 +84,7 @@ export function Preview(state: PreviewState) {
   const { item, preview } = state;
   if (!preview || !item) return null;
   return preview.mime === "stream" ? (
-    <Suspense fallback="재생 준비 중…">
+    <Suspense fallback={<PreviewPending />}>
       <Player
         key={item.version + (preview.dash ? "/dash" : "/hls")}
         file={item}

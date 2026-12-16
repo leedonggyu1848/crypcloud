@@ -1,26 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { uploadAndPreview } from "./workspace.ts";
+import { expect, test } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 
 test.use({ channel: "chrome" });
-
-async function uploadAndPreview(
-  page: Page,
-  name: string,
-  mimeType: string,
-  content: string,
-) {
-  const click = (label: string) =>
-    page.getByRole("button", { name: label, exact: true }).click();
-  await click("업로드");
-  await page.locator("input[type=file]").setInputFiles({
-    name,
-    mimeType,
-    buffer: Buffer.from(content, "utf8"),
-  });
-  await click("1개 업로드");
-  await click(name);
-  await click("미리보기");
-}
 
 test("renders GFM Markdown, TOC, source toggle, XSS sanitization, and deferred external images", async ({
   page,
@@ -177,4 +159,41 @@ test("mobile Markdown starts with the document and keeps navigation available", 
   await page.getByRole("button", { name: "원문 보기" }).click();
   await page.getByRole("button", { name: "서식 보기" }).click();
   await expect(toc).toBeVisible();
+});
+
+test("Prettier edits only the draft, undoes in one step and preserves invalid input", async ({
+  page,
+}) => {
+  await prepare(page);
+  const raw = '{"items":[1,2],"id":9007199254740993}';
+  await uploadAndPreview(page, "data.json", "application/json", raw);
+  await page.getByTitle("편집").click();
+  const editor = page.getByLabel("파일 내용");
+  const format = page.getByRole("button", { name: "Prettier" });
+  const save = page.getByRole("button", { name: "저장", exact: true });
+  await format.click();
+  await expect(save).toBeEnabled();
+  await expect(editor).toContainText('"id": 9007199254740993');
+  await editor.press("Control+z");
+  await expect(editor).toHaveText(raw);
+  await expect(save).toBeDisabled();
+  await page.evaluate(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => {
+      if (ms !== 15000) return timeout(ms);
+      AbortSignal.timeout = timeout;
+      return timeout(0);
+    };
+  });
+  await format.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "서식 정리 시간이 초과되었습니다.",
+  );
+  await expect(editor).toHaveText(raw);
+  await expect(save).toBeDisabled();
+  await editor.press("Control+End");
+  await editor.press("Backspace");
+  await format.click();
+  await expect(page.getByText(/서식을 적용할 수 없습니다/)).toBeVisible();
+  await expect(editor).toHaveText(raw.slice(0, -1));
 });

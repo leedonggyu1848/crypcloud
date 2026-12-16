@@ -1,3 +1,6 @@
+import { holdRequest } from "./holdRequest.ts";
+import { accountAction } from "./workspace.ts";
+import { expectUnloadWarning } from "./unload.ts";
 import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { keySchema } from "../src/api/schemas.ts";
@@ -58,9 +61,40 @@ export async function verifyResumedUpload(
     { name: "picture.png", mimeType: "image/png", buffer: picture },
   ]);
   await page.locator("select").last().selectOption("plain");
-  await click("2개 업로드");
+  if (process.env.E2E_CAPTURE) await click("2개 업로드");
+  else await verifyConsoleUpload(page, click);
   await page.click('[title="격자 보기"]');
   await expect(page.locator(".tile img")).toHaveCount(1);
   expect(firstParts).toBe(2);
   return { key, keyPassword, chooser, content };
+}
+
+// Use the admin's existing upload so other tests never leave files in this vault.
+async function verifyConsoleUpload(
+  page: Page,
+  click: (name: string) => Promise<void>,
+) {
+  const held = holdRequest(page, "**/uploads/*/parts/0");
+  await click("2개 업로드");
+  const resume = await held;
+  try {
+    await accountAction(page, "관리 콘솔");
+    await expect(page.locator(".console")).toBeVisible();
+    expect(page.context().pages()).toHaveLength(1);
+    await expectUnloadWarning(page, true);
+    await click("내 저장소");
+    await expect(page.getByLabel("업로드 진행률")).toBeVisible();
+    await page.goForward();
+    await expect(page.locator(".console")).toBeVisible();
+  } finally {
+    resume();
+  }
+  await expect(
+    page.locator('progress[aria-label="업로드 진행률"]'),
+  ).toHaveCount(0);
+  await expectUnloadWarning(page, false);
+  await page.goBack();
+  await expect(
+    page.getByRole("button", { name: "secret.txt", exact: true }),
+  ).toBeVisible();
 }

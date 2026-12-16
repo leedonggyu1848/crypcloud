@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { mockIndex } from "./indexFixture.ts";
 import { test, expect } from "@playwright/test";
 test.use({ channel: "chrome" });
@@ -68,12 +69,13 @@ for (const restore of [false, true]) {
       if (restore) await click("휴지통");
       await click("선택");
       await page.getByRole("checkbox", { name: "전체 선택" }).check();
-      page.on("dialog", (dialog) => dialog.accept());
       await click("501개 " + action);
+      if (!restore) await decide(page);
       await expect(page.getByRole("alert")).toContainText(
         "완료 500개 · 남은 항목 1개",
       );
       await click("1개 " + action);
+      if (!restore) await decide(page);
       await expect(
         page.getByText(
           restore ? "휴지통이 비어 있습니다." : "표시할 파일이 없습니다.",

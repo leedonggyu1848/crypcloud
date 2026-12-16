@@ -110,7 +110,7 @@ async function reserve(
   const { id } = await during("COPY_RESERVE", () =>
     api.beginPlayback(source, { count, height }, { signal }),
   );
-  if (!id) throw mark(Error("재생 사본 ID 없음"), "COPY_RESERVE");
+  if (!id) throw mark(Error("추가 화질 ID 없음"), "COPY_RESERVE");
   return { id, remux, count };
 }
 

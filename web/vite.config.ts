@@ -4,6 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig(({ mode }) => {
   const { API_ORIGIN, PORT } = loadEnv(mode, "..", ["API_ORIGIN", "PORT"]);
   const headers = {
+    // Match the packaged app. WebKit can reject cached worker modules under COEP.
+    "Cache-Control": "no-store",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
   };

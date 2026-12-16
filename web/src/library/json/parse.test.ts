@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { parseRows } from "./parse";
-import { pathOf, visibleRows, foldAt } from "./rows";
+import { pathOf, visibleRows, collapseAll } from "./rows";
 
 it("preserves raw numbers, strings and duplicate keys independently of parsed values", () => {
   const text = String.raw`{"x":9007199254740993,"\u0078":1.0,"z":[1e3,-0,"\u2603",false,null]}`;
@@ -34,11 +34,13 @@ it("keeps paths unambiguous for arrays, empty keys and non-identifier keys", () 
   expect(pathOf(rows, rows[0]!)).toBe("$");
 });
 
-it("folds entire subtrees by depth and retains adjacent rows", () => {
+it("expanding one node keeps nested subtrees folded", () => {
   const rows = parseRows('{"a":[1,2],"b":{},"c":[]}', "json");
-  expect(visibleRows(rows, foldAt(rows, 0))).toEqual([0]);
-  expect(visibleRows(rows, foldAt(rows, 1))).toEqual([0, 1, 5, 6, 7]);
-  expect(visibleRows(rows, foldAt(rows, 2))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  const folded = collapseAll(rows);
+  expect(visibleRows(rows, folded)).toEqual([0]);
+  folded.delete(0);
+  expect(visibleRows(rows, folded)).toEqual([0, 1, 5, 6, 7]);
+  expect(visibleRows(rows, new Set())).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
 });
 
 it("allows comments and trailing commas only in relaxed modes", () => {

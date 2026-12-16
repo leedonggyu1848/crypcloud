@@ -1,11 +1,11 @@
+import { click } from "./workspace.ts";
+import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { directorySchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 const origin = process.env.E2E_ORIGIN!;
-const click = (p: Page, name: string) =>
-  p.getByRole("button", { name, exact: true }).click();
 
 async function create(p: Page, name: string, protect = false) {
   await click(p, "새 폴더");
@@ -87,19 +87,20 @@ test("confirmed conversion can resume after a failed write", async ({
     await expect(p.locator(".dirs")).toContainText(name);
   }
   await click(p, "새 폴더");
-  p.once("dialog", (d) => d.dismiss());
   await click(p, "남은 일반 폴더명 전환 (2)");
+  await decide(p, false);
   let writes = 0;
   await p.route("**/api/folders/*", async (route) => {
     if (++writes === 2) await route.fulfill({ status: 409 });
     else await route.continue();
   });
-  p.on("dialog", (d) => d.accept());
   await click(p, "남은 일반 폴더명 전환 (2)");
+  await decide(p);
   await expect(p.getByRole("alert")).toContainText("1/2");
   await expect(p.locator(".dirs")).toContainText("one");
   await expect(p.locator(".dirs")).toContainText("two");
   await click(p, "남은 일반 폴더명 전환 (1)");
+  await decide(p);
   await expect(p.getByRole("alert")).toContainText("전환 완료");
   expect(writes).toBe(3);
   await p.click('[title="키 잠금"]');
@@ -126,8 +127,8 @@ test("protected rename, move and restore collision", async ({ page: p }) => {
   await click(p, "target");
   await expect(p.locator(".dirs")).toContainText("renamed");
   await p.getByTitle("폴더 관리").click();
-  p.once("dialog", (d) => d.accept());
   await p.getByTitle("폴더를 휴지통으로 이동").click();
+  await decide(p);
   await expect(p.locator(".dirs")).not.toContainText("renamed");
   await create(p, "renamed");
   await expect(p.locator(".dirs")).toContainText("renamed");

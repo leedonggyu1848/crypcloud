@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { CodePreview } from "./CodePreview";
-import { FoldMenu, JsonTree } from "./json/JsonTree";
+import { useEffect, useMemo, useState } from "react";
+import CodePreview from "./CodePreview";
+import { FoldButtons, JsonTree } from "./json/JsonTree";
 import type { Row } from "./json/rows";
 import "./json/preview.css";
 
@@ -10,12 +10,34 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
   const [raw, setRaw] = useState(false);
   const [folded, fold] = useState(new Set<number>());
   const [location, setLocation] = useState<{ line: number }>();
+  const hasDuplicates = useMemo(
+    () => rows.some((row) => row.duplicate),
+    [rows],
+  );
+  const warning = hasDuplicates && (
+    <small className="json-warning">중복 키가 있습니다.</small>
+  );
   const error =
     rows.length === 1 && rows[0]!.kind === "Error" ? rows[0] : undefined;
   function showError(sourceLine: number) {
     setLocation({ line: sourceLine });
     setRaw(true);
   }
+  if (raw && !error)
+    return (
+      <div className="json-preview">
+        <CodePreview
+          {...props}
+          jump={location}
+          tools={
+            <>
+              <button onClick={() => setRaw(false)}>정렬 보기</button>
+              {warning}
+            </>
+          }
+        />
+      </div>
+    );
   return (
     <div className="json-preview">
       {error ? (
@@ -24,16 +46,12 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
         </button>
       ) : (
         <div className="flex json-tools">
-          <button onClick={() => setRaw(!raw)}>
-            {raw ? "정렬 보기" : "원문 보기"}
-          </button>
-          {!raw && <FoldMenu rows={rows} fold={fold} />}
-          {rows.some((row) => row.duplicate) && (
-            <small className="json-warning">중복 키가 있습니다.</small>
-          )}
+          <button onClick={() => setRaw(true)}>원문 보기</button>
+          <FoldButtons rows={rows} fold={fold} />
+          {warning}
         </div>
       )}
-      {raw || error ? (
+      {error ? (
         <CodePreview {...props} jump={location} />
       ) : (
         <JsonTree

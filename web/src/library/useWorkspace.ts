@@ -1,4 +1,4 @@
-import { mayLeave } from "./text/leave";
+import { mayLeave, guardLeave } from "./text/leave";
 import { useUploadQueue } from "./uploadQueue";
 import { useState } from "react";
 import type { MenuVisit } from "./navigation";
@@ -18,7 +18,8 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const { start, reset, ...dialog } = useDialog();
+  const controls = useDialog();
+  const { start, reset, ...dialog } = controls;
   const { panel, item, editingId } = dialog;
   const { library, ...results } = useListing({
     folder,
@@ -40,22 +41,16 @@ export function useWorkspace(logout: () => Promise<void>) {
     panel,
     item,
     mayPartiallyChange(panel, multi, trash),
-    close,
+    guardLeave(dismiss),
   );
   const { notify } = operation;
-  const { display, ...preview } = usePreview(dialog, operation, opened);
-  if (panel === "preview" && item && preview.needsKey(item)) reset();
-  function close() {
-    if (!mayLeave()) return;
-    dismiss();
-  }
+  const { display, open, ...preview } = usePreview(controls, operation, opened);
   function dismiss() {
     reset();
     display(undefined);
   }
   function nav(id: string, section = allFiles) {
-    if (!mayLeave()) return;
-    if (panel === "preview") close();
+    if (panel === "preview") dismiss();
     dialog.setMenu(undefined);
     toggle(false);
     mark(new Set());
@@ -86,11 +81,16 @@ export function useWorkspace(logout: () => Promise<void>) {
     mark,
     multi,
     toggle,
-    close,
+    close: guardLeave(dismiss),
     dismiss,
-    nav,
+    nav: guardLeave(nav),
+    open: guardLeave(open),
+    // History already checked the draft before restoring the entire visit.
+    restoreVisit: { nav, open },
     openFiles: fileOpener(start, notify, display),
-    logout: () => (mayLeave() ? logout() : Promise.resolve()),
+    logout: async () => {
+      if (await mayLeave()) await logout();
+    },
   };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;
@@ -167,10 +167,10 @@ function fileOpener(
   notify: (text: string) => void,
   display: (nothing: undefined) => void,
 ) {
-  return (batch: File[], replacement?: View) => {
-    if (!filePanel || !mayLeave()) return;
+  return guardLeave((batch: File[], replacement?: View) => {
+    if (!filePanel) return;
     display(undefined);
     notify("");
     start(filePanel.id, batch, replacement);
-  };
+  });
 }

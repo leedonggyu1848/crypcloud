@@ -1,5 +1,12 @@
 import type { UploadRow } from "../../uploadQueue";
 export type { UploadRow } from "../../uploadQueue";
+
+export type UploadNotice = { text: string; warning: boolean };
+
+export function displayName(file: File) {
+  return file.webkitRelativePath || file.name;
+}
+
 export async function uploadBatch(
   rows: UploadRow[],
   signal: AbortSignal,

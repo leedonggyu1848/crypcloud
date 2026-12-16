@@ -1,26 +1,46 @@
+import { uploadAndPreview } from "./workspace.ts";
+import { holdRequest } from "./holdRequest.ts";
 import { test, expect } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { snapshotSchema } from "../src/api/schemas.ts";
 
 test.use({ channel: "chrome" });
-test("encrypted text preview needs no video discovery", async ({ page }) => {
+test("encrypted text restores directly and keeps file actions on failure", async ({
+  page,
+}) => {
   await prepare(page);
   let lookups = 0;
   await page.route("**/versions/*/playback", (route) => {
     lookups++;
     return route.abort();
   });
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  await click("업로드");
-  await page.locator("input[type=file]").setInputFiles({
-    name: "note.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("private text"),
+  await uploadAndPreview(page, "note.txt", "text/plain", "private text");
+  await expect(page.locator("pre")).toContainText("private text");
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const pending = holdRequest(page, "**/parts/0");
+  await page.goForward();
+  const release = await pending;
+  try {
+    await expect(page.getByRole("dialog")).toHaveAccessibleName(/미리보기/);
+    await expect(page.locator(".file-summary")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator("pre")).toContainText("private text");
+  await page.goBack();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeHidden();
+  await page.route("**/parts/0", (route) => route.fulfill({ status: 404 }), {
+    times: 1,
   });
-  await click("1개 업로드");
-  await click("note.txt");
-  await click("미리보기");
+  await page.goForward();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "항목을 찾을 수 없습니다",
+  );
+  await expect(dialog).toHaveAccessibleName("파일 정보");
+  await expect(dialog.getByTitle("다운로드")).toBeEnabled();
+  await dialog.getByRole("button", { name: "미리보기" }).click();
   await expect(page.locator("pre")).toContainText("private text");
   expect(lookups).toBe(0);
 });
@@ -62,7 +82,7 @@ test("discovery outage uses only an independently verified original", async ({
       { times: 1 },
     );
     await open();
-    await expect(page.getByRole("alert")).toContainText("재생 사본");
+    await expect(page.getByRole("alert")).toContainText("추가 화질");
     await expect(player).toHaveCount(0);
     await page.keyboard.press("Escape");
   }

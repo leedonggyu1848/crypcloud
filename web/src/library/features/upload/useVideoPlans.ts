@@ -1,3 +1,4 @@
+import { videoSelection } from "./videoSelection";
 import { useState, useEffect } from "react";
 import type { UploadState } from "./useUploadDraft";
 import { inspectOptions, type VideoOptions } from "../../../media/packageVideo";
@@ -55,5 +56,7 @@ export function useVideoPlans({
     void probe().catch(() => {});
     return () => control.abort();
   }, [files, stream, cache]);
-  return stream && results?.files === files ? results.plans : undefined;
+  return stream && results?.files === files
+    ? videoSelection(uploads, results.plans)
+    : undefined;
 }

@@ -1,3 +1,4 @@
+import { click } from "./workspace.ts";
 import { verifyDigests } from "./verifyDigests.ts";
 import { observeUploads } from "./uploadBodies.ts";
 import { sample, encodeOpusFixture } from "./transcodeFixtures.ts";
@@ -11,8 +12,6 @@ import { snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
 const origin = process.env.E2E_ORIGIN!;
-const click = (p: Page, name: string) =>
-  p.getByRole("button", { name, exact: true }).click();
 
 async function library(p: Page) {
   return snapshotSchema.parse(
@@ -159,6 +158,7 @@ test("MPEG-4 Visual uses FFmpeg and compatible AVC/AAC skips re-encoding", async
     p.locator(".copy-details").getByTitle(/H\.264 변환 · FFmpeg/),
   ).toBeVisible();
   await p.locator("input[type=file]").setInputFiles(good);
+  await click(p, "unsupported.mp4 목록에서 제외");
   await expect(p.getByTitle(/재인코딩 없음/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });
@@ -186,13 +186,16 @@ test("cancel stops a pending playback upload without deleting the source", async
   });
   await click(p, "1개 업로드");
   await pending;
+  await expect(p.getByLabel("원본 진행률")).toHaveJSProperty("value", 1);
+  await expect(p.getByLabel("기본 MP4 진행률")).toBeVisible();
+  await expect(p.getByTitle("기본 MP4 변환 취소")).toBeEnabled();
   const cancelled = p.waitForResponse(
     (r) =>
       r.request().method() === "DELETE" && r.url().includes("/api/uploads/"),
   );
   await p.click('[title="취소"]');
   expect((await cancelled).ok()).toBe(true);
-  await expect(p.getByRole("alert")).toContainText("사본 생성을 취소");
+  await expect(p.getByRole("alert")).toContainText("추가 화질 생성을 취소");
   const { files } = await library(p);
   expect(files).toHaveLength(1);
   expect(files[0]?.playback).toBeNull();
@@ -299,7 +302,7 @@ test("failed copy upload cancels the ticket and preserves the encrypted source",
   );
   await click(p, "1개 업로드");
   expect((await cancelled).ok()).toBe(true);
-  await expect(p.getByRole("alert")).toContainText("재생 사본 실패");
+  await expect(p.getByRole("alert")).toContainText("추가 화질 생성 실패");
   const { files } = await library(p);
   expect(files).toHaveLength(1);
   expect(files[0]).toMatchObject({

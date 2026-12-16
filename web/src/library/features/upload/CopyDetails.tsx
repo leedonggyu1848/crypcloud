@@ -24,7 +24,7 @@ export function CopyDetails({
               checked={!skipCopy}
               onChange={(e) => change({ skipCopy: !e.target.checked })}
             />{" "}
-            이 영상 사본 생성
+            이 영상에 추가 화질 적용
           </label>
         )}
         {!skipCopy && (
@@ -68,7 +68,7 @@ function QualityOptions({
     <fieldset className="qualities">
       <legend>화질 선택</legend>
       {!heights.length && !options.base.problem && (
-        <small>선택하지 않으면 기본 사본만 생성합니다.</small>
+        <small>선택하지 않으면 기본 MP4만 생성합니다.</small>
       )}
       {heights.length > 0 && !options.base.problem && (
         <label>

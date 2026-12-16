@@ -6,7 +6,6 @@ import { useFileListMenu } from "./useFileListMenu";
 import { useWindowedRows } from "./useWindowedRows";
 import type { WorkspaceState } from "./useWorkspace";
 import { ProtectionIcon } from "./ProtectionIcon";
-import { motion } from "motion/react";
 import { Square, SquareCheck, RotateCcw, Ellipsis } from "lucide-react";
 import { EmptyList } from "./EmptyList";
 import { category, fileBadges } from "./sections";
@@ -81,12 +80,10 @@ function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
     menu.isTargetFolder(folder.id) ||
     (trash && state.selected.has(folderKey(folder)));
   return (
-    <motion.div
+    <div
       data-drop-folder={folder.id}
       data-kind="folder"
       className={rowClass(grid, highlighted)}
-      whileHover={grid ? { y: -2 } : undefined}
-      transition={{ duration: 0.22 }}
       {...menu.handlers({ kind: "folder", folder })}
     >
       <div className="entry-name">
@@ -116,14 +113,14 @@ function FolderRow({ folder, state, menu }: RowProps & { folder: Folder }) {
           <Ellipsis />
         </button>
       )}
-    </motion.div>
+    </div>
   );
 }
 
 export function FileList(state: ListState) {
-  const { items, dirs, grid } = state;
+  const { items, dirs, grid, compact } = state;
   const count = dirs.length + items.length;
-  const { ref, style, start, end } = useWindowedRows(count);
+  const { ref, style, start, end } = useWindowedRows(count, grid, compact);
   const menu = useFileListMenu(state);
   const { box, handlers } = useBoxSelection(state);
   return (
@@ -225,12 +222,10 @@ function FileRow({ f, state, menu }: RowProps & { f: View }) {
   const kindId = nameId + "-kind";
   const highlighted = menu.isTargetFile(f.id) || (!multi && checked);
   return (
-    <motion.article
+    <article
       data-drag-file={f.id}
       data-kind={kind.id}
       className={rowClass(grid, highlighted)}
-      whileHover={grid ? { y: -2 } : undefined}
-      transition={{ duration: 0.22 }}
       {...menu.handlers({ kind: "file", file: f })}
     >
       <div className="entry-name">
@@ -272,6 +267,6 @@ function FileRow({ f, state, menu }: RowProps & { f: View }) {
       ) : (
         <ActionSlot name="Row" file={f} />
       )}
-    </motion.article>
+    </article>
   );
 }

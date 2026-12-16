@@ -10,7 +10,6 @@ import {
   select,
 } from "./viewProps";
 import { FeatureProvider, featureProps } from "./featureProps";
-import { MotionConfig } from "motion/react";
 import { X } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { usePercent } from "./useOperation";
@@ -107,51 +106,45 @@ export default function Workspace({
     />
   );
   return (
-    <MotionConfig reducedMotion="user">
-      <VideoPreferences.Provider value={prefs.value}>
-        <FeatureProvider value={featureProps(state)}>
-          <div
-            aria-busy={busy}
-            className={"workspace " + (compact ? "compact" : "")}
+    <VideoPreferences.Provider value={prefs.value}>
+      <FeatureProvider value={featureProps(state)}>
+        <div
+          aria-busy={busy}
+          className={"workspace " + (compact ? "compact" : "")}
+        >
+          <Sidebar preferences={prefs} admin={admin} {...sidebarProps(state)} />{" "}
+          <main
+            className="library"
+            {...drag.handlers}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (
+                !isInternalFileDrag(e.dataTransfer) &&
+                !busy &&
+                !trash &&
+                e.dataTransfer.files.length
+              )
+                openFiles([...e.dataTransfer.files]);
+            }}
           >
-            <Sidebar
-              preferences={prefs}
-              admin={admin}
-              {...sidebarProps(state)}
-            />{" "}
-            <main
-              className="library"
-              {...drag.handlers}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (
-                  !isInternalFileDrag(e.dataTransfer) &&
-                  !busy &&
-                  !trash &&
-                  e.dataTransfer.files.length
-                )
-                  openFiles([...e.dataTransfer.files]);
-              }}
-            >
-              {error && !state.warning && <LoadError {...state} />}
-              {drag.preview}
-              <LibraryHeader {...headerProps(state)} />
-              {!panel && status}
-              {state.uploadQueue.status}
-              <CopyJobStatus opened={state.opened} />
-              <FileList {...listProps(state)} />
-              {state.data && !state.validating && state.hasNextPage && (
-                <button ref={state.more} onClick={() => state.fetchNextPage()}>
-                  더 불러오기
-                </button>
-              )}
-            </main>
-            <WorkspaceDialog state={dialogProps(state)} status={status} />
-          </div>
-        </FeatureProvider>
-      </VideoPreferences.Provider>
-    </MotionConfig>
+            {error && !state.warning && <LoadError {...state} />}
+            {drag.preview}
+            <LibraryHeader {...headerProps(state)} />
+            {!panel && status}
+            {state.uploadQueue.status}
+            <CopyJobStatus opened={state.opened} />
+            <FileList {...listProps(state)} />
+            {state.data && !state.validating && state.hasNextPage && (
+              <button ref={state.more} onClick={() => state.fetchNextPage()}>
+                더 불러오기
+              </button>
+            )}
+          </main>
+          <WorkspaceDialog state={dialogProps(state)} status={status} />
+        </div>
+      </FeatureProvider>
+    </VideoPreferences.Provider>
   );
 }
 function LoadError({

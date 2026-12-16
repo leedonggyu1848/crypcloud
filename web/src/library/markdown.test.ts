@@ -116,7 +116,7 @@ test("renders GFM features and strips XSS vectors and auto-loaded external image
   ].join("\n");
 
   const html = renderToStaticMarkup(
-    createElement(MarkdownPreview, { text: md, truncated: false }),
+    createElement(MarkdownPreview, { text: md }),
   );
 
   // GFM elements and TOC
@@ -160,10 +160,9 @@ test("avoids large Markdown trees and bounds the number of source lines", () => 
   const html = renderToStaticMarkup(
     createElement(MarkdownPreview, {
       text: "- task\n".repeat(12000),
-      truncated: false,
     }),
   );
-  expect(html).toContain("원문으로 표시");
+  expect(html).toContain('data-format="md"');
   expect(html).toContain('data-line="500"');
   expect(html).not.toContain('data-line="501"');
 });

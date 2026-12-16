@@ -1,3 +1,5 @@
+import { button, uploadAndPreview } from "./workspace.ts";
+import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { snapshotSchema } from "../src/api/schemas.ts";
@@ -8,24 +10,19 @@ import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 const api = process.env.E2E_ORIGIN + "/api";
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 async function original(page: Page) {
   const result = await page.request.get(api + "/library");
   return snapshotSchema.parse(await result.json()).files[0]!;
 }
 async function open(page: Page, buffer: Buffer, plain = false) {
   await prepare(page);
-  await button(page, "업로드").click();
-  await page.locator("input[type=file]").setInputFiles({
-    name: "note.txt",
-    mimeType: "application/octet-stream",
+  await uploadAndPreview(
+    page,
+    "note.txt",
+    "application/octet-stream",
     buffer,
-  });
-  if (plain) await page.getByLabel("note.txt 보호 방식").selectOption("plain");
-  await button(page, "1개 업로드").click();
-  await button(page, "note.txt").click();
-  await button(page, "미리보기").click();
+    plain,
+  );
 }
 async function edit(page: Page) {
   await button(page, "편집").click();
@@ -43,10 +40,8 @@ test("encrypted edit preserves BOM, line endings and logical file", async ({
   await open(page, buffer);
   const before = await original(page);
   await edit(page);
-  const confirm = page.waitForEvent("dialog");
-  const close = button(page, "닫기").click();
-  await (await confirm).dismiss();
-  await close;
+  await button(page, "닫기").click();
+  await decide(page, false);
   await expect(page.getByLabel("파일 내용")).toContainText("edited-");
   await page.keyboard.press("Control+s");
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -69,8 +64,8 @@ test("encrypted edit preserves BOM, line endings and logical file", async ({
   );
   await button(page, "note.txt").click();
   await page.getByText("이전 버전", { exact: true }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await button(page, "버전 복원").click();
+  await decide(page);
   await expect
     .poll(async () => (await original(page)).version)
     .toEqual(before.version);
@@ -92,7 +87,13 @@ test("plain edit requires explicit approval after a concurrent revision", async 
   );
   expect(res.ok()).toBeTruthy();
   await button(page, "저장").click();
-  await expect(button(page, "다른 이름으로 저장")).toBeVisible();
+  await button(page, "다른 이름으로 저장").click();
+  const prompt = page.getByRole("alertdialog", { name: "다른 이름으로 저장" });
+  const name = prompt.getByRole("textbox");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("note.txt");
+  await name.press("Escape");
+  await expect(prompt).toBeHidden();
   await expect(button(page, "최신 내용 다시 열기")).toBeEnabled();
   expect((await original(page)).version).toBe(before.version);
   await button(page, "그래도 덮어쓰기").click();
@@ -104,7 +105,7 @@ test("plain edit requires explicit approval after a concurrent revision", async 
 
 test("partial text previews cannot be edited", async ({ page }) => {
   await open(page, Buffer.alloc(100001, 65));
-  await expect(page.getByText(/바이트까지 편집할 수 있습니다/)).toBeVisible();
+  await expect(page.getByText(/앞부분만 표시합니다/)).toBeVisible();
   await expect(button(page, "편집")).toHaveCount(0);
 });
 
@@ -124,12 +125,12 @@ test("context menu edits guard browser history and failed previews leave no repl
   await page.keyboard.insertText(" unsaved");
   await expect(button(page, "저장")).toBeEnabled();
   await expectUnloadWarning(page, true);
-  page.once("dialog", (d) => d.dismiss());
   await page.goBack();
+  await decide(page, false);
   await expect(page.getByLabel("파일 내용")).toContainText("unsaved");
   await expectUnloadWarning(page, true);
-  page.once("dialog", (d) => d.accept());
   await button(page, "닫기").click();
+  await decide(page);
   await expectUnloadWarning(page, false);
   await page.route("**/parts/0", (route) => route.fulfill({ status: 404 }));
   await file.click({ button: "right" });
@@ -144,23 +145,32 @@ test("context menu edits guard browser history and failed previews leave no repl
   await expect(file).toBeVisible();
 });
 
-test("discard consent releases the editor for one turn and session reset clears its warning", async ({
+test("discarding across several history entries asks once and clears the draft warning", async ({
   page,
 }) => {
-  await open(page, Buffer.from("start"));
+  await prepare(page);
+  await button(page, "동영상").click();
+  await button(page, "전체 파일").click();
+  await uploadAndPreview(page, "note.txt", "text/plain", "start");
   await edit(page);
   await expectUnloadWarning(page, true);
-  page.once("dialog", (dialog) => dialog.accept());
-  const allowed = await page.evaluate(
-    () =>
-      window.dispatchEvent(
-        new Event("workspace-leave", { cancelable: true }),
-      ) &&
-      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+  await page.goBack();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/library",
   );
-  expect(allowed).toBe(true);
-  await expectUnloadWarning(page, true);
-  await page.evaluate(() => window.dispatchEvent(new Event("session-reset")));
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("copy-job-finished")),
+  );
+  await refreshed;
+  await page.goForward();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(page.getByLabel("파일 내용")).toContainText("edited-start");
+  await page.evaluate(() => history.go(-2));
+  await decide(page);
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(button(page, "동영상")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expectUnloadWarning(page, false);
 });
 

@@ -1,0 +1,109 @@
+.video-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+
+.progress-line {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  grid-template-columns: 56px minmax(0, 1fr) 52px 34px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  align-items: center;
+  color: var(--muted);
+  min-height: 32px;
+}
+
+.progress-line b {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.progress-line progress {
+  width: 100%;
+}
+
+.progress-line span {
+  text-align: right;
+}
+
+.video-progress:has(.quality-line) > .progress-line,
+.quality-line:not(:has(button)) {
+  padding-right: 59px;
+}
+
+.quality-line[data-state="waiting"] {
+  padding-right: 23px;
+}
+
+.quality-line {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+}
+
+.quality-line details,
+.quality-line > .progress-line {
+  flex: 1;
+  min-width: 0;
+}
+
+.quality-line summary svg {
+  width: 15px;
+}
+
+.quality-line details[open] svg {
+  transform: rotate(180deg);
+}
+
+.quality-line button {
+  padding: 7px;
+  border: none;
+  color: var(--muted);
+}
+
+.quality-line[data-state="failed"] .progress-line {
+  color: #ffaca6;
+}
+
+.quality-line[data-state="done"] .progress-line {
+  color: var(--mint);
+}
+
+.server-qualities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 4px;
+}
+
+.server-qualities li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--bg);
+}
+
+.server-qualities svg {
+  width: 14px;
+  height: 14px;
+}
+
+.server-qualities [data-done="true"] {
+  color: var(--mint);
+  background: var(--active);
+}
+
+@media (width <= 400px) {
+  .progress-line {
+    grid-template-columns: 54px minmax(0, 1fr) 48px 32px;
+    gap: 4px;
+  }
+}

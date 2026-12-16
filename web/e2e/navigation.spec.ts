@@ -1,4 +1,4 @@
-import { accountAction } from "./workspace.ts";
+import { accountAction, button } from "./workspace.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { indexFixture } from "./indexFixture.ts";
 import { prepare } from "./prepare.ts";
@@ -6,8 +6,6 @@ import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 const origin = process.env.E2E_ORIGIN!;
-const button = (p: Page, name: string) =>
-  p.getByRole("button", { name, exact: true });
 async function mockLibrary(p: Page) {
   const vaultId = crypto.randomUUID(),
     accountId = crypto.randomUUID();

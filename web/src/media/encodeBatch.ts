@@ -35,7 +35,7 @@ function destination(
     const { id } = await during("COPY_RESERVE", () =>
       api.beginPlayback(version, { count, height }, { signal }),
     );
-    if (!id) throw Error("재생 사본 ID 없음");
+    if (!id) throw Error("추가 화질 ID 없음");
     const context = { id, source: version, height: copyHeight(height) };
     return {
       context,

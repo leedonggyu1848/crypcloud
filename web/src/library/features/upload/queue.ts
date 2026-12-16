@@ -1,33 +1,35 @@
-import type { Activity, Observe } from "../../../media/copyActivity";
+import type { VideoProgress, ObserveVideo } from "./videoProgress";
 import { createStore } from "zustand";
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { Folder } from "../../../api/schemas";
 import type { Batch, Environment } from "../../uploadQueue";
 import { sendUploads } from "./sendUploads";
+import type { UploadNotice } from "./uploads";
 
-type Job = {
+export type Job = {
+  id: number;
   batch: Batch;
   controller: AbortController;
   progress: number;
   state: "queued" | "running" | "failed";
   error?: string;
-  activities?: Activity[];
+  video?: VideoProgress;
   detach?: () => void;
 };
-type State = { jobs: Job[]; message: string; completed?: number };
+type State = { jobs: Job[]; notice?: UploadNotice; completed?: number };
 
 async function execute(
   { batch, controller: { signal } }: Job,
   folders: Folder[],
   report: (n: number) => void,
-  observe: Observe,
+  observe: ObserveVideo,
 ) {
   let rows = batch.uploads;
-  let message = "";
+  let notice: UploadNotice | undefined;
   let error = "";
   let failure: unknown;
   try {
-    message = await sendUploads(
+    notice = await sendUploads(
       batch,
       folders,
       signal,
@@ -46,7 +48,7 @@ async function execute(
           ? cause.message
           : "업로드를 중단했습니다.";
   }
-  return { rows, message, error, failure };
+  return { rows, notice, error, failure };
 }
 
 function requiresUnlock({ uploads, protectFolders, item }: Batch) {
@@ -59,7 +61,7 @@ function requiresUnlock({ uploads, protectFolders, item }: Batch) {
 function createJobs() {
   const store = createStore<State>(() => ({
     jobs: [],
-    message: "",
+    notice: undefined,
     completed: undefined,
   }));
 
@@ -82,11 +84,11 @@ function createJobs() {
         update(job.controller);
       }
     }
-    store.setState({ message: "" });
+    store.setState({ notice: undefined });
   }
   function reset() {
     for (const job of store.getState().jobs) job.controller.abort();
-    store.setState({ jobs: [], message: "", completed: undefined });
+    store.setState({ jobs: [], notice: undefined, completed: undefined });
   }
   function cancel(job: Job) {
     job.controller.abort();
@@ -94,7 +96,7 @@ function createJobs() {
   }
   function finish(
     { controller, batch }: Job,
-    { rows, error, message }: Awaited<ReturnType<typeof execute>>,
+    { rows, error, notice }: Awaited<ReturnType<typeof execute>>,
   ) {
     const { signal } = controller;
     if (
@@ -109,9 +111,10 @@ function createJobs() {
       });
     } else {
       update(controller);
-      const result =
-        error || message || (signal.aborted ? "업로드를 취소했습니다." : "");
-      if (result) store.setState({ message: result });
+      if (error) notice = { text: error, warning: true };
+      if (!notice && signal.aborted)
+        notice = { text: "업로드를 취소했습니다.", warning: true };
+      if (notice) store.setState({ notice, completed: undefined });
       else
         store.setState({
           completed: batch.uploads.filter((r) => r.status !== "저장 완료")
@@ -121,36 +124,38 @@ function createJobs() {
   }
   return { store, update, contains, onLock, reset, cancel, finish };
 }
+
+function attachEditor(job: Job, cancel: (job: Job) => void) {
+  const { editor } = job.batch;
+  if (!editor) return;
+  editor.signal.throwIfAborted();
+  const abort = () => cancel(job);
+  job.detach = () => editor.signal.removeEventListener("abort", abort);
+  const { signal } = job.controller;
+  editor.signal.addEventListener("abort", abort, { once: true, signal });
+  signal.addEventListener("abort", () => editor.finish(signal.reason), {
+    once: true,
+  });
+}
+
 export function createQueue(initial: Environment) {
   let environment = initial;
+  let nextId = 0;
   const { store, update, contains, onLock, reset, cancel, finish } =
     createJobs();
 
   function submit(batch: Batch) {
     const job: Job = {
+      id: nextId++,
       batch,
       controller: new AbortController(),
       progress: 0,
       state: "queued",
     };
-    const editor = batch.editor;
-    if (editor) {
-      editor.signal.throwIfAborted();
-      const abort = () => cancel(job);
-      job.detach = () => editor.signal.removeEventListener("abort", abort);
-      editor.signal.addEventListener("abort", abort, {
-        once: true,
-        signal: job.controller.signal,
-      });
-      job.controller.signal.addEventListener(
-        "abort",
-        () => editor.finish(job.controller.signal.reason),
-        { once: true },
-      );
-    }
+    attachEditor(job, cancel);
     store.setState(({ jobs }) => ({
       jobs: [...jobs, job],
-      message: "",
+      notice: undefined,
       completed: undefined,
     }));
     void runNext();
@@ -169,12 +174,14 @@ export function createQueue(initial: Environment) {
         job,
         environment.folders,
         (progress) => update(controller, { progress }),
-        (activities) => update(controller, { activities }),
+        (video) => update(controller, { video }),
       );
       if (!contains(controller)) return;
       await environment.refetch().catch(() => {
         if (contains(controller))
-          store.setState({ message: "목록을 새로 고치지 못했습니다." });
+          store.setState({
+            notice: { text: "목록을 새로 고치지 못했습니다.", warning: true },
+          });
       });
       if (!contains(controller)) return;
       if (!job.batch.editor) return finish(job, result);

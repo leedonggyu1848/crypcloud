@@ -92,10 +92,12 @@ async function upload(page) {
       name.endsWith(".mp4") &&
       !["broken.mp4", "original.mp4"].includes(name)
     ) {
-      await page.getByLabel(/MP4 재생용 사본/).check();
+      await page
+        .getByRole("switch", { name: "추가 화질", exact: true })
+        .check();
       await expect(
-        page.getByText(
-          name.startsWith("plain") ? /서버 인코딩/ : /호환 MP4 · 재인코딩 없음/,
+        page.getByTitle(
+          name.startsWith("plain") ? /서버 인코딩/ : /재인코딩 없음/,
         ),
       ).toBeVisible({
         timeout: 20000,

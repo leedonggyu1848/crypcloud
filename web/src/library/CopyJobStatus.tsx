@@ -1,7 +1,9 @@
-import { CopyProgress } from "./CopyProgress";
+import { CopyProgress, ServerQualities } from "./CopyProgress";
+import { qualityLabel } from "../shared/playbackQuality";
 import { useLayoutEffect } from "react";
 import { useWarnOnLeave } from "./useWarnOnLeave";
 import {
+  type CopyJob,
   clearEncryptedJobs,
   cancelCopyJob,
   dismissCopyJob,
@@ -22,7 +24,7 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
     <section
       aria-busy={encrypting}
       className="copy-jobs"
-      aria-label="사본 생성 작업"
+      aria-label="추가 화질 생성 작업"
     >
       {jobs.map((job) => {
         const percent = Math.round(job.progress * 100);
@@ -30,21 +32,27 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
           <output key={job.id} className="copy-job">
             <div className="flex">
               <strong>{job.name}</strong>
-              <span>
-                {job.heights
-                  .map((height) => (height ? `${height}p` : "기본 MP4"))
-                  .join(", ")}
-              </span>
+              {job.state !== "running" && (
+                <span>{job.heights.map(qualityLabel).join(", ")}</span>
+              )}
             </div>
             <div className="flex">
               <progress
-                aria-label={`${job.name} 사본 생성 진행률`}
+                aria-label={`${job.name} 추가 화질 생성 진행률`}
                 max={100}
                 value={percent}
               />
               <span>{percent}%</span>
             </div>
-            {job.state === "running" && <CopyProgress rows={job.activities} />}
+            {job.state === "running" &&
+              (job.activities ? (
+                <CopyProgress rows={job.activities} />
+              ) : (
+                <ServerQualities
+                  heights={job.heights}
+                  completed={job.completed}
+                />
+              ))}
             <div className="flex">
               {job.retry && (
                 <button
@@ -56,17 +64,7 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
                   미완료 화질 재시도
                 </button>
               )}
-              <small>
-                {job.state === "running"
-                  ? "사본 생성 중"
-                  : job.state === "done"
-                    ? "완료"
-                    : job.state === "cancelled"
-                      ? "취소됨"
-                      : job.error || "일부 화질을 생성하지 못했습니다."}
-                {job.completed.length > 0 &&
-                  ` · ${job.completed.map((height) => (height ? `${height}p` : "기본 MP4")).join(", ")} 완료`}
-              </small>
+              <small>{jobStatus(job)}</small>
               {job.state === "running" ? (
                 <button onClick={() => cancelCopyJob(job.id)}>취소</button>
               ) : (
@@ -78,4 +76,22 @@ export function CopyJobStatus({ opened }: { opened: boolean }) {
       })}
     </section>
   );
+}
+
+function jobStatus(job: CopyJob) {
+  switch (job.state) {
+    case "running":
+      return "추가 화질 생성 중";
+    case "done":
+      return "완료";
+    case "cancelled":
+      return "취소됨";
+    default:
+      return (
+        (job.error || "일부 화질을 생성하지 못했습니다.") +
+        (job.completed.length
+          ? " · " + job.completed.map(qualityLabel).join(", ") + " 완료"
+          : "")
+      );
+  }
 }

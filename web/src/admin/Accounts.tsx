@@ -1,3 +1,4 @@
+import { confirmAction } from "../shared/decisionStore";
 import { ArrowLeft } from "lucide-react";
 import { size } from "../shared/size";
 import { rangeProblem, timestamp } from "./dates";
@@ -281,12 +282,8 @@ function useAccountActions(id: string) {
   const [message, notify] = useState("");
   const [busy, pending] = useState(false);
   async function save(action: string, change: Change, revoke = false) {
-    if (
-      !reason.trim() ||
-      !r ||
-      !window.confirm(r.loginId + " · " + action + " 확인")
-    )
-      return;
+    if (!reason.trim() || !r) return;
+    if (!(await confirmAction(r.loginId + " · " + action + " 확인"))) return;
     pending(true);
     const body = { ...change, reason, revision: r.revision, confirm: true };
     try {

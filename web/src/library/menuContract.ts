@@ -22,7 +22,7 @@ export type MenuItem = {
   disabled?: boolean;
   danger?: boolean;
   order: number;
-  run: () => void;
+  run: () => void | Promise<void>;
 };
 
 export type MenuContributor = {

@@ -1,12 +1,18 @@
-import type { Observe } from "../../../media/copyActivity";
-import { uploadBatch } from "./uploads";
+import { copyHeight } from "../../../shared/playbackQuality";
+import { trackVideo, type ObserveVideo } from "./videoProgress";
+import {
+  displayName,
+  uploadBatch,
+  type UploadNotice,
+  type UploadRow,
+} from "./uploads";
 import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
-import { generateCopies, selectedPlans } from "./generateCopies";
+import { generateCopies } from "./generateCopies";
 import { folderResolver } from "../../folders";
 import type { Batch } from "../../uploadQueue";
+import type { CopyPlan } from "../../../media/runCopyPlans";
 import type { Folder } from "../../../api/schemas";
-import type { UploadRow } from "./uploads";
 
 export async function sendUploads(
   state: Batch,
@@ -14,11 +20,12 @@ export async function sendUploads(
   signal: AbortSignal,
   progress: (n: number) => void,
   setUploads: (rows: UploadRow[]) => void,
-  observe?: Observe,
-) {
+  observe?: ObserveVideo,
+): Promise<UploadNotice | undefined> {
   const { uploads, folder, plans, item } = state;
   if (item) await state.guard([item], signal);
-  let failed = false;
+  let thumbnailFailed = false;
+  let warning = false;
   const results: string[] = [];
   const resolve = folderResolver(folder, folders, state.protectFolders);
   await uploadBatch(
@@ -29,58 +36,82 @@ export async function sendUploads(
     async (row, report, saved, resumable) => {
       const { file: f, secure } = row;
       signal.throwIfAborted();
-      const plan = plans?.get(f);
-      const copy = plan && selectedPlans(row, plan).length > 0;
-      const original = upload(
-        f,
-        await resolve(f, signal),
-        secure,
+      const parent = await resolve(f, signal);
+      const send = (update: typeof report) =>
+        upload(
+          f,
+          parent,
+          secure,
+          signal,
+          update,
+          state.vaultId,
+          item,
+          resumable,
+          item ? () => state.guard([item], signal) : undefined,
+        );
+      const { version, outcome } = await transfer(
+        row,
+        plans?.get(f),
         signal,
-        (n) => report(copy ? n / 2 : n),
-        state.vaultId,
-        item,
-        resumable,
-        item ? () => state.guard([item], signal) : undefined,
+        send,
+        saved,
+        report,
+        observe,
       );
-      const controller = new AbortController();
-      const copies = copy
-        ? generateCopies(
-            row,
-            plan,
-            original,
-            AbortSignal.any([signal, controller.signal]),
-            (n) => report(0.5 + n / 2),
-            observe,
-          )
-        : undefined;
-      void copies?.catch(() => {});
-      const v = await original.catch((error: unknown) => {
-        controller.abort();
-        throw error;
-      });
-      saved();
-      if (copies) {
-        const outcomes = await copies;
-        observe?.([]);
-        if (outcomes.length)
-          results.push(f.name + " · " + outcomes.join(" · "));
+      if (outcome?.text) {
+        warning ||= outcome.warning;
+        results.push(displayName(f) + " · " + outcome.text);
       }
       if (!secure)
-        await thumbnail(f, v, signal).catch(() => {
-          if (!signal.aborted) failed = true;
+        await thumbnail(f, version, signal).catch(() => {
+          if (!signal.aborted) thumbnailFailed = true;
         });
     },
-    (file) => {
-      const options = plans?.get(file);
-      return (
-        !!options &&
-        (!options.base.problem ||
-          options.qualities.some(({ plan }) => !plan.problem))
-      );
-    },
+    (file) => plans?.has(file) ?? false,
   );
 
-  if (results.length) return "원본 저장 완료 · " + results.join(" / ");
-  if (failed) return "원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.";
-  return "";
+  if (thumbnailFailed) results.push("일부 썸네일을 만들지 못했습니다.");
+  if (!results.length) return undefined;
+  return {
+    text: "원본 저장 완료 · " + results.join(" / "),
+    warning: warning || thumbnailFailed,
+  };
+}
+
+async function transfer(
+  row: UploadRow,
+  selected: CopyPlan[] | undefined,
+  signal: AbortSignal,
+  send: (update: (fraction: number) => void) => Promise<string>,
+  saved: () => void,
+  report: (fraction: number) => void,
+  observe?: ObserveVideo,
+) {
+  if (!selected?.length) {
+    const version = await send(report);
+    saved();
+    return { version, outcome: undefined };
+  }
+  const heights = selected.map(({ height }) => copyHeight(height));
+  const video = trackVideo(row, heights, report, observe);
+  const original = send(video.upload);
+  const controller = new AbortController();
+  const copies = generateCopies(
+    row,
+    selected,
+    original,
+    AbortSignal.any([signal, controller.signal]),
+    video.process,
+    video.observe,
+  );
+  void copies.catch(() => {});
+  const version = await original.catch((error: unknown) => {
+    controller.abort();
+    throw error;
+  });
+  saved();
+  video.publish();
+  const outcome = await copies;
+  observe?.();
+  return { version, outcome };
 }

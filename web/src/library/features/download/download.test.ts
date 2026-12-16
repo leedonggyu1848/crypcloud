@@ -61,7 +61,7 @@ test("native pickers never start a second save without user input", async () => 
   expect(restore).toHaveBeenCalledTimes(2);
 });
 
-test("download menu and panel share visible selection and hidden checks", () => {
+test("download menu and panel share visible selection and hidden checks", async () => {
   const f1 = makeFile("a", { version: "v5", revision: 6 });
   const f2 = makeFile("b", { version: "v6", revision: 7 });
   const dir = makeFolder("d1");
@@ -75,7 +75,7 @@ test("download menu and panel share visible selection and hidden checks", () => 
   );
   expect(menuItems).toHaveLength(1);
   expect(menuItems[0]?.disabled).toBe(false);
-  menuItems[0]?.run();
+  await menuItems[0]?.run();
   expect(visible.spies.show).toHaveBeenCalledWith(downloadPanelId);
 
   const hidden = createHarness({

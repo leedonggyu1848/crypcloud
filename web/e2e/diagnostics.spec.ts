@@ -44,7 +44,7 @@ for (const scenario of [
       sample(path, "libvpx-vp9", 2);
       await page.getByRole("button", { name: "업로드", exact: true }).click();
       await page.locator("input[type=file]").setInputFiles(path);
-      await page.getByRole("switch", { name: /MP4 재생용 사본/ }).check();
+      await page.getByRole("switch", { name: /추가 화질/ }).check();
       const response = page.waitForResponse("**/api/telemetry");
       await page.getByRole("button", { name: "1개 업로드" }).click();
       const event = await response;

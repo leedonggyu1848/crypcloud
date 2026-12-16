@@ -1,3 +1,4 @@
+import { answer } from "./shared/decisionStore";
 import { configureDiagnostics } from "./api/diagnostics";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +10,7 @@ import Access from "./Access";
 const Workspace = lazy(() => import("./library/Workspace"));
 const Admin = lazy(() => import("./admin/Admin"));
 
-function usePageNavigation() {
+function usePageNavigation(admin: boolean) {
   useSessionRestore();
   const [adminRoute, setAdmin] = useState(location.hash === "#admin");
   const [visited, setVisited] = useState(!adminRoute);
@@ -19,19 +20,24 @@ function usePageNavigation() {
       if (adminRoute === next) return;
       if (
         next &&
-        document.querySelector(
-          '.workspace[aria-busy="true"], .upload-status[aria-busy="true"], [role="dialog"]',
-        )
+        (!admin ||
+          document.querySelector(
+            '.workspace[aria-busy="true"], [role="dialog"], [role="alertdialog"]',
+          ))
       ) {
         history.back();
         return;
       }
-      if (!next) setVisited(true);
+      if (!next) {
+        // An unanswered account action belongs to the console being left.
+        answer(null);
+        setVisited(true);
+      }
       setAdmin(next);
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, [adminRoute]);
+  }, [adminRoute, admin]);
   return { adminRoute, visited };
 }
 
@@ -77,9 +83,8 @@ function readSession(signal: AbortSignal) {
     ? navigator.locks.request("crypcloud:session", { signal }, read)
     : read();
 }
-export default function App() {
+function useSession() {
   const client = useQueryClient();
-  const { adminRoute, visited } = usePageNavigation();
   const identity = useRef("");
   const session = useQuery<Session>({
     queryKey: ["session"],
@@ -122,28 +127,39 @@ export default function App() {
     };
   }, [client]);
   useIdleLogout(session.data?.username);
+  return session;
+}
+
+export default function App() {
+  const session = useSession();
+  const { adminRoute, visited } = usePageNavigation(!!session.data?.admin);
+  if (session.isPending) return <Loading />;
   if (session.data?.username) {
     const admin = session.data.admin;
     return (
-      <Suspense fallback="불러오는 중…">
+      <>
         {visited && (
           <div hidden={adminRoute}>
-            <Workspace active={!adminRoute} admin={admin} logout={logout} />
+            <Suspense fallback={<Loading />}>
+              <Workspace active={!adminRoute} admin={admin} logout={logout} />
+            </Suspense>
           </div>
         )}
         {adminRoute &&
           (admin ? (
-            <Admin
-              logout={logout}
-              self={session.data.accountId}
-              returnToWorkspace={visited}
-            />
+            <Suspense fallback={<Loading />}>
+              <Admin
+                logout={logout}
+                self={session.data.accountId}
+                returnToWorkspace={visited}
+              />
+            </Suspense>
           ) : (
             <main className="login">
               <a href="/">관리 권한이 없습니다. 내 저장소로 이동</a>
             </main>
           ))}
-      </Suspense>
+      </>
     );
   }
   return (
@@ -156,6 +172,13 @@ export default function App() {
         await session.refetch();
       }}
     />
+  );
+}
+function Loading() {
+  return (
+    <main className="login">
+      <progress aria-label="불러오는 중" />
+    </main>
   );
 }
 async function logout() {

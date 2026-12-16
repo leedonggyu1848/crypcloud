@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ChevronDown, Code2, FileText } from "lucide-react";
-import { CodePreview } from "./CodePreview";
+import CodePreview from "./CodePreview";
 import {
   parseMarkdown,
   type ParsedMarkdown,
@@ -12,7 +12,6 @@ import "./textPreview.css";
 
 type Props = {
   text: string;
-  truncated: boolean;
 };
 
 function safeParse(text: string): ParsedMarkdown | null {
@@ -67,47 +66,42 @@ function scrollTarget(root: HTMLElement | null, attr: string, value: string) {
       ? CSS.escape(value)
       : value.replace(/["\\]/g, "\\$&");
   const el = root.querySelector(`[${attr}="${escaped}"]`);
-  el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  el?.scrollIntoView({
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "instant"
+      : "smooth",
+    block: "start",
+  });
 }
 
-export default function MarkdownPreview({ text, truncated }: Props) {
+export default function MarkdownPreview({ text }: Props) {
   const [mode, setMode] = useState<"formatted" | "source">("formatted");
   const parsed = useMemo(() => safeParse(text), [text]);
-  if (!parsed)
+  if (!parsed || mode === "source")
     return (
-      <>
-        <p>문서가 크거나 서식을 읽을 수 없어 원문으로 표시합니다.</p>
-        <CodePreview text={text} format="md" truncated={truncated} />
-      </>
+      <CodePreview
+        text={text}
+        format="md"
+        tools={
+          parsed && (
+            <button onClick={() => setMode("formatted")}>
+              <FileText />
+              서식 보기
+            </button>
+          )
+        }
+      />
     );
 
   return (
     <div className="text-preview markdown-preview">
       <div className="text-preview-bar">
-        <span className="text-preview-badge">MD</span>
-        <button
-          type="button"
-          onClick={() => setMode(mode === "source" ? "formatted" : "source")}
-        >
-          {mode === "source" ? (
-            <>
-              <FileText />
-              서식 보기
-            </>
-          ) : (
-            <>
-              <Code2 />
-              원문 보기
-            </>
-          )}
+        <button onClick={() => setMode("source")}>
+          <Code2 />
+          원문 보기
         </button>
       </div>
-
-      {mode === "source" ? (
-        <CodePreview text={text} format="md" truncated={truncated} />
-      ) : (
-        <FormattedDocument parsed={parsed} />
-      )}
+      <FormattedDocument parsed={parsed} />
     </div>
   );
 }

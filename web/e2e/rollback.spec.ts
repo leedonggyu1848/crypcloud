@@ -1,11 +1,10 @@
+import { button } from "./workspace.ts";
+import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { fixture } from "./rollbackFixture.ts";
 import { disposableOrigin } from "./origin.ts";
 
 test.use({ channel: "chrome" });
-
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 
 async function uploaded(page: Page) {
   const context = page.context();
@@ -61,8 +60,8 @@ test("verified display survives forward changes and restore and blocks stale tab
   await chooseKey(page);
   await click("second.txt");
   await page.getByText("이전 버전", { exact: true }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await click("버전 복원");
+  await decide(page);
   await expect(button(page, "second.txt")).toBeVisible();
   expect(server.file.version).toBe(version);
   expect(server.file.revision).toBe(4);
@@ -192,7 +191,7 @@ test("oversized original offers desktop guidance without a save picker", async (
   });
   await button(page, "재생").click();
   await page.getByRole("combobox", { name: "화질" }).selectOption("auto");
-  await expect(dialog.getByRole("alert")).toContainText("재생용 사본");
+  await expect(dialog.getByRole("alert")).toContainText("추가 화질");
   await expect(dialog.getByText(/128 MiB 초과 원본/)).toBeVisible();
   await expect(button(page, "원본 다운로드")).toHaveCount(0);
 });

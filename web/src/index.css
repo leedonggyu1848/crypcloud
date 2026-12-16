@@ -17,6 +17,20 @@
   color-scheme: dark;
 }
 
+@media (forced-colors: none) {
+  :root {
+    scrollbar-color: #526168 transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+  }
+
+  :is(aside, .modal, .json-tree, pre, .cm-scroller):hover {
+    scrollbar-color: #77938e transparent;
+  }
+}
+
 button,
 h1,
 h2,
@@ -196,7 +210,6 @@ svg {
 .workspace {
   display: grid;
   grid-template-columns: 218px minmax(0, 1fr);
-  transition: grid-template-columns 0.18s;
   min-height: 100dvh;
 }
 
@@ -210,7 +223,7 @@ aside {
   position: sticky;
   top: 0;
   height: 100dvh;
-  overflow-y: auto;
+  overflow: clip auto;
 }
 
 aside h1 {
@@ -279,8 +292,6 @@ aside nav {
 }
 
 aside nav button {
-  position: relative;
-  isolation: isolate;
   justify-content: start;
   padding: 12px;
   gap: 14px;
@@ -297,14 +308,7 @@ aside h1 button,
 
 aside nav button.active {
   color: var(--mint);
-}
-
-aside nav button i {
-  position: absolute;
-  inset: 0;
   background: var(--active);
-  border-radius: inherit;
-  z-index: -1;
 }
 
 button[aria-pressed="true"] {
@@ -667,9 +671,13 @@ button svg {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.cards:not(:has([data-kind])) {
+  margin-bottom: 0;
 }
 
 .dirs {
@@ -909,7 +917,10 @@ label.entry-button {
   inset: 0;
   background: #030712aa;
   backdrop-filter: blur(5px);
-  animation: fade-in 150ms ease-out;
+}
+
+.veil[data-state="open"] {
+  animation: fade-in 120ms ease-out;
 }
 
 .modal {
@@ -923,8 +934,33 @@ label.entry-button {
   overscroll-behavior: contain;
   grid-template-columns: minmax(0, 1fr);
   scroll-padding-block: 68px 16px;
-  animation: enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   box-shadow: 0 24px 80px #0006;
+}
+
+.modal[data-state="open"] {
+  animation: enter 140ms ease-out;
+}
+
+.modal:has(.preview-pending) {
+  width: min(92vw, 960px);
+}
+
+.preview-pending,
+.key-pending {
+  display: grid;
+  place-items: center;
+}
+
+.key-pending {
+  min-height: 104px;
+}
+
+.key-pending progress {
+  animation: fade-in 120ms 120ms backwards;
+}
+
+.preview-pending {
+  min-height: min(40dvh, 320px);
 }
 
 .modal:has(img) {
@@ -1055,9 +1091,6 @@ label.entry-button {
   }
 }
 
-.cards,
-.empty,
-.upload-status,
 .notice,
 .login form {
   animation: fade-in 160ms ease-out;
@@ -1066,7 +1099,6 @@ label.entry-button {
 .search-options,
 .selection-actions,
 .more[open] > :not(summary),
-.upload-row,
 .console section {
   animation: enter 170ms ease-out;
 }
@@ -1075,6 +1107,35 @@ label.entry-button {
   from {
     opacity: 0;
     transform: translateY(7px);
+  }
+}
+
+@media (height <= 540px) {
+  .empty {
+    padding-block: 10px;
+  }
+
+  .empty svg {
+    display: none;
+  }
+
+  .library .tools {
+    margin-block: 8px;
+  }
+}
+
+@media (width >= 821px) and (height <= 540px) {
+  aside {
+    padding-block: 10px;
+    gap: 10px;
+  }
+
+  aside nav {
+    gap: 2px;
+  }
+
+  aside nav button {
+    padding-block: 9px;
   }
 }
 
@@ -1318,10 +1379,6 @@ label.entry-button {
   padding-bottom: 10px;
 }
 
-.copy-switch details[open] {
-  flex-basis: 100%;
-}
-
 .box .stream {
   cursor: pointer;
   min-height: 38px;
@@ -1510,8 +1567,7 @@ label.entry-button {
   background: var(--mint);
 }
 
-.badge,
-.steps [aria-current] {
+.badge {
   background: var(--active);
   color: var(--mint);
   padding: 5px 10px;
@@ -1546,7 +1602,6 @@ label.entry-button {
 }
 
 .box .picker,
-.steps,
 summary,
 .file-tools {
   display: flex;
@@ -1590,21 +1645,22 @@ label:focus-within .picker,
   padding: 22px 6px;
 }
 
+.drop[data-dragging="true"] {
+  border-color: var(--mint);
+  background: var(--active);
+}
+
 .drop.has-files {
-  padding: 12px 4px;
-  gap: 8px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.drop.has-files :is(.picker, button) {
-  gap: 4px;
-  font-size: 13px;
-  padding: 9px 6px;
-}
-
-@media (width <= 376px) {
-  .drop.has-files .flex svg {
-    display: none;
-  }
+.drop.has-files button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
 }
 
 .drop .flex {
@@ -1643,10 +1699,8 @@ label:focus-within .picker,
   height: 28px;
 }
 
-.drop > span,
 .location,
-details,
-.steps {
+details {
   color: var(--muted);
   font-size: 13px;
 }
@@ -1708,10 +1762,6 @@ details,
   padding: 12px;
   background: var(--active);
   border-radius: 10px;
-}
-
-.copy-estimate small {
-  width: 100%;
 }
 
 .copy-estimate b {
@@ -1923,8 +1973,7 @@ details[open] summary {
 }
 
 @media (width<=380px) {
-  .drop .picker,
-  .drop button {
+  .drop:not(.has-files) button {
     padding: 9px 6px;
     font-size: 13px;
   }
@@ -2052,6 +2101,15 @@ details[open] summary {
   padding: 6px 12px;
 }
 
+.upload-status .notice[role="status"] {
+  color: var(--mint);
+  margin: 0;
+}
+
+.upload-status .notice > span {
+  flex: 1;
+}
+
 output.upload-status {
   color: var(--mint);
   padding-block: 12px;
@@ -2117,8 +2175,7 @@ output.upload-status {
   position: relative;
   margin-inline: -12px;
   padding-inline: 12px;
-  flex: 1;
-  min-height: 200px;
+  flex: 1 0 auto;
   -webkit-touch-callout: none;
 }
 
@@ -2180,4 +2237,46 @@ output.upload-status {
 .context-menu button[role="menuitem"].danger:focus-visible {
   background: #3a1f22;
   color: #ffd0cc;
+}
+
+.decision-veil {
+  z-index: 100;
+}
+
+.modal.decision {
+  z-index: 101;
+  gap: 12px;
+}
+
+.decision h2 {
+  font-size: 18px;
+}
+
+.decision h2 svg {
+  color: var(--mint);
+}
+
+.decision form {
+  display: grid;
+  gap: 16px;
+}
+
+.decision p {
+  white-space: pre-line;
+  color: var(--text);
+}
+
+.decision .flex {
+  justify-content: end;
+}
+
+.decision button {
+  min-width: 80px;
+}
+
+.notice[role="alert"] {
+  border: 1px solid #f6a29b50;
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #302125;
 }

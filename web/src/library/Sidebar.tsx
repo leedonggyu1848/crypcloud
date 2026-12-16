@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { motion } from "motion/react";
 import {
   CircleUserRound,
   ChevronUp,
@@ -59,13 +58,6 @@ export function Sidebar(state: SidebarProps) {
                 if (expanded) collapse();
               }}
             >
-              {current && (
-                <motion.i
-                  layoutId="active-section"
-                  aria-hidden="true"
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                />
-              )}
               <Icon />
               <span>{title}</span>
             </button>
@@ -80,7 +72,6 @@ export function Sidebar(state: SidebarProps) {
 function AccountMenu({
   admin,
   preferences,
-  uploadQueue,
   busy,
   control,
   logout,
@@ -119,9 +110,7 @@ function AccountMenu({
             disabled={busy}
             title="관리 콘솔"
             onClick={() => {
-              if (uploadQueue.hasJobs())
-                window.open("#admin", "_blank", "noopener");
-              else location.hash = "admin";
+              location.hash = "admin";
             }}
           >
             <ShieldCheck />

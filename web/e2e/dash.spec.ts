@@ -125,7 +125,7 @@ test("HLS fallback preserves authorization and stale-source failures", async ({
   await page.route("**/api/versions/*/playback", (r) =>
     r.fulfill({ status: 404 }),
   );
-  await expect(page.getByText(/원본 또는 재생 사본이 변경/)).toBeVisible({
+  await expect(page.getByText(/원본 또는 추가 화질이 변경/)).toBeVisible({
     timeout: 9000,
   });
   await expect(video).toHaveCount(0);
@@ -155,7 +155,7 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
       { times: 1 },
     );
     await open();
-    await expect(page.getByText(/재생 사본 검증에 실패/)).toBeVisible();
+    await expect(page.getByText(/추가 화질 검증에 실패/)).toBeVisible();
     await expect(originalDownload(page)).toHaveCount(0);
     await expect(player).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -187,7 +187,7 @@ test("generated DASH qualities stop on corruption, recover from retirement and s
   await pausedAt(360);
   await expect(quality.locator("option")).toHaveCount(3);
   await replace();
-  await expect(page.getByText(/원본 또는 재생 사본이 변경/)).toBeVisible({
+  await expect(page.getByText(/원본 또는 추가 화질이 변경/)).toBeVisible({
     timeout: 9000,
   });
   await expect(originalDownload(page)).toHaveCount(0);
@@ -204,8 +204,8 @@ test("DASH discovery reports listing errors without reading the original", async
   });
   for (const [status, expected] of [
     [403, "세션이 만료"],
-    [404, "원본 또는 재생 사본이 변경"],
-    [409, "사본 검증에 실패"],
+    [404, "원본 또는 추가 화질이 변경"],
+    [409, "추가 화질 검증에 실패"],
     [503, "네트워크 연결"],
   ] as const) {
     await page.route(

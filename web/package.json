@@ -17,6 +17,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/lang-css": "^6.3.1",
     "@codemirror/lang-go": "^6.0.1",
@@ -52,8 +53,8 @@
     "mdast-util-gfm": "^3.1.0",
     "mediabunny": "^1.66.7",
     "micromark-extension-gfm": "^3.0.0",
-    "motion": "^15.0.2",
     "mp4box": "^2.6.0",
+    "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "smol-toml": "^1.9.1",
@@ -75,7 +76,6 @@
     "orval": "^8.53.0",
     "oxlint": "^1.94.0",
     "oxlint-tsgolint": "^7.0.2009",
-    "prettier": "^3.10.2",
     "stylelint": "^17.16.0",
     "stylelint-config-standard": "^40.0.0",
     "typescript": "~7.0.2",

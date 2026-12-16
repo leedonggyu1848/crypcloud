@@ -75,6 +75,7 @@ export function dialogProps(state: WorkspaceState) {
 }
 export function listProps(state: WorkspaceState) {
   return select(state, [
+    "compact",
     "menu",
     "warning",
     "displayOnly",
@@ -115,7 +116,6 @@ export function listProps(state: WorkspaceState) {
 export function sidebarProps(state: WorkspaceState) {
   return select(state, [
     "compact",
-    "uploadQueue",
     "filter",
     "nav",
     "folder",

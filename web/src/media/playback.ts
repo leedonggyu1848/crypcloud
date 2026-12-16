@@ -42,7 +42,7 @@ export class PlaybackError extends Error {
   readonly kind: Kind;
   readonly fatal: boolean;
   constructor(kind: Kind, cause?: unknown) {
-    super("재생 사본을 불러올 수 없습니다.", { cause });
+    super("추가 화질을 불러올 수 없습니다.", { cause });
     this.kind = kind;
     this.fatal =
       kind !== "network" && kind !== "missing-copy" && kind !== "media";

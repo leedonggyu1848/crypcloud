@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Folder, Item } from "../api/schemas";
-import type { VideoOptions } from "../media/packageVideo";
+import type { CopyPlan } from "../media/runCopyPlans";
 import type { Quality } from "../media/renditions";
 export type UploadRow = {
   file: File;
@@ -17,7 +17,7 @@ export type Batch = {
   // An editor stays open while its replacement is published. It owns
   // conflict recovery instead of keeping a retryable copy in the queue.
   editor?: { signal: AbortSignal; finish: (error?: unknown) => void };
-  plans?: Map<File, VideoOptions>;
+  plans?: Map<File, CopyPlan[]>;
   folder: string;
   protectFolders: boolean;
   vaultId: string;
@@ -35,7 +35,6 @@ type UploadHook = (
   warning?: string,
 ) => {
   submit: (batch: Batch) => void;
-  hasJobs: () => boolean;
   status: ReactNode;
 };
 const providers = Object.values(
@@ -50,7 +49,6 @@ const empty: UploadHook = () => ({
   submit: () => {
     throw Error("업로드 기능이 없습니다.");
   },
-  hasJobs: () => false,
   status: null,
 });
 export const useUploadQueue = providers[0] ?? empty;

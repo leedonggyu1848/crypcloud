@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Visits, knownTrail, resolveTrail, type Visit } from "./navigation";
 import { allFiles, trashSection } from "./sections";
 import { id, child, data } from "./libraryFixture";
@@ -28,8 +28,7 @@ function setup() {
   return { ids, visits, go };
 }
 describe("workspace history", () => {
-  beforeEach(() => vi.restoreAllMocks());
-  it("keeps one entry per location and one per live search", () => {
+  it("keeps one entry per location and one per live search", async () => {
     const { ids, visits } = setup();
     visits.record(subfolder);
     visits.record(subfolder);
@@ -38,64 +37,96 @@ describe("workspace history", () => {
     visits.record({ ...list, section: trashSection });
     expect(ids).toHaveLength(4);
     expect(ids.join("")).not.toContain("private");
-    expect(visits.pop(ids[2], allow)?.search).toBe("private");
-    expect(visits.pop(ids[1], allow)?.folder).toBe(id);
+    expect((await visits.pop(ids[2], allow))?.search).toBe("private");
+    expect((await visits.pop(ids[1], allow))?.folder).toBe(id);
     visits.clearSearch();
-    expect(visits.pop(ids[2], allow)?.search).toBe("");
-    expect(visits.pop(ids[3], allow)?.section).toBe(trashSection);
+    expect((await visits.pop(ids[2], allow))?.search).toBe("");
+    expect((await visits.pop(ids[3], allow))?.section).toBe(trashSection);
   });
-  it("returns to selection from panels and consumes an explicit close", () => {
+  it("returns to selection from panels and consumes an explicit close", async () => {
     const { ids, visits, go } = setup();
     const multi = { ...list, multi: true, selected: new Set(["one"]) };
     visits.record(multi);
     visits.record({ ...multi, panel: "file" });
     visits.record({ ...multi, panel: "preview" });
-    expect(visits.pop(ids[1], allow)).toEqual(multi);
-    expect(visits.pop(ids[2], allow)?.panel).toBe("preview");
+    expect(await visits.pop(ids[1], allow)).toEqual(multi);
+    expect((await visits.pop(ids[2], allow))?.panel).toBe("preview");
     visits.record(list);
     expect(go).toHaveBeenCalledWith(-2);
-    expect(visits.pop(ids[0], allow)).toBeUndefined();
-    expect(visits.pop(ids[1], allow)).toEqual(multi);
+    expect(await visits.pop(ids[0], allow)).toBeUndefined();
+    expect(await visits.pop(ids[1], allow)).toEqual(multi);
   });
-  it("preserves a navigation started while history.back is pending", () => {
+  it("preserves a navigation started while history.back is pending", async () => {
     const { ids, visits } = setup();
     visits.record({ ...list, panel: "newFolder" });
     visits.record(list);
     visits.record(subfolder);
-    visits.pop(ids[0], allow);
+    await visits.pop(ids[0], allow);
     expect(ids).toHaveLength(3);
-    expect(visits.pop(ids[0], allow)).toEqual(list);
-    expect(visits.pop(ids[2], allow)).toEqual(subfolder);
+    expect(await visits.pop(ids[0], allow)).toEqual(list);
+    expect(await visits.pop(ids[2], allow)).toEqual(subfolder);
   });
-  it("treats a menu as an overlay and consumes it on folder navigation", () => {
+  it("treats a menu as an overlay and consumes it on folder navigation", async () => {
     const { ids, visits } = setup();
     const menu = { key: "folder:" + id, x: 15, y: 33 };
     visits.record({ ...list, menu });
-    expect(visits.pop(ids[0], allow)?.menu).toBeUndefined();
-    expect(visits.pop(ids[1], allow)?.menu).toEqual(menu);
+    expect((await visits.pop(ids[0], allow))?.menu).toBeUndefined();
+    expect((await visits.pop(ids[1], allow))?.menu).toEqual(menu);
     visits.record(subfolder);
     expect(ids).toHaveLength(2);
-    expect(visits.pop(ids[0], allow)).toEqual(list);
-    expect(visits.pop(ids[1], allow)).toEqual(subfolder);
+    expect(await visits.pop(ids[0], allow)).toEqual(list);
+    expect(await visits.pop(ids[1], allow)).toEqual(subfolder);
   });
-  it("starts a new chain on a previous session's entry", () => {
+  it("starts a new chain on a previous session's entry", async () => {
     const { visits, ids, go } = setup();
-    expect(visits.pop("older-session", allow)).toBeUndefined();
+    expect(await visits.pop("older-session", allow)).toBeUndefined();
     visits.record({ ...list, panel: "keys" });
     visits.record(list);
     expect(go).toHaveBeenCalledWith(-1);
-    expect(visits.pop(ids[1], allow)).toBeUndefined();
+    expect(await visits.pop(ids[1], allow)).toBeUndefined();
     visits.record(subfolder);
-    expect(visits.pop(ids[1], allow)).toEqual(list);
+    expect(await visits.pop(ids[1], allow)).toEqual(list);
   });
-  it("reverses a blocked back without losing forward history", () => {
+});
+
+describe("pending workspace navigation", () => {
+  it("reverses a blocked back without losing forward history", async () => {
     const { ids, visits, go } = setup();
     visits.record(subfolder);
-    expect(visits.pop(ids[0], () => false)).toBeUndefined();
+    expect(await visits.pop(ids[0], () => false)).toBeUndefined();
     expect(go).toHaveBeenCalledWith(1);
-    expect(visits.pop(ids[1], allow)).toBeUndefined();
-    expect(visits.pop(ids[0], allow)).toEqual(list);
-    expect(visits.pop(ids[1], allow)).toEqual(subfolder);
+    expect(await visits.pop(ids[1], allow)).toBeUndefined();
+    expect(await visits.pop(ids[0], allow)).toEqual(list);
+    expect(await visits.pop(ids[1], allow)).toEqual(subfolder);
+  });
+  it("keeps the original entries and scroll while a leave decision is pending", async () => {
+    const { ids, visits, go } = setup();
+    const draft = { ...subfolder, panel: "preview" as const, scroll: 240 };
+    visits.record(draft);
+    const target = visits.pop(ids[0], async () => {
+      await Promise.resolve();
+      return true;
+    });
+    visits.scroll(0);
+    visits.record({ ...draft, multi: true });
+    visits.record(list);
+    expect(ids).toHaveLength(2);
+    expect(go).not.toHaveBeenCalled();
+    expect(await target).toEqual(list);
+    expect(await visits.pop(ids[1], allow)).toMatchObject({
+      panel: "preview",
+      multi: false,
+      scroll: 240,
+    });
+  });
+  it("ignores an outdated decision when the browser already returned to the draft", async () => {
+    const { ids, visits, go } = setup();
+    visits.record(subfolder);
+    const pending = visits.pop(ids[0], async () => true);
+    await visits.pop(ids[1], allow);
+    expect(await pending).toBeUndefined();
+    expect(go).not.toHaveBeenCalled();
+    expect(await visits.pop(ids[0], allow)).toEqual(list);
   });
 });
 it("stops at the last valid ancestor on deletion or move and detects locks", () => {

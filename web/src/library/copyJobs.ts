@@ -121,6 +121,6 @@ function recordError(id: string, controller: AbortController, error: unknown) {
       ? undefined
       : error instanceof Error
         ? error.message
-        : "사본을 생성하지 못했습니다.",
+        : "추가 화질을 생성하지 못했습니다.",
   });
 }

@@ -1,10 +1,11 @@
+import { confirmAction } from "../shared/decisionStore";
 import { useEffect, useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
 import { useCopyJobs } from "./copyJobs";
 import { submitSelected, withOriginal } from "./submitCopies";
 import { listRenditions, type Copy } from "../media/playback";
-import { copyHeight } from "../shared/playbackQuality";
+import { copyHeight, qualityLabel } from "../shared/playbackQuality";
 import { inspectOptions, type VideoOptions } from "../media/packageVideo";
 import type { CopyPlan } from "../media/runCopyPlans";
 import { size, type View } from "./library";
@@ -22,7 +23,7 @@ export function CopyActions(props: Props) {
       onToggle={(event) => expand(event.currentTarget.open)}
     >
       <summary>
-        재생 사본 관리 <ChevronDown />
+        추가 화질 관리 <ChevronDown />
       </summary>
       {expanded && <CopyList {...props} />}
     </details>
@@ -59,24 +60,25 @@ function CopyList({ locked, item, busy, run, read }: Props) {
       controller?.abort();
     };
   }, [item]);
-  if (failed) return <p>재생 사본 목록을 확인할 수 없습니다.</p>;
-  if (!copies) return <small>재생 사본 확인 중…</small>;
+  if (failed) return <p>추가 화질 목록을 확인할 수 없습니다.</p>;
+  if (!copies) return <small>추가 화질 확인 중…</small>;
   const total = copies.reduce((n, c) => n + c.size, 0);
   return (
     <fieldset className="copy-options">
       <legend>
-        재생용 사본 · {size(total)} (원본 포함 {size(item.size + total)})
+        추가 화질 · {size(total)} (원본 포함 {size(item.size + total)})
       </legend>
       {copies.map(({ id, height, size: bytes }) => {
-        const label = height ? height + "p 재생 사본" : "재생용 사본";
+        const label = qualityLabel(height);
         return (
           <button
             key={id}
             disabled={busy}
             aria-label={label + "만 삭제"}
-            onClick={() =>
-              window.confirm("원본을 유지하고 " + label + "만 삭제할까요?") &&
-              run((signal) => removePlayback(id, { signal }))
+            onClick={async () =>
+              (await confirmAction(
+                "원본을 유지하고 " + label + "만 삭제할까요?",
+              )) && run((signal) => removePlayback(id, { signal }))
             }
           >
             <Trash2 />
@@ -87,18 +89,20 @@ function CopyList({ locked, item, busy, run, read }: Props) {
       {copies.length > 1 && (
         <button
           disabled={busy}
-          onClick={() =>
-            window.confirm("원본을 유지하고 모든 재생용 사본을 삭제할까요?") &&
+          onClick={async () =>
+            (await confirmAction(
+              "원본을 유지하고 모든 추가 화질을 삭제할까요?",
+            )) &&
             run(async (signal) => {
               for (const copy of copies)
                 await removePlayback(copy.id, { signal });
             })
           }
         >
-          모든 사본 삭제
+          추가 화질 모두 삭제
         </button>
       )}
-      {locked && <small>키 잠금을 해제해야 사본을 추가할 수 있습니다.</small>}
+      {locked && <small>키 잠금을 해제해야 화질을 추가할 수 있습니다.</small>}
       {!locked && <Generate {...{ item, busy, read, copies, jobs }} />}
     </fieldset>
   );
@@ -139,7 +143,7 @@ function Generate({
             )
           }
         >
-          사본 추가 생성
+          화질 추가
         </button>
       ) : (
         <>
@@ -223,7 +227,7 @@ function ChoiceList({
           }
         />
         <span title={plan.ffmpeg ? "FFmpeg 변환" : undefined}>
-          {height ? height + "p" : plan.profile ? "호환 MP4" : "기본 MP4"} ·{" "}
+          {!height && plan.profile ? "호환 MP4" : qualityLabel(value)} ·{" "}
           {plan.problem ? "변환 불가" : "예상 " + size(plan.bytes)}
         </span>
       </label>

@@ -2,7 +2,11 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 // Keep the page scrollbar and native grid layout. Measure the first rendered
 // row so responsive column counts, gaps and multi-select controls stay aligned.
-export function useWindowedRows(count: number) {
+export function useWindowedRows(
+  count: number,
+  grid: boolean,
+  compact: boolean,
+) {
   const ref = useRef<HTMLElement>(null);
   const [range, setRange] = useState({ start: 0, end: 60, top: 0, bottom: 0 });
   useLayoutEffect(() => {
@@ -51,7 +55,8 @@ export function useWindowedRows(count: number) {
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [count]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Both flags change CSS measurements before ResizeObserver fires.
+  }, [count, grid, compact]);
   const valid = range.start < count && range.end > 0;
   return {
     ref,
