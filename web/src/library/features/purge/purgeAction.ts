@@ -70,7 +70,7 @@ export async function purgeEntries(
     ))
   )
     return;
-  void state.run(
+  await state.run(
     async (signal) => {
       try {
         await purge(

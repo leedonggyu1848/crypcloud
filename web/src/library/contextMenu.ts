@@ -162,7 +162,7 @@ function trashMenuItems(
     {
       ...restore,
       disabled: !canTrashOrRestoreSelection(target.files, count, state.busy),
-      run: () => void trashOrRestoreSelection(target.files, count, state),
+      run: () => trashOrRestoreSelection(target.files, count, state),
     },
   ];
 }
@@ -211,7 +211,7 @@ function fileMenuItems(file: View, state: CoreMenuState): MenuItem[] {
       disabled: state.busy,
       danger: true,
       order: 70,
-      run: () => void trashFile(file, state),
+      run: () => trashFile(file, state),
     },
   ];
 }
@@ -249,7 +249,7 @@ function folderMenuItems(folder: Folder, state: CoreMenuState): MenuItem[] {
       disabled: state.busy,
       danger: true,
       order: 40,
-      run: () => void trashFolder(folder, state),
+      run: () => trashFolder(folder, state),
     },
   ];
 }
@@ -264,7 +264,7 @@ function selectionMenuItems(files: View[], state: CoreMenuState): MenuItem[] {
       disabled: !canTrashOrRestoreSelection(files, count, state.busy),
       danger: true,
       order: 30,
-      run: () => void trashOrRestoreSelection(files, count, state),
+      run: () => trashOrRestoreSelection(files, count, state),
     },
     {
       id: "core:clear-selection",

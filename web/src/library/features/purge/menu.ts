@@ -24,7 +24,7 @@ export default menuContributor(purgeFields, (target, state) => {
       disabled: !canPurgeEntries(files, folders, state, false),
       danger: true,
       order: 20,
-      run: () => void purgeEntries(files, folders, false, state),
+      run: () => purgeEntries(files, folders, false, state),
     },
   ];
 });

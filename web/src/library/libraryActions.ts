@@ -76,9 +76,11 @@ export async function trashFile(
 ) {
   if (state.busy) return;
   if (!(await confirmAction("파일을 휴지통으로 이동할까요?"))) return;
-  void state.run(() => api.trash(file.id, { revision: file.revision }), false, [
-    file,
-  ]);
+  await state.run(
+    () => api.trash(file.id, { revision: file.revision }),
+    false,
+    [file],
+  );
 }
 
 export async function trashFolder(
@@ -90,7 +92,7 @@ export async function trashFolder(
     !(await confirmAction("이 폴더와 하위 항목을 모두 휴지통으로 이동할까요?"))
   )
     return;
-  void state.run(() =>
+  await state.run(() =>
     api.deleteFolder(folder.id, { revision: folder.revision }),
   );
 }
@@ -138,7 +140,7 @@ export async function trashOrRestoreSelection(
     !(await confirmAction(batch.length + "개 파일을 휴지통으로 이동할까요?"))
   )
     return;
-  void run(
+  await run(
     async (signal) => {
       const result = await changeTrash(batch, trash, signal);
       if (result) {

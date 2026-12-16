@@ -2,9 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { CircleHelp } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useDecision, answer } from "./decisionStore";
-export function DecisionDialog() {
-  const pending = useDecision();
-  const opener = useRef<Element | null>(null);
+function useDecisionDismiss() {
   useEffect(() => {
     const cancel = () => answer(null);
     // On the first frame Radix can still route Escape to the dialog underneath.
@@ -22,6 +20,12 @@ export function DecisionDialog() {
       window.removeEventListener("keydown", escape, true);
     };
   }, []);
+}
+
+export function DecisionDialog() {
+  const pending = useDecision();
+  const opener = useRef<Element | null>(null);
+  useDecisionDismiss();
   if (!pending) return null;
   const { message, initial } = pending;
   return (
