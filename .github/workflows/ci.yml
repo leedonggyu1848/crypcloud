@@ -44,7 +44,7 @@ jobs:
         run: npm run build
       - name: Package the application
         working-directory: backend
-        run: ../scripts/ci-gradle.sh bootJar -Dorg.gradle.jvmargs="-Xmx512m -XX:TieredStopAtLevel=1"
+        run: ../scripts/ci-gradle.sh bootJar
       - name: Share the packaged JAR
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -124,7 +124,7 @@ jobs:
 
   integration:
     # Provision PostgreSQL, npm and FFmpeg while the application is being built.
-    permissions:
+    permissions: &read-build
       contents: read
       actions: read
     runs-on: ubuntu-24.04
@@ -170,13 +170,14 @@ jobs:
             scripts/ci-ffmpeg.sh
           fi
           wait "$dependencies"
-      - name: Wait for the build in this workflow run
+      - &await-build
+        name: Wait for the build in this workflow run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           while true; do
             result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name == "build") | .conclusion // "pending"')
+              --jq '.jobs[] | select(.name == "build") | (.conclusion // "pending")')
             case "$result" in
               success) break ;;
               pending) sleep 8 ;;
@@ -191,7 +192,6 @@ jobs:
       - name: Exercise Chrome against PostgreSQL
         env:
           DB_PASSWORD: disposable-ci-db
-          JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
         run: scripts/integration.sh "${{ matrix.suite }}" "${{ matrix.shard }}"
 
   postgres:
@@ -206,19 +206,20 @@ jobs:
         run: python3 -B scripts/check-postgres.py backend/build/libs/crypcloud.jar
 
   image:
-    needs: build
+    permissions: *read-build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - *checkout
-      - *application
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - *await-build
+      - *application
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           build-contexts: package=./backend/build/libs
           cache-from: type=gha,scope=crypcloud-runtime
-          cache-to: type=gha,scope=crypcloud-runtime,mode=min,ignore-error=true
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=crypcloud-runtime,mode=min,ignore-error=true' || '' }}
           load: true
           tags: crypcloud:ci
       - name: Verify the packaged JAR, runtime tools and volume permissions

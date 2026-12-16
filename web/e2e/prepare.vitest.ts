@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { prepare } from "./prepare.ts";
@@ -21,17 +20,10 @@ function isPage(value: unknown): value is Page {
 }
 
 function pageWithDownload(path: string) {
-  const buffer = Buffer.from(
-    JSON.stringify({
-      format: 1,
-      vault: randomUUID(),
-      secret: Buffer.alloc(32).toString("base64"),
-    }),
-  );
   const file = {
     name: path + ".key",
     mimeType: "application/octet-stream",
-    buffer,
+    buffer: Buffer.from(path),
   };
   const input = {
     setInputFiles: vi.fn(),
@@ -49,7 +41,6 @@ function pageWithDownload(path: string) {
       path: () => Promise.resolve(path),
       suggestedFilename: () => file.name,
     }),
-    keyboard: { press: vi.fn() },
   };
   const page: unknown = stub;
   if (!isPage(page)) throw Error("Expected stub page");

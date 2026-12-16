@@ -14,7 +14,7 @@ case "$suite" in
   *) echo "Unknown suite: $suite" >&2; exit 2 ;;
 esac
 if [[ $suite != all ]]; then
-  options+=(--fully-parallel --workers=2 --shard="$shard" --reporter=list)
+  options+=(--forbid-only --fully-parallel --workers=2 --shard="$shard" --reporter=list)
 fi
 
 # Always isolate the generated vault, even across repeated local test runs.
