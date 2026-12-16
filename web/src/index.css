@@ -231,7 +231,14 @@ aside h1 {
   gap: 5px;
 }
 
-aside h1 > svg {
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.brand svg {
   width: 30px;
   height: 30px;
 }
@@ -246,8 +253,10 @@ aside h1 > svg {
 }
 
 aside nav {
+  --section-gap: 6px;
+
   display: grid;
-  gap: 6px;
+  gap: var(--section-gap);
 }
 
 .account-trigger {
@@ -308,7 +317,7 @@ aside h1 button,
 
 aside nav button.active {
   color: var(--mint);
-  background: var(--active);
+  background: transparent;
 }
 
 button[aria-pressed="true"] {
@@ -671,6 +680,7 @@ button svg {
 
 .cards {
   display: grid;
+  overflow-anchor: none;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
@@ -1131,7 +1141,7 @@ label.entry-button {
   }
 
   aside nav {
-    gap: 2px;
+    --section-gap: 2px;
   }
 
   aside nav button {
@@ -1140,19 +1150,61 @@ label.entry-button {
 }
 
 @media (width >= 821px) {
+  .workspace {
+    transition: grid-template-columns 180ms ease;
+  }
+
   .workspace.compact {
     grid-template-columns: 72px minmax(0, 1fr);
   }
 
-  .compact aside span,
-  .compact aside h1 > svg,
-  .compact .account-trigger svg:last-child {
-    display: none;
+  aside h1 {
+    gap: 0;
   }
 
-  .compact aside button:not(.account-actions button) {
-    justify-content: center;
-    width: 100%;
+  .sidebar-toggle {
+    flex: none;
+    width: min(100%, 46px);
+  }
+
+  aside nav {
+    position: relative;
+    isolation: isolate;
+    grid-auto-rows: 1fr;
+  }
+
+  aside nav::before {
+    content: "";
+    position: absolute;
+    grid-row: 1 / 2;
+    inset: 0;
+    z-index: -1;
+    border-radius: 8px;
+    background: var(--active);
+    transform: translateY(
+      calc(var(--active-index) * (100% + var(--section-gap)))
+    );
+    transition: transform 200ms ease-out;
+  }
+
+  aside nav button,
+  .account-trigger {
+    overflow: hidden;
+    flex: none;
+  }
+
+  aside nav button {
+    padding-inline: 14px;
+  }
+
+  aside span,
+  .account-trigger svg:last-child {
+    transition: opacity 100ms ease;
+  }
+
+  .compact aside span,
+  .compact .account-trigger svg:last-child {
+    opacity: 0;
   }
 }
 
@@ -1212,6 +1264,10 @@ label.entry-button {
     padding: 7px 10px;
     font-size: 13px;
     gap: 8px;
+  }
+
+  aside nav button.active {
+    background: var(--active);
   }
 
   .library {
