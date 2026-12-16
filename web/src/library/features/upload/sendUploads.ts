@@ -1,10 +1,12 @@
-import type { Observe } from "../../../media/copyActivity";
+import { copyHeight } from "../../../shared/playbackQuality";
+import { trackVideo, type ObserveVideo } from "./videoProgress";
 import { uploadBatch } from "./uploads";
 import { upload } from "../../../transfer/upload";
 import { thumbnail } from "../../../media/thumbnail";
 import { generateCopies, selectedPlans } from "./generateCopies";
 import { folderResolver } from "../../folders";
 import type { Batch } from "../../uploadQueue";
+import type { VideoOptions } from "../../../media/packageVideo";
 import type { Folder } from "../../../api/schemas";
 import type { UploadRow } from "./uploads";
 
@@ -14,7 +16,7 @@ export async function sendUploads(
   signal: AbortSignal,
   progress: (n: number) => void,
   setUploads: (rows: UploadRow[]) => void,
-  observe?: Observe,
+  observe?: ObserveVideo,
 ) {
   const { uploads, folder, plans, item } = state;
   if (item) await state.guard([item], signal);
@@ -29,44 +31,31 @@ export async function sendUploads(
     async (row, report, saved, resumable) => {
       const { file: f, secure } = row;
       signal.throwIfAborted();
-      const plan = plans?.get(f);
-      const copy = plan && selectedPlans(row, plan).length > 0;
-      const original = upload(
-        f,
-        await resolve(f, signal),
-        secure,
+      const parent = await resolve(f, signal);
+      const send = (update: typeof report) =>
+        upload(
+          f,
+          parent,
+          secure,
+          signal,
+          update,
+          state.vaultId,
+          item,
+          resumable,
+          item ? () => state.guard([item], signal) : undefined,
+        );
+      const { version, outcomes } = await transfer(
+        row,
+        plans?.get(f),
         signal,
-        (n) => report(copy ? n / 2 : n),
-        state.vaultId,
-        item,
-        resumable,
-        item ? () => state.guard([item], signal) : undefined,
+        send,
+        saved,
+        report,
+        observe,
       );
-      const controller = new AbortController();
-      const copies = copy
-        ? generateCopies(
-            row,
-            plan,
-            original,
-            AbortSignal.any([signal, controller.signal]),
-            (n) => report(0.5 + n / 2),
-            observe,
-          )
-        : undefined;
-      void copies?.catch(() => {});
-      const v = await original.catch((error: unknown) => {
-        controller.abort();
-        throw error;
-      });
-      saved();
-      if (copies) {
-        const outcomes = await copies;
-        observe?.([]);
-        if (outcomes.length)
-          results.push(f.name + " · " + outcomes.join(" · "));
-      }
+      if (outcomes.length) results.push(f.name + " · " + outcomes.join(" · "));
       if (!secure)
-        await thumbnail(f, v, signal).catch(() => {
+        await thumbnail(f, version, signal).catch(() => {
           if (!signal.aborted) failed = true;
         });
     },
@@ -83,4 +72,44 @@ export async function sendUploads(
   if (results.length) return "원본 저장 완료 · " + results.join(" / ");
   if (failed) return "원본을 저장했습니다. 일부 썸네일을 만들지 못했습니다.";
   return "";
+}
+
+async function transfer(
+  row: UploadRow,
+  plan: VideoOptions | undefined,
+  signal: AbortSignal,
+  send: (update: (fraction: number) => void) => Promise<string>,
+  saved: () => void,
+  report: (fraction: number) => void,
+  observe?: ObserveVideo,
+) {
+  const heights = plan
+    ? selectedPlans(row, plan).map(({ height }) => copyHeight(height))
+    : [];
+  if (!plan || !heights.length) {
+    const version = await send(report);
+    saved();
+    return { version, outcomes: [] };
+  }
+  const video = trackVideo(row, heights, report, observe);
+  const original = send(video.upload);
+  const controller = new AbortController();
+  const copies = generateCopies(
+    row,
+    plan,
+    original,
+    AbortSignal.any([signal, controller.signal]),
+    video.process,
+    video.observe,
+  );
+  void copies.catch(() => {});
+  const version = await original.catch((error: unknown) => {
+    controller.abort();
+    throw error;
+  });
+  saved();
+  video.publish();
+  const outcomes = await copies;
+  observe?.();
+  return { version, outcomes };
 }

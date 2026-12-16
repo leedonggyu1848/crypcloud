@@ -18,7 +18,7 @@ export async function generateCopies(
   options: VideoOptions,
   source: string | Promise<string>,
   signal: AbortSignal,
-  report: (fraction: number) => void,
+  report: (fraction: number, completed?: number[]) => void,
   observe?: Observe,
 ) {
   const { file, secure } = row;

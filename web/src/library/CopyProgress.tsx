@@ -1,3 +1,6 @@
+import "./copyProgress.css";
+import { ChevronDown, CircleCheck, Clock3, X } from "lucide-react";
+import { qualityLabel } from "../shared/playbackQuality";
 import { useEffect, useState } from "react";
 import { reason, type Activity } from "../media/copyActivity";
 
@@ -39,20 +42,84 @@ export function CopyProgress({ rows }: { rows?: Activity[] }) {
     return () => clearInterval(timer);
   }, [active]);
   return rows?.map((row) => (
-    <div key={row.height} className="flex">
-      <small>
-        {row.height ? row.height + "p" : "기본 MP4"} · {details(row, now)}
-      </small>
-      {(row.state === "waiting" || row.state === "running") && (
-        <button
-          onClick={row.cancel}
-          aria-label={
-            (row.height ? row.height + "p" : "기본 MP4") + " 변환 취소"
-          }
-        >
-          취소
+    <LocalQuality key={row.height} row={row} now={now} />
+  ));
+}
+
+function LocalQuality({ row, now }: { row: Activity; now: number }) {
+  const label = qualityLabel(row.height);
+  const running = row.state === "running";
+  const cancel = running || row.state === "waiting";
+  const remux = row.engine === "MP4 재포장";
+  const encoded = row.duration > 0 ? row.encoded / row.duration : 0;
+  const fraction = remux ? row.uploaded : (encoded + row.uploaded) / 2;
+  const stage =
+    row.uploaded >= 1 ? "게시 중" : remux || encoded >= 1 ? "전송" : "변환";
+  return (
+    <div className="quality-line" data-state={row.state}>
+      {running ? (
+        <details>
+          <summary>
+            <ProgressLine label={label} value={fraction} status={stage} />
+            <ChevronDown />
+          </summary>
+          <small>{details(row, now)}</small>
+        </details>
+      ) : (
+        <ProgressLine
+          label={label}
+          value={row.state === "done" ? 1 : fraction}
+          status={details(row, now)}
+        />
+      )}
+      {cancel && (
+        <button onClick={row.cancel} title={label + " 변환 취소"}>
+          <X />
         </button>
       )}
     </div>
-  ));
+  );
+}
+
+export function ProgressLine({
+  label,
+  value,
+  status,
+}: {
+  label: string;
+  value: number;
+  status: string;
+}) {
+  const percent = Math.floor(value * 100);
+  return (
+    <span className="progress-line">
+      <b>{label}</b>
+      <progress aria-label={label + " 진행률"} max={1} value={value} />
+      <span>{status}</span>
+      <span>{percent}%</span>
+    </span>
+  );
+}
+
+export function ServerQualities({
+  heights,
+  completed,
+}: {
+  heights: number[];
+  completed: number[];
+}) {
+  return (
+    <ul className="server-qualities">
+      {heights.map((height) => {
+        const done = completed.includes(height);
+        return (
+          <li key={height} data-done={done}>
+            {done ? <CircleCheck /> : <Clock3 />}
+            {qualityLabel(height)}
+            <span className="sr-only">{done ? " 완료" : " 미완료"}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }

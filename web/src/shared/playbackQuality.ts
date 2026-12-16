@@ -16,3 +16,7 @@ export const MAX_PLAYBACK_COPIES = copyHeights.length;
 export function copyHeight(height: (typeof copyHeights)[number] | undefined) {
   return height ?? BASE_COPY_HEIGHT;
 }
+
+export function qualityLabel(height: number) {
+  return height ? height + "p" : "기본 MP4";
+}

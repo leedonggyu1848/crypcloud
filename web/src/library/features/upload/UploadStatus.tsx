@@ -1,8 +1,13 @@
-import { CopyProgress } from "../../CopyProgress";
+import {
+  CopyProgress,
+  ProgressLine,
+  ServerQualities,
+} from "../../CopyProgress";
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { X, Upload, CircleCheck } from "lucide-react";
 import { useWarnOnLeave } from "../../useWarnOnLeave";
+import type { VideoProgress } from "./videoProgress";
 import type { Queue } from "./queue";
 import { UploadResult } from "./Protection";
 import type { UploadRow } from "./uploads";
@@ -71,7 +76,9 @@ export function UploadStatus({ queue }: { queue: Queue }) {
                 <X />
               </button>
             </div>
-            {state === "running" && <CopyProgress rows={job.activities} />}
+            {state === "running" && job.video && (
+              <VideoStatus video={job.video} multiple={files.length > 1} />
+            )}
             {error && (
               <>
                 <div role="alert">{error}</div>
@@ -122,5 +129,43 @@ function UploadProgress({ progress }: { progress: number }) {
       <progress aria-label="업로드 진행률" max="1" value={progress} />
       <small>{Math.floor(progress * 100)}%</small>
     </>
+  );
+}
+
+function VideoStatus({
+  video,
+  multiple,
+}: {
+  video: VideoProgress;
+  multiple: boolean;
+}) {
+  return (
+    <div className="video-progress">
+      {multiple && (
+        <strong className="truncate" title={video.name}>
+          {video.name}
+        </strong>
+      )}
+      <ProgressLine
+        label="원본"
+        value={video.original}
+        status={video.published ? "저장 완료" : "업로드"}
+      />
+      {video.activities ? (
+        <CopyProgress rows={video.activities} />
+      ) : (
+        <>
+          <ProgressLine
+            label="추가 화질"
+            value={video.processed}
+            status={video.published ? "서버 처리" : "대기"}
+          />
+          <ServerQualities
+            heights={video.heights}
+            completed={video.completed}
+          />
+        </>
+      )}
+    </div>
   );
 }

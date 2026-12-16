@@ -186,6 +186,9 @@ test("cancel stops a pending playback upload without deleting the source", async
   });
   await click(p, "1개 업로드");
   await pending;
+  await expect(p.getByLabel("원본 진행률")).toHaveJSProperty("value", 1);
+  await expect(p.getByLabel("기본 MP4 진행률")).toBeVisible();
+  await expect(p.getByTitle("기본 MP4 변환 취소")).toBeEnabled();
   const cancelled = p.waitForResponse(
     (r) =>
       r.request().method() === "DELETE" && r.url().includes("/api/uploads/"),

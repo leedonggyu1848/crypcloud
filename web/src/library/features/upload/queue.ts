@@ -1,4 +1,4 @@
-import type { Activity, Observe } from "../../../media/copyActivity";
+import type { VideoProgress, ObserveVideo } from "./videoProgress";
 import { createStore } from "zustand";
 import { useEffect, useLayoutEffect, useState } from "react";
 import type { Folder } from "../../../api/schemas";
@@ -11,7 +11,7 @@ type Job = {
   progress: number;
   state: "queued" | "running" | "failed";
   error?: string;
-  activities?: Activity[];
+  video?: VideoProgress;
   detach?: () => void;
 };
 type State = { jobs: Job[]; message: string; completed?: number };
@@ -20,7 +20,7 @@ async function execute(
   { batch, controller: { signal } }: Job,
   folders: Folder[],
   report: (n: number) => void,
-  observe: Observe,
+  observe: ObserveVideo,
 ) {
   let rows = batch.uploads;
   let message = "";
@@ -169,7 +169,7 @@ export function createQueue(initial: Environment) {
         job,
         environment.folders,
         (progress) => update(controller, { progress }),
-        (activities) => update(controller, { activities }),
+        (video) => update(controller, { video }),
       );
       if (!contains(controller)) return;
       await environment.refetch().catch(() => {
