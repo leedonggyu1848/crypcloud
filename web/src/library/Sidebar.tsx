@@ -72,7 +72,6 @@ export function Sidebar(state: SidebarProps) {
 function AccountMenu({
   admin,
   preferences,
-  uploadQueue,
   busy,
   control,
   logout,
@@ -111,9 +110,7 @@ function AccountMenu({
             disabled={busy}
             title="관리 콘솔"
             onClick={() => {
-              if (uploadQueue.hasJobs())
-                window.open("#admin", "_blank", "noopener");
-              else location.hash = "admin";
+              location.hash = "admin";
             }}
           >
             <ShieldCheck />

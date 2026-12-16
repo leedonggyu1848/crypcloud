@@ -11,7 +11,6 @@ export default function useTransfers(
   const queue = useUploadQueue(environment, opened, warning);
   return {
     submit: queue.submit,
-    hasJobs: () => queue.store.getState().jobs.length > 0,
     status: createElement(UploadStatus, { queue }),
   };
 }

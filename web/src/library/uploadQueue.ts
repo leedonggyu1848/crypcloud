@@ -35,7 +35,6 @@ type UploadHook = (
   warning?: string,
 ) => {
   submit: (batch: Batch) => void;
-  hasJobs: () => boolean;
   status: ReactNode;
 };
 const providers = Object.values(
@@ -50,7 +49,6 @@ const empty: UploadHook = () => ({
   submit: () => {
     throw Error("업로드 기능이 없습니다.");
   },
-  hasJobs: () => false,
   status: null,
 });
 export const useUploadQueue = providers[0] ?? empty;

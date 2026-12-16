@@ -9,7 +9,7 @@ import Access from "./Access";
 const Workspace = lazy(() => import("./library/Workspace"));
 const Admin = lazy(() => import("./admin/Admin"));
 
-function usePageNavigation() {
+function usePageNavigation(admin: boolean) {
   useSessionRestore();
   const [adminRoute, setAdmin] = useState(location.hash === "#admin");
   const [visited, setVisited] = useState(!adminRoute);
@@ -19,9 +19,10 @@ function usePageNavigation() {
       if (adminRoute === next) return;
       if (
         next &&
-        document.querySelector(
-          '.workspace[aria-busy="true"], .upload-status[aria-busy="true"], [role="dialog"]',
-        )
+        (!admin ||
+          document.querySelector(
+            '.workspace[aria-busy="true"], [role="dialog"], [role="alertdialog"]',
+          ))
       ) {
         history.back();
         return;
@@ -31,7 +32,7 @@ function usePageNavigation() {
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, [adminRoute]);
+  }, [adminRoute, admin]);
   return { adminRoute, visited };
 }
 
@@ -125,8 +126,8 @@ function useSession() {
 }
 
 export default function App() {
-  const { adminRoute, visited } = usePageNavigation();
   const session = useSession();
+  const { adminRoute, visited } = usePageNavigation(!!session.data?.admin);
   if (session.isPending) return <Loading />;
   if (session.data?.username) {
     const admin = session.data.admin;
