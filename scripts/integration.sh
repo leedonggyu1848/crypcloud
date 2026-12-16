@@ -2,20 +2,33 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Use complementary filters so a new spec is included even before it is classified.
-media='e2e/(adaptive|dash|decode|diagnostics|original|preview|renditions|serverEncoding|transcode|vault)\.spec\.ts'
 suite=${1:-all}
-shard=${2:-1/1}
+specs="${*:2}"
 options=()
 case "$suite" in
-  all) ;;
-  browser) options=(--grep-invert "$media") ;;
-  media) options=(--grep "$media") ;;
+  all)
+    if [[ -n $specs ]]; then
+      echo "Use browser or media to select spec files" >&2
+      exit 2
+    fi
+    ;;
+  browser|media)
+    read -r -a files <<< "$specs"
+    if (( ${#files[@]} == 0 )); then
+      echo "Provide spec names, e.g. scripts/integration.sh media decode diagnostics" >&2
+      exit 2
+    fi
+    for file in "${files[@]}"; do
+      if [[ ! $file =~ ^[a-zA-Z0-9_-]+$ || ! -f web/e2e/$file.spec.ts ]]; then
+        echo "Unknown Chrome spec: $file" >&2
+        exit 2
+      fi
+    done
+    specs="${files[*]}"
+    options=(--grep "e2e/(${specs// /|})\.spec\.ts" --forbid-only --fully-parallel --workers=2 --reporter=list)
+    ;;
   *) echo "Unknown suite: $suite" >&2; exit 2 ;;
 esac
-if [[ $suite != all ]]; then
-  options+=(--forbid-only --fully-parallel --workers=2 --shard="$shard" --reporter=list)
-fi
 
 # Always isolate the generated vault, even across repeated local test runs.
 : "${DB_PASSWORD:?Set DB_PASSWORD for a disposable local PostgreSQL database}"
@@ -59,7 +72,7 @@ for attempt in {1..60}; do
 done
 
 # One fresh schema is sufficient for the generated client contract.
-if [[ $suite == all || ( $suite == browser && $shard == 1/* ) ]]; then
+if [[ $suite == all || " $specs " == *" accounts "* ]]; then
   npm --prefix web run api
   git diff --exit-code -- web/openapi.json web/src/api/generated
 fi

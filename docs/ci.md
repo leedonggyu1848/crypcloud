@@ -20,19 +20,23 @@
 
 ## Chrome 통합 테스트
 
-일반 기능은 4개, 영상 관련 기능은 8개 작업으로 나눈다. 각 작업은 별도 러너에서 PostgreSQL과 서버를 띄우고 Playwright 워커 2개로 실행한다. 영상 작업만 FFmpeg로 테스트 영상을 생성한다. API 계약 재생성과 변경 검사는 일반 기능의 첫 번째 작업에서 한 번 수행한다.
+GitHub Actions에서는 검사할 기능이 작업 이름에 표시된다. 일반 기능 4개 작업과 영상 파일이 필요한 8개 작업은 각각 별도 러너에서 PostgreSQL과 서버를 띄우고 Playwright 워커 2개로 실행한다. `media` 작업만 FFmpeg로 테스트 영상을 생성한다. API 계약은 `accounts`를 포함한 작업에서 한 번 재생성하고 변경 여부를 확인한다.
 
-[통합 스크립트](../scripts/integration.sh)의 영상 파일 목록과 일치하는 테스트는 `media`, 나머지는 모두 `browser`에 포함한다. 새 테스트가 FFmpeg나 영상 파일을 사용하면 이 목록에 추가한다. 분할 수를 바꿀 때는 각 그룹의 작업 번호를 1부터 전체 개수까지 빠짐없이 지정한다. 한 작업이 실패해도 다른 작업은 끝까지 실행한다.
+[워크플로](../.github/workflows/ci.yml)의 `integration` 작업에서 `name`은 표시할 이름, `suite`는 실행 환경, `specs`는 담당할 테스트 파일을 지정한다. 예를 들어 ‘영상 · 디코딩 오류와 원본 복귀’는 `decode.spec.ts`와 `diagnostics.spec.ts`를 실행한다. 다른 파일에 테스트가 추가돼도 이 배정은 바뀌지 않는다.
+
+새 `web/e2e/*.spec.ts` 파일은 해당 기능의 `specs`에 확장자를 제외한 이름으로 한 번만 추가한다. 영상 파일이나 FFmpeg가 필요하면 `media` 작업을 선택한다. [배정 검사](../web/scripts/check-ci-suites.mjs)는 누락되거나 중복된 파일이 있으면 `web` 작업을 실패시킨다. 다른 통합 테스트는 끝까지 실행한다.
 
 [로컬 실행 환경](../README.md#ci-통합-테스트-재실행)을 준비하고 전체 또는 실패한 부분만 재현할 수 있다.
 
 ```sh
 scripts/integration.sh
-scripts/integration.sh browser 1/4
-scripts/integration.sh media 8/8
+scripts/integration.sh browser accounts concurrency keyLocation
+scripts/integration.sh media decode diagnostics
 ```
 
 ## 의존성 오류와 재시도
+
+CI 러너의 Docker Hub 인증 오류가 여러 검사에 동시에 영향을 주는 일을 줄이기 위해 두 PostgreSQL 검사 환경은 Amazon ECR Public에서 공식 PostgreSQL 17 이미지를 받는다. Dockerfile 검사와 이미지 빌드는 같은 Buildx 설정을 사용한다. BuildKit은 `mirror.gcr.io`에서 받고, 기본 이미지도 이 미러에서 먼저 찾는다. 로컬 검증과 배포에 사용하는 기본 이미지 경로는 그대로 유지한다.
 
 npm 다운로드 캐시와 Gradle 사용자 홈 캐시를 사용한다. Docker 이미지 작업은 `main`에서 GitHub Actions 캐시를 갱신하며 다른 브랜치에서는 읽기만 한다. [Gradle 실행 스크립트](../scripts/ci-gradle.sh)는 모든 실패 블록에 의존성 다운로드 문제와 일시적인 오류가 함께 나타날 때만 재시도한다. HTTP 429, 500, 502, 503, 504와 연결 시간 초과·초기화가 대상이다. 첫 실패 후 30~40초, 두 번째 실패 후 60~70초를 기다리며 세 번째 실패를 그대로 반환한다.
 

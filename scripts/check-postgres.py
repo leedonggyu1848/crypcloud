@@ -174,7 +174,7 @@ def run(jar, work):
         "POSTGRES_PASSWORD=" + password,
         "-e",
         "POSTGRES_USER=crypcloud",
-        "postgres:17",
+        os.environ.get("POSTGRES_IMAGE", "postgres:17"),
         "-c",
         "shared_preload_libraries=pg_stat_statements",
     )
