@@ -5,7 +5,9 @@ import { prepare } from "./prepare.ts";
 import { snapshotSchema } from "../src/api/schemas.ts";
 
 test.use({ channel: "chrome" });
-test("encrypted text preview needs no video discovery", async ({ page }) => {
+test("encrypted text restores directly and keeps file actions on failure", async ({
+  page,
+}) => {
   await prepare(page);
   let lookups = 0;
   await page.route("**/versions/*/playback", (route) => {
@@ -25,6 +27,20 @@ test("encrypted text preview needs no video discovery", async ({ page }) => {
   } finally {
     release();
   }
+  await expect(page.locator("pre")).toContainText("private text");
+  await page.goBack();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeHidden();
+  await page.route("**/parts/0", (route) => route.fulfill({ status: 404 }), {
+    times: 1,
+  });
+  await page.goForward();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "항목을 찾을 수 없습니다",
+  );
+  await expect(dialog).toHaveAccessibleName("파일 정보");
+  await expect(dialog.getByTitle("다운로드")).toBeEnabled();
+  await dialog.getByRole("button", { name: "미리보기" }).click();
   await expect(page.locator("pre")).toContainText("private text");
   expect(lookups).toBe(0);
 });

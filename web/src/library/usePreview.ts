@@ -34,16 +34,21 @@ async function discover(item: View, signal: AbortSignal, dash: boolean) {
   }
 }
 
+type PreviewDialog = {
+  item?: View;
+  panel?: Panel;
+  show: (panel: Panel) => void;
+  pick: (item: View) => void;
+  reset: () => void;
+};
+
 export function usePreview(
-  {
-    show,
-    pick,
-    item,
-  }: { item?: View; show: (panel: Panel) => void; pick: (item: View) => void },
+  { show, pick, item, panel, reset }: PreviewDialog,
   {
     read: run,
     progress,
-  }: Pick<ReturnType<typeof useOperation>, "read" | "progress">,
+    busy,
+  }: Pick<ReturnType<typeof useOperation>, "read" | "progress" | "busy">,
   opened: boolean,
 ) {
   const needsKey = (f: View) => f.mode === "ENCRYPTED" && !opened;
@@ -57,7 +62,13 @@ export function usePreview(
     truncated?: boolean;
     mime: string;
   }>();
-  if (preview && item && needsKey(item)) display(undefined);
+  if (item && needsKey(item)) {
+    if (preview) display(undefined);
+    if (panel === "preview") reset();
+  } else if (panel === "preview" && item && !busy && !preview) {
+    // A restored preview has no content while loading. Keep file actions on failure.
+    show("file");
+  }
   useEffect(
     () => () => {
       if (preview?.url) URL.revokeObjectURL(preview.url);

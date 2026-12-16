@@ -18,7 +18,8 @@ export function useWorkspace(logout: () => Promise<void>) {
   const [selected, mark] = useState<ReadonlySet<string>>(() => new Set());
   const [multi, toggle] = useState(false);
 
-  const { start, reset, ...dialog } = useDialog();
+  const controls = useDialog();
+  const { start, reset, ...dialog } = controls;
   const { panel, item, editingId } = dialog;
   const { library, ...results } = useListing({
     folder,
@@ -43,8 +44,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     guardLeave(dismiss),
   );
   const { notify } = operation;
-  const { display, open, ...preview } = usePreview(dialog, operation, opened);
-  if (panel === "preview" && item && preview.needsKey(item)) reset();
+  const { display, open, ...preview } = usePreview(controls, operation, opened);
   function dismiss() {
     reset();
     display(undefined);
