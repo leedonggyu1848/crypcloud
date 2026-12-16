@@ -87,7 +87,13 @@ test("plain edit requires explicit approval after a concurrent revision", async 
   );
   expect(res.ok()).toBeTruthy();
   await button(page, "저장").click();
-  await expect(button(page, "다른 이름으로 저장")).toBeVisible();
+  await button(page, "다른 이름으로 저장").click();
+  const prompt = page.getByRole("alertdialog", { name: "다른 이름으로 저장" });
+  const name = prompt.getByRole("textbox");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("note.txt");
+  await name.press("Escape");
+  await expect(prompt).toBeHidden();
   await expect(button(page, "최신 내용 다시 열기")).toBeEnabled();
   expect((await original(page)).version).toBe(before.version);
   await button(page, "그래도 덮어쓰기").click();
@@ -139,14 +145,19 @@ test("context menu edits guard browser history and failed previews leave no repl
   await expect(file).toBeVisible();
 });
 
-test("discarding through browser history closes the draft and clears its warning", async ({
+test("discarding across several history entries asks once and clears the draft warning", async ({
   page,
 }) => {
-  await open(page, Buffer.from("start"));
+  await prepare(page);
+  await button(page, "동영상").click();
+  await button(page, "전체 파일").click();
+  await uploadAndPreview(page, "note.txt", "text/plain", "start");
   await edit(page);
   await expectUnloadWarning(page, true);
-  await page.goBack();
+  await page.evaluate(() => history.go(-2));
   await decide(page);
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(button(page, "동영상")).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expectUnloadWarning(page, false);
 });

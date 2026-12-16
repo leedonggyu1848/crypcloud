@@ -7,9 +7,19 @@ export function DecisionDialog() {
   const opener = useRef<Element | null>(null);
   useEffect(() => {
     const cancel = () => answer(null);
+    // On the first frame Radix can still route Escape to the dialog underneath.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !useDecision.getState()) return;
+      event.stopPropagation();
+      if (event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      cancel();
+    };
+    window.addEventListener("keydown", escape, true);
     window.addEventListener("session-reset", cancel);
     return () => {
       window.removeEventListener("session-reset", cancel);
+      window.removeEventListener("keydown", escape, true);
     };
   }, []);
   if (!pending) return null;

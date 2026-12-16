@@ -1,6 +1,5 @@
 import { decodeText, type TextSource } from "./text/encoding";
 import { textFormat } from "./textFormat";
-import { guardLeave } from "./text/leave";
 import { dashMessage } from "../media/dashMessage";
 import { listRenditions, PlaybackError, type Copy } from "../media/playback";
 import { isSupportedImageMime, isVideoFormat } from "../shared/mediaFormat";
@@ -96,7 +95,7 @@ export function usePreview(
     if (preview?.source && !preview.readOnlyReason)
       display({ ...preview, edit: true });
   }
-  return { open: guardLeave(open), preview, display, needsKey, editPreview };
+  return { open, preview, display, needsKey, editPreview };
 }
 
 async function previewContent(blob: Blob, item: View, edit: boolean) {

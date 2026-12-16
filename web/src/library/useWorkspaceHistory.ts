@@ -44,7 +44,7 @@ function restoreDialog(state: WorkspaceState, visit: Visit) {
   state.edit(visit.editingId);
   if (visit.panel === "preview" && item) {
     state.show("preview");
-    state.open(item, visit.dash);
+    state.restoreVisit.open(item, visit.dash);
   } else state.show(visit.panel);
 }
 
@@ -57,8 +57,9 @@ function restore(
   if (state.panel) state.dismiss();
   settings.setOpen(visit.settings);
   state.notify("");
-  if (!sameLocation(visit, here)) state.nav(visit.folder, visit.section);
-  if (!sameLocation(visit, here) || visit.vaultSearch !== here.vaultSearch)
+  const moved = !sameLocation(visit, here);
+  if (moved) state.restoreVisit.nav(visit.folder, visit.section);
+  if (moved || visit.vaultSearch !== here.vaultSearch)
     state.requestIndex(visit.vaultSearch, "search");
   state.query(visit.search);
   state.toggle(visit.multi);

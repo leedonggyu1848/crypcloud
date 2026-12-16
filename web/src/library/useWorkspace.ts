@@ -43,7 +43,7 @@ export function useWorkspace(logout: () => Promise<void>) {
     guardLeave(dismiss),
   );
   const { notify } = operation;
-  const { display, ...preview } = usePreview(dialog, operation, opened);
+  const { display, open, ...preview } = usePreview(dialog, operation, opened);
   if (panel === "preview" && item && preview.needsKey(item)) reset();
   function dismiss() {
     reset();
@@ -84,6 +84,9 @@ export function useWorkspace(logout: () => Promise<void>) {
     close: guardLeave(dismiss),
     dismiss,
     nav: guardLeave(nav),
+    open: guardLeave(open),
+    // History already checked the draft before restoring the entire visit.
+    restoreVisit: { nav, open },
     openFiles: fileOpener(start, notify, display),
     logout: async () => {
       if (await mayLeave()) await logout();
