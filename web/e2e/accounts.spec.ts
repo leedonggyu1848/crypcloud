@@ -163,6 +163,14 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   expect((await device.request.get(part)).status()).toBe(200);
   await device.close();
   await verifyAccountFocus(page, name);
+  await click(page, name);
+  await page.getByLabel("조치 사유").fill("cancel");
+  await click(page, "정지");
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".library")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.goForward();
   await click(page, "관리 이력");
   // Other accounts can write to the shared audit log at the same time.
   await expect(

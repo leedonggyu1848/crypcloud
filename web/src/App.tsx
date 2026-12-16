@@ -1,3 +1,4 @@
+import { answer } from "./shared/decisionStore";
 import { configureDiagnostics } from "./api/diagnostics";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +28,11 @@ function usePageNavigation(admin: boolean) {
         history.back();
         return;
       }
-      if (!next) setVisited(true);
+      if (!next) {
+        // An unanswered account action belongs to the console being left.
+        answer(null);
+        setVisited(true);
+      }
       setAdmin(next);
     }
     window.addEventListener("hashchange", navigate);

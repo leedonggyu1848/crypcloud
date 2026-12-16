@@ -1,3 +1,4 @@
+import { holdRequest } from "./holdRequest.ts";
 import { expect, type Page } from "@playwright/test";
 
 export async function verifyAccountFocus(page: Page, name: string) {
@@ -18,20 +19,10 @@ export async function verifyAccountFocus(page: Page, name: string) {
   // A new date range makes the list wait for a fresh response.
   await account.press("Enter");
   await page.getByRole("button", { name: "최근 7일" }).click();
-  let release!: () => void;
-  const hold = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    "**/api/admin/accounts?*",
-    async (route) => {
-      await hold;
-      await route.continue();
-    },
-    { times: 1 },
-  );
+  const pending = holdRequest(page, "**/api/admin/accounts?*");
+  await back.press("Enter");
+  const release = await pending;
   try {
-    await back.press("Enter");
     await expect(page.getByText("계정 불러오는 중…")).toBeVisible();
     await overview.press("Enter");
   } finally {
