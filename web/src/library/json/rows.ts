@@ -43,10 +43,10 @@ export function visibleRows(rows: Row[], folded: Set<number>) {
   return indices;
 }
 
-export function foldAt(rows: Row[], depth: number) {
+export function collapseAll(rows: Row[]) {
   const folded = new Set<number>();
   rows.forEach((row, i) => {
-    if (row.count && row.depth >= depth) folded.add(i);
+    if (row.count) folded.add(i);
   });
   return folded;
 }

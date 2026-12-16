@@ -1,6 +1,12 @@
 import { useState, useMemo } from "react";
-import { ChevronDown, ChevronRight, Copy } from "lucide-react";
-import { visibleRows, foldAt, pathOf, type Row } from "./rows";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ChevronsDownUp,
+  ChevronsUpDown,
+} from "lucide-react";
+import { visibleRows, collapseAll, pathOf, type Row } from "./rows";
 
 type Props = {
   text: string;
@@ -99,32 +105,17 @@ function Selection({ path, value }: { path: string; value: string }) {
 
 type Fold = (folded: Set<number>) => void;
 
-export function FoldMenu({ rows, fold }: { rows: Row[]; fold: Fold }) {
-  const maxDepth = useMemo(
-    () => rows.reduce((max, r) => Math.max(max, r.depth), 0),
-    [rows],
-  );
-  if (!maxDepth) return null;
+export function FoldButtons({ rows, fold }: { rows: Row[]; fold: Fold }) {
+  if (!rows.some((row) => row.count)) return null;
   return (
-    <select
-      aria-label="펼칠 깊이"
-      value=""
-      onChange={(e) => {
-        const depth = e.target.value;
-        fold(depth === "all" ? new Set() : foldAt(rows, Number(depth)));
-      }}
-    >
-      <option value="" disabled>
-        펼칠 깊이
-      </option>
-      <option value="0">모두 접기</option>
-      <option value="all">모두 펼치기</option>
-      {Array.from({ length: maxDepth }, (_, i) => (
-        <option key={i} value={i + 1}>
-          {i + 1}단계 펼치기
-        </option>
-      ))}
-    </select>
+    <>
+      <button title="모두 접기" onClick={() => fold(collapseAll(rows))}>
+        <ChevronsDownUp />
+      </button>
+      <button title="모두 펼치기" onClick={() => fold(new Set())}>
+        <ChevronsUpDown />
+      </button>
+    </>
   );
 }
 

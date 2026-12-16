@@ -13,8 +13,7 @@
   gap: 6px;
 }
 
-.json-tools button,
-.json-tools select {
+.json-tools button {
   width: auto;
   max-width: 100%;
   min-height: 38px;

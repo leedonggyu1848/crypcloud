@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CodePreview } from "./CodePreview";
-import { FoldMenu, JsonTree } from "./json/JsonTree";
+import { FoldButtons, JsonTree } from "./json/JsonTree";
 import type { Row } from "./json/rows";
 import "./json/preview.css";
 
@@ -27,7 +27,7 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
           <button onClick={() => setRaw(!raw)}>
             {raw ? "정렬 보기" : "원문 보기"}
           </button>
-          {!raw && <FoldMenu rows={rows} fold={fold} />}
+          {!raw && <FoldButtons rows={rows} fold={fold} />}
           {rows.some((row) => row.duplicate) && (
             <small className="json-warning">중복 키가 있습니다.</small>
           )}

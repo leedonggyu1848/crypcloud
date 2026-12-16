@@ -128,6 +128,6 @@ URL에는 관리자 화면을 나타내는 `#admin`만 사용한다. `history.st
 
 [Markdown](../web/src/library/MarkdownPreview.tsx)은 CommonMark와 GFM 파서의 구문 트리에서 지원하는 노드만 React 요소로 변환한다. 원시 HTML은 렌더링하지 않는다. [URL 검사](../web/src/library/markdownSanitize.ts)를 거친 HTTP·HTTPS·메일 링크만 새 탭에서 열고 문서 내부 링크는 미리보기 안에서 이동한다. CSP의 `img-src`를 유지한다. 외부 HTTPS 이미지는 사용자가 ‘이미지 불러오기’를 누르면 `noopener,noreferrer`로 새 탭에서 연다. 열기 전에 외부 서버에 IP 주소가 전달된다고 안내한다. 내장 이미지는 256 KiB 이하의 Base64 래스터 데이터 URI만 허용한다. SVG와 상대 경로는 표시하지 않는다.
 
-Markdown과 JSON은 원문과 서식 또는 트리 화면 사이를 버튼 하나로 전환한다. 좁은 화면에서 Markdown 목차는 처음에 접혀 있다. JSON의 ‘펼칠 깊이’에는 모두 접기, 모두 펼치기와 단계별 펼치기가 있다.
+Markdown과 JSON은 원문과 서식 또는 트리 화면 사이를 버튼 하나로 전환한다. 좁은 화면에서 Markdown 목차는 처음에 접혀 있다. JSON 트리는 모두 접기와 모두 펼치기 버튼을 제공한다. 각 객체와 배열은 개별적으로 접거나 펼칠 수 있다.
 
 읽기 한도는 `TEXT_LIMIT`이다. Markdown이 32,768 UTF-16 코드 단위나 1,000줄을 넘으면 원문으로 표시한다. 원문은 500줄씩 표시하며, 강조 워커가 2.5초 안에 응답하지 않거나 한 줄이 8,000자를 초과하면 강조를 생략한다. 한 페이지에 토큰이 6,000개를 넘으면 해당 페이지만 원문으로 표시한다. [JSON 미리보기](../web/src/library/JsonPreview.tsx)는 별도 워커에서 구문 트리를 만들고 값의 시작·끝 위치로 원문 표기를 유지한다. 일부만 읽은 파일은 정렬과 접기를 비활성화한다.

@@ -32,9 +32,6 @@ test("JSON tree preserves literals, exposes duplicate keys and copies paths and 
   );
   const tree = page.locator(".json-tree");
   await expect(tree).toContainText("중복 키");
-  await expect(
-    page.locator(".json-tools").first().getByRole("button"),
-  ).toHaveCount(1);
   await expect(tree).toContainText("<img src=x");
   await expect(tree.locator("img")).toHaveCount(0);
   await tree.getByText("9007199254740993").click();
@@ -46,12 +43,11 @@ test("JSON tree preserves literals, exposes duplicate keys and copies paths and 
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("9007199254740993");
-  const depth = page.getByLabel("펼칠 깊이");
-  await depth.selectOption({ label: "모두 접기" });
+  await click("모두 접기");
   await expect(tree).toContainText("{…} 2개");
-  await depth.selectOption("1");
+  await click("펼치기");
   await expect(tree).toContainText("[…] 1개");
-  await depth.selectOption({ label: "모두 펼치기" });
+  await click("모두 펼치기");
   await expect(tree).toContainText("1.0");
   await click("원문 보기");
   await expect(page.locator(".json-preview")).toContainText("9007199254740993");
