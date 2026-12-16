@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { CodePreview } from "./CodePreview";
+import CodePreview from "./CodePreview";
 import {
   highlightText,
   MAX_HIGHLIGHT_CHARS,
@@ -105,7 +105,6 @@ test("CodePreview emits 1-based data-line attributes and TextContent renders pla
     createElement(CodePreview, {
       text: "line one\n\nline three",
       format: "ts",
-      truncated: true,
     }),
   );
   expect(codeHtml).toContain('data-line="1"');

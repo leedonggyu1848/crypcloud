@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CodePreview } from "./CodePreview";
+import CodePreview from "./CodePreview";
 import { FoldButtons, JsonTree } from "./json/JsonTree";
 import type { Row } from "./json/rows";
 import "./json/preview.css";

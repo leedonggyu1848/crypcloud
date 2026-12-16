@@ -20,6 +20,10 @@ for (const panel of Object.values(extensions)) {
   panels.set(panel.id, panel);
 }
 export const panelEntries = [...panels.values()];
+export function registeredPanel(id?: Panel) {
+  return id ? panels.get(id) : undefined;
+}
+
 function builtIn(id: Panel): id is keyof typeof panelTitles {
   return Object.hasOwn(panelTitles, id);
 }
@@ -35,5 +39,5 @@ if (filePanels.length > 1)
   throw Error("Only one panel can accept dropped files");
 export const filePanel = filePanels[0];
 export function refreshOnFailure(id?: Panel) {
-  return !!id && !!panels.get(id)?.refreshOnFailure;
+  return !!registeredPanel(id)?.refreshOnFailure;
 }

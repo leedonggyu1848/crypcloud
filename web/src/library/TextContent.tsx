@@ -1,11 +1,11 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
 import { textFormatOptions } from "./textFormatRegistry";
 
-const JsonPreview = lazy(() => import("./JsonPreview"));
-const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
-const CodePreview = lazy(() =>
-  import("./CodePreview").then((mod) => ({ default: mod.CodePreview })),
-);
+const renderers = {
+  code: lazy(() => import("./CodePreview")),
+  json: lazy(() => import("./JsonPreview")),
+  markdown: lazy(() => import("./MarkdownPreview")),
+};
 
 export type TextContentProps = {
   text: string;
@@ -44,15 +44,11 @@ export function TextContent({ text, format, truncated }: TextContentProps) {
 
   const preview = textFormatOptions(format)?.preview;
   if (!format || !preview || preview === "plain") return plain;
-  const Source = preview === "json" ? JsonPreview : CodePreview;
+  const Source = renderers[preview];
   return (
     <PreviewBoundary key={resetKey} fallback={plain}>
       <Suspense fallback={<PreviewPending />}>
-        {preview === "markdown" ? (
-          <MarkdownPreview text={text} truncated={truncated} />
-        ) : (
-          <Source text={text} format={format} truncated={truncated} />
-        )}
+        <Source text={text} format={format} truncated={truncated} />
       </Suspense>
     </PreviewBoundary>
   );

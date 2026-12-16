@@ -3,7 +3,7 @@ import { isVideoItem, mayHaveCopies } from "./usePreview";
 import { CopyActions } from "./CopyActions";
 import { Editor } from "./Editor";
 import { ActionSlot } from "./ActionSlot";
-import { panelEntries, panelTitle } from "./panels";
+import { registeredPanel, panelTitle } from "./panels";
 import { ProtectionIcon } from "./ProtectionIcon";
 import type { WorkspaceState } from "./useWorkspace";
 import { useRef, useState, type ReactNode } from "react";
@@ -275,35 +275,23 @@ function fileActionKey(state: DialogState) {
   return `${state.item?.id ?? ""}:${state.dialogSection ?? ""}`;
 }
 
+function folderActionKey(dir: DialogState["dir"]) {
+  return dir
+    ? JSON.stringify([dir.id, dir.revision, dir.sealedName, dir.nameState])
+    : "newFolder";
+}
+
 function PanelActions(state: DialogState) {
   const { panel, dir } = state;
-
-  return (
-    <>
-      {panel === "folder" && !dir && (
-        <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>
-      )}
-      {panelEntries.map(
-        ({ id, Content }) =>
-          (state.resumePanel ?? panel) === id && <Content key={id} />,
-      )}
-      {panel === "file" ? (
-        <FileActions key={fileActionKey(state)} {...state} />
-      ) : (
-        (panel === "folder" || panel === "newFolder") && (
-          <Editor
-            key={JSON.stringify([
-              dir?.id,
-              dir?.revision,
-              dir?.sealedName,
-              dir?.nameState,
-            ])}
-            {...state}
-          />
-        )
-      )}{" "}
-    </>
-  );
+  // Preserve a feature's draft while the key dialog is in front of it.
+  const extension = registeredPanel(state.resumePanel ?? panel);
+  if (extension) return <extension.Content key={extension.id} />;
+  if (panel === "file")
+    return <FileActions key={fileActionKey(state)} {...state} />;
+  if (panel === "folder" && !dir)
+    return <p role="alert">폴더 목록이 변경되었습니다. 다시 열어 주세요.</p>;
+  if (panel !== "folder" && panel !== "newFolder") return null;
+  return <Editor key={folderActionKey(dir)} {...state} />;
 }
 
 function itemCanOpen(state: DialogState) {

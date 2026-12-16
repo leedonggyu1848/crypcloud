@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ChevronDown, Code2, FileText } from "lucide-react";
-import { CodePreview } from "./CodePreview";
+import CodePreview from "./CodePreview";
 import {
   parseMarkdown,
   type ParsedMarkdown,
@@ -12,7 +12,6 @@ import "./textPreview.css";
 
 type Props = {
   text: string;
-  truncated: boolean;
 };
 
 function safeParse(text: string): ParsedMarkdown | null {
@@ -75,7 +74,7 @@ function scrollTarget(root: HTMLElement | null, attr: string, value: string) {
   });
 }
 
-export default function MarkdownPreview({ text, truncated }: Props) {
+export default function MarkdownPreview({ text }: Props) {
   const [mode, setMode] = useState<"formatted" | "source">("formatted");
   const parsed = useMemo(() => safeParse(text), [text]);
   if (!parsed || mode === "source")
@@ -83,7 +82,6 @@ export default function MarkdownPreview({ text, truncated }: Props) {
       <CodePreview
         text={text}
         format="md"
-        truncated={truncated}
         tools={
           parsed && (
             <button onClick={() => setMode("formatted")}>

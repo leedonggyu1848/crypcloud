@@ -11,7 +11,6 @@ import "./textPreview.css";
 export type CodePreviewProps = {
   text: string;
   format: string;
-  truncated: boolean;
   tools?: ReactNode;
   jump?: { line: number };
 };
@@ -140,7 +139,12 @@ function useLines(text: string, format: string) {
   return { lines, fallbackLines };
 }
 
-export function CodePreview({ text, format, jump, tools }: CodePreviewProps) {
+export default function CodePreview({
+  text,
+  format,
+  jump,
+  tools,
+}: CodePreviewProps) {
   const { offset, go } = usePage(text, jump);
 
   const [wrap, setWrap] = useState(false);

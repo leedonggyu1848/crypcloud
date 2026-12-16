@@ -11,41 +11,30 @@ type FormatOptions = {
   customHighlight?: "csv" | "tsv" | "log";
 };
 
-function withGrammar(
-  grammar: GrammarKey,
-  preview: PreviewKind = "code",
-): FormatOptions {
-  return { preview, editorGrammar: grammar, highlightGrammar: grammar };
+function withGrammar(grammar: GrammarKey, formatter?: Parser): FormatOptions {
+  return {
+    preview: "code",
+    editorGrammar: grammar,
+    highlightGrammar: grammar,
+    formatter,
+  };
 }
+
+const json = { ...withGrammar("json"), preview: "json" } as const;
 
 export const TEXT_FORMATS = {
   txt: { preview: "plain" },
-  md: { ...withGrammar("md", "markdown"), formatter: "markdown" },
-  json: { ...withGrammar("json", "json"), formatter: "json-stringify" },
-  jsonl: withGrammar("json", "json"),
+  md: { ...withGrammar("md", "markdown"), preview: "markdown" },
+  json: { ...json, formatter: "json-stringify" },
+  jsonl: json,
   // The raw view uses JavaScript for comments and JSON5 syntax.
-  jsonc: {
-    preview: "json",
-    editorGrammar: "json",
-    highlightGrammar: "js",
-    formatter: "jsonc",
-  },
-  json5: {
-    preview: "json",
-    editorGrammar: "json",
-    highlightGrammar: "js",
-    formatter: "json5",
-  },
+  jsonc: { ...json, highlightGrammar: "js", formatter: "jsonc" },
+  json5: { ...json, highlightGrammar: "js", formatter: "json5" },
   // The editor accepts JSX in .js, while raw .js highlighting uses JavaScript.
-  js: {
-    preview: "code",
-    editorGrammar: "jsx",
-    highlightGrammar: "js",
-    formatter: "babel",
-  },
-  jsx: { ...withGrammar("jsx"), formatter: "babel" },
-  ts: { ...withGrammar("ts"), formatter: "typescript" },
-  tsx: { ...withGrammar("tsx"), formatter: "typescript" },
+  js: { ...withGrammar("jsx", "babel"), highlightGrammar: "js" },
+  jsx: withGrammar("jsx", "babel"),
+  ts: withGrammar("ts", "typescript"),
+  tsx: withGrammar("tsx", "typescript"),
   py: withGrammar("py"),
   java: withGrammar("java"),
   kt: withGrammar("kt"),
@@ -55,9 +44,9 @@ export const TEXT_FORMATS = {
   cpp: withGrammar("cpp"),
   sh: withGrammar("sh"),
   sql: withGrammar("sql"),
-  html: { ...withGrammar("html"), formatter: "html" },
-  css: { ...withGrammar("css"), formatter: "css" },
-  yaml: { ...withGrammar("yaml"), formatter: "yaml" },
+  html: withGrammar("html", "html"),
+  css: withGrammar("css", "css"),
+  yaml: withGrammar("yaml", "yaml"),
   toml: withGrammar("toml"),
   ini: withGrammar("ini"),
   env: withGrammar("ini"),
