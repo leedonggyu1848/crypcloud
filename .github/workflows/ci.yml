@@ -14,9 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - &checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -33,41 +33,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - &gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - &web-dependencies
         name: Install locked dependencies
         run: npm ci --prefer-offline --no-audit
         working-directory: web
-      - name: Format, lint, typecheck and test web
-        run: npm run check
+      - name: Typecheck and bundle web assets
         working-directory: web
-      - &media
-        name: Check Chrome and install video fixture tools
-        run: |
-          google-chrome --version
-          if [[ ! -x /usr/bin/ffmpeg ]]; then
-            sudo apt-get -o Acquire::Retries=3 update
-            sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y ffmpeg
-          fi
-          ffprobe -version
-      - name: Exercise the browser name index in Chrome
-        run: node scripts/check-index.mjs
-        working-directory: web
-      - name: Verify browsing without optional features
-        run: node scripts/check-optional.mts
-        working-directory: web
-      - name: Build web assets
         run: npm run build
-        working-directory: web
-      - name: Analyze Java, test, verify coverage and package the application
+      - name: Package the application
         working-directory: backend
-        run: ../scripts/ci-gradle.sh clean check bootJar --continue
-      - name: Verify PostgreSQL projection batches, rollback and commit ordering
-        run: python3 -B scripts/check-postgres.py backend/build/libs/crypcloud.jar
-      - name: Audit dependencies
-        working-directory: web
-        run: npm audit --audit-level=high
-      - name: Share the verified JAR
+        run: ../scripts/ci-gradle.sh bootJar
+      - name: Share the packaged JAR
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: application
@@ -75,15 +53,53 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - name: Install video fixture tools
+        run: scripts/ci-ffmpeg.sh
+      - name: Analyze Java, test and verify coverage
+        working-directory: backend
+        run: ../scripts/ci-gradle.sh check --continue
       - name: Save analysis, test and coverage reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quality-reports
           retention-days: 7
-          path: |
-            backend/build/reports/
-            web/coverage/
+          path: backend/build/reports/
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - *web-dependencies
+      - name: Check formatting, lint and test web
+        working-directory: web
+        run: npm run format:check && npm run lint && npm test
+      - name: Exercise the browser name index in Chrome
+        run: node scripts/check-index.mjs
+        working-directory: web
+      - name: Verify browsing without optional features
+        run: node scripts/check-optional.mts
+        working-directory: web
+      - name: Audit dependencies
+        working-directory: web
+        run: npm audit --audit-level=high
+      - name: Save web coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-coverage
+          retention-days: 7
+          path: web/coverage/
 
   infrastructure:
     runs-on: ubuntu-24.04
@@ -107,9 +123,25 @@ jobs:
           docker build --check .
 
   integration:
-    needs: quality
+    needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: browser, shard: 1/4 }
+          - { suite: browser, shard: 2/4 }
+          - { suite: browser, shard: 3/4 }
+          - { suite: browser, shard: 4/4 }
+          - { suite: media, shard: 1/8 }
+          - { suite: media, shard: 2/8 }
+          - { suite: media, shard: 3/8 }
+          - { suite: media, shard: 4/8 }
+          - { suite: media, shard: 5/8 }
+          - { suite: media, shard: 6/8 }
+          - { suite: media, shard: 7/8 }
+          - { suite: media, shard: 8/8 }
     services:
       postgres:
         image: postgres:17
@@ -121,7 +153,7 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U crypcloud -d crypcloud"
-          --health-interval 5s --health-timeout 5s --health-retries 15
+          --health-interval 1s --health-timeout 5s --health-retries 15
     steps:
       - *checkout
       - *node
@@ -131,15 +163,31 @@ jobs:
         with:
           name: application
           path: backend/build/libs
-      - *media
       - *web-dependencies
-      - name: Verify the API contract and exercise Chrome against PostgreSQL
+      - name: Check Chrome and install video fixture tools for media tests
+        run: |
+          google-chrome --version
+          if [[ "${{ matrix.suite }}" == media ]]; then
+            scripts/ci-ffmpeg.sh
+          fi
+      - name: Exercise Chrome against PostgreSQL
         env:
           DB_PASSWORD: disposable-ci-db
-        run: scripts/integration.sh
+        run: scripts/integration.sh "${{ matrix.suite }}" "${{ matrix.shard }}"
+
+  postgres:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *java
+      - *application
+      - name: Verify projection batches, rollback and commit ordering
+        run: python3 -B scripts/check-postgres.py backend/build/libs/crypcloud.jar
 
   image:
-    needs: [quality, infrastructure]
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
