@@ -113,7 +113,7 @@ function usePlayback(
   const fail = useCallback((error?: PlaybackError) => {
     reportFailure(error, "PLAYBACK");
     setProblem(
-      "원본을 재생할 수 없습니다. 호환 MP4을 만들거나 다운로드하세요.",
+      "원본을 재생할 수 없습니다. 파일 정보에서 화질을 추가하거나 원본을 다운로드하세요.",
     );
   }, []);
   useEffect(() => {
