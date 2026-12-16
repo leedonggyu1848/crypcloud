@@ -122,8 +122,8 @@ async function previewContent(blob: Blob, item: View, edit: boolean) {
 
 function readOnlyReason(source: TextSource, truncated: boolean) {
   return truncated
-    ? `원본이 더 길어 앞부분만 표시합니다. ${TEXT_LIMIT.toLocaleString()}바이트까지 편집할 수 있습니다.`
+    ? `앞부분만 표시합니다. (최대 ${TEXT_LIMIT.toLocaleString()}바이트)`
     : source.encoding === "unknown" || source.text.includes("\0")
-      ? "지원하지 않는 인코딩이거나 바이너리 데이터가 있어 읽기만 가능합니다."
+      ? "지원하지 않는 인코딩 또는 바이너리 · 읽기 전용"
       : null;
 }

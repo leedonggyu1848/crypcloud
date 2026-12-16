@@ -41,27 +41,9 @@
   gap: 8px;
 }
 
-.text-preview-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--active);
-  color: var(--mint);
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .text-preview-bar button {
   padding: 6px 10px;
   font-size: 13px;
-}
-
-.text-preview-notice {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
 }
 
 .modal .code-view {
@@ -72,7 +54,7 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg);
-  max-height: 65dvh;
+  max-height: clamp(120px, 92dvh - 265px, 65dvh);
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -130,19 +112,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.markdown-preview .code-preview .text-preview-bar {
-  justify-content: flex-end;
-}
-
-.markdown-preview .code-preview .text-preview-badge {
-  display: none;
-}
-
 .md-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  max-height: 68dvh;
+  max-height: clamp(120px, 92dvh - 240px, 68dvh);
   overflow: auto;
   padding-right: 4px;
 }
@@ -340,16 +314,6 @@
   border-radius: 10px;
   background: var(--bg);
   overflow: hidden;
-}
-
-.md-code-lang {
-  display: block;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--line);
-  font-family: ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--muted);
-  text-transform: uppercase;
 }
 
 .modal .md-pre {

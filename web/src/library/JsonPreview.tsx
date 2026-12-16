@@ -16,6 +16,16 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
     setLocation({ line: sourceLine });
     setRaw(true);
   }
+  if (raw && !error)
+    return (
+      <div className="json-preview">
+        <CodePreview
+          {...props}
+          jump={location}
+          tools={<button onClick={() => setRaw(false)}>정렬 보기</button>}
+        />
+      </div>
+    );
   return (
     <div className="json-preview">
       {error ? (
@@ -24,16 +34,11 @@ function JsonDocument({ rows, ...props }: Props & { rows: Row[] }) {
         </button>
       ) : (
         <div className="flex json-tools">
-          <button onClick={() => setRaw(!raw)}>
-            {raw ? "정렬 보기" : "원문 보기"}
-          </button>
-          {!raw && <FoldButtons rows={rows} fold={fold} />}
-          {rows.some((row) => row.duplicate) && (
-            <small className="json-warning">중복 키가 있습니다.</small>
-          )}
+          <button onClick={() => setRaw(true)}>원문 보기</button>
+          <FoldButtons rows={rows} fold={fold} />
         </div>
       )}
-      {raw || error ? (
+      {error ? (
         <CodePreview {...props} jump={location} />
       ) : (
         <JsonTree

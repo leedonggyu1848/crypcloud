@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { WrapText } from "lucide-react";
 import {
   splitPlainLines,
@@ -12,6 +12,7 @@ export type CodePreviewProps = {
   text: string;
   format: string;
   truncated: boolean;
+  tools?: ReactNode;
   jump?: { line: number };
 };
 
@@ -136,14 +137,14 @@ function useLines(text: string, format: string) {
 
   const active = rendered?.key === requestKey ? rendered.result : null;
   const lines = active?.lines ?? fallbackLines;
-  return { lines, fallbackLines, skipped: active?.skippedReason };
+  return { lines, fallbackLines };
 }
 
-export function CodePreview({ text, format, jump }: CodePreviewProps) {
+export function CodePreview({ text, format, jump, tools }: CodePreviewProps) {
   const { offset, go } = usePage(text, jump);
 
   const [wrap, setWrap] = useState(false);
-  const { lines, fallbackLines, skipped } = useLines(text, format);
+  const { lines, fallbackLines } = useLines(text, format);
   const digits = String(lines.length).length;
   const page = lines.slice(offset, offset + pageSize);
   const dense =
@@ -152,7 +153,7 @@ export function CodePreview({ text, format, jump }: CodePreviewProps) {
   return (
     <div className="text-preview code-preview">
       <div className="text-preview-bar">
-        <span className="text-preview-badge">{format.toUpperCase()}</span>
+        {tools}
         <button
           type="button"
           className="text-preview-toggle"
@@ -164,11 +165,6 @@ export function CodePreview({ text, format, jump }: CodePreviewProps) {
         </button>
       </div>
       <PageControls offset={offset} go={go} count={lines.length} />
-      {(dense || skipped) && (
-        <p className="text-preview-notice">
-          파일 크기가 크거나 긴 줄이 있어 문법 강조를 생략했습니다.
-        </p>
-      )}
       <pre
         key={offset}
         className={wrap ? "code-view code-wrap" : "code-view"}

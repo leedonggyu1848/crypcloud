@@ -35,7 +35,6 @@ export function MarkdownCodeBlock({ code, lang }: Props) {
 
   return (
     <div className="md-code-block">
-      {format && <span className="md-code-lang">{format}</span>}
       <pre className="md-pre" data-format={format ?? undefined}>
         <code>
           {lines.map((tokens, index) => (

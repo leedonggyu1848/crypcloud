@@ -103,7 +103,7 @@ test("plain edit requires explicit approval after a concurrent revision", async 
 
 test("partial text previews cannot be edited", async ({ page }) => {
   await open(page, Buffer.alloc(100001, 65));
-  await expect(page.getByText(/바이트까지 편집할 수 있습니다/)).toBeVisible();
+  await expect(page.getByText(/앞부분만 표시합니다/)).toBeVisible();
   await expect(button(page, "편집")).toHaveCount(0);
 });
 

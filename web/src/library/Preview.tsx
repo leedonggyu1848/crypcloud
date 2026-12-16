@@ -47,10 +47,7 @@ function TextPreview({
   if (!visible)
     return (
       <>
-        <p>
-          텍스트인지 확인할 수 없습니다. 원본 다운로드를 이용하거나 텍스트로
-          열어 보세요.
-        </p>
+        <p>텍스트 형식을 확인할 수 없습니다.</p>
         <button onClick={() => reveal(true)}>텍스트로 열기</button>
       </>
     );
