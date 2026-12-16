@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { askName } from "../../shared/decisionStore";
 import { basicSetup } from "codemirror";
 import { EditorView } from "@codemirror/view";
 import { EditorState, StateEffect, Compartment } from "@codemirror/state";
@@ -98,14 +99,14 @@ function useSave({ state, item, source, mime }: Props, draft: string) {
   const [conflict, set] = useState<Conflict>();
   const dirty = draft !== normalized(source.text);
   const release = useDirtyGuard(dirty);
-  function submit(target = item, asNew = false) {
+  async function submit(target = item, asNew = false) {
     if (!dirty || state.busy) return;
     const name = asNew
-      ? window.prompt("새 파일 이름", item.display)
+      ? await askName("새 파일 이름", item.display)
       : target.display;
     if (name === null) return;
     void state.read(async (signal) => {
-      const file = editedFile(name, mime, source, draft);
+      const file = await editedFile(name, mime, source, draft);
       if (!file) return;
       const result = await save(state, target, file, signal, asNew);
       if (result) set(result);
@@ -128,7 +129,8 @@ export default function TextEditor(props: Props) {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        if (!conflict) submit();
+        if (!conflict && !document.querySelector('[role="alertdialog"]'))
+          void submit();
       }
     };
     window.addEventListener("keydown", shortcut);

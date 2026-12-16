@@ -1,3 +1,4 @@
+import { answer } from "../shared/decisionStore";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   Visits,
@@ -53,7 +54,7 @@ function restore(
   visit: Visit,
   here: Visit,
 ) {
-  if (state.panel) state.close();
+  if (state.panel) state.dismiss();
   settings.setOpen(visit.settings);
   state.notify("");
   if (!sameLocation(visit, here)) state.nav(visit.folder, visit.section);
@@ -66,6 +67,7 @@ function restore(
 }
 
 function canLeave(state: WorkspaceState) {
+  answer(null);
   if (state.busy) {
     state.notify("진행 중인 작업이 끝난 후 이동하세요.");
     return false;
@@ -100,17 +102,18 @@ export function useWorkspaceHistory(
     if (active) visits.record(here);
     if (!state.opened && opened.current) visits.clearSearch();
     opened.current = state.opened;
-    const pop = (event: PopStateEvent) => {
+    const pop = (event: PopStateEvent) => void navigate(event);
+    async function navigate(event: PopStateEvent) {
       const data: unknown = event.state;
       if (!data || typeof data !== "object" || !("view" in data)) return;
-      const visit = visits.pop(data.view, () => canLeave(state));
+      const visit = await visits.pop(data.view, () => canLeave(state));
       if (!visit) return;
       restore(state, settings, visit, here);
       state.setMenu(visit.menu);
       pending.current = visit;
       if (visit.folder && !sameLocation(here, visit))
         void checkFolder(state, visit, data.view, visits);
-    };
+    }
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   });

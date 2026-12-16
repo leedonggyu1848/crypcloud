@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
@@ -7,13 +8,8 @@ async function changeProtection(
   click: () => Promise<void>,
   mode: string,
 ) {
-  const [message] = await Promise.all([
-    page.waitForEvent("dialog").then(async (dialog) => {
-      await dialog.accept();
-      return dialog.message();
-    }),
-    click(),
-  ]);
+  await click();
+  const message = await decide(page);
   expect(message).toContain("\n" + mode + "로 전환");
   expect(message).toContain("파일명");
 }
@@ -109,7 +105,6 @@ async function raceTabs(page: Page) {
         await expect(
           tab.getByRole("button", { name: "버전 복원" }),
         ).toBeVisible();
-        tab.once("dialog", (dialog) => dialog.accept());
       }),
     );
     // Exercise the server conflict only after both local guards have passed.
@@ -140,6 +135,7 @@ async function raceTabs(page: Page) {
     await Promise.all(
       tabs.map((tab) => tab.getByRole("button", { name: "버전 복원" }).click()),
     );
+    await Promise.all(tabs.map((tab) => decide(tab)));
     const results = await Promise.all(responses);
     const statuses = results.map((response) => response.status());
     expect(statuses.toSorted((a, b) => a - b)).toEqual([200, 409]);
@@ -156,11 +152,12 @@ async function raceTabs(page: Page) {
       .click();
     await loser.getByText("이전 버전", { exact: true }).click();
     await expect(loser.getByText(/17 B · 비암호화/)).toBeVisible();
-    loser.once("dialog", (dialog) => dialog.accept());
+
     const retry = loser.waitForResponse((response) =>
       response.url().includes("/restore?revision="),
     );
     await loser.getByRole("button", { name: "버전 복원" }).click();
+    await decide(loser);
     expect((await retry).status()).toBe(200);
     await expect(
       loser.getByRole("button", { name: "changed.txt", exact: true }),

@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { playDash } from "./workspace.ts";
 import { verifyRename } from "./display.ts";
 import { test, expect, type Page } from "@playwright/test";
@@ -58,10 +59,10 @@ if (process.env.E2E_LEGACY) {
     );
     await expect(page.locator(".dirs")).toContainText("legacy-folder");
     await page.getByRole("button", { name: "새 폴더" }).click();
-    page.once("dialog", (dialog) => dialog.accept());
     await page
       .getByRole("button", { name: "남은 일반 폴더명 전환 (1)" })
       .click();
+    await decide(page);
     await expect(page.getByRole("alert")).toContainText("전환 완료");
     const converted = snapshotSchema.parse(
       await (await page.request.get(origin + "/api/library")).json(),
@@ -103,16 +104,16 @@ async function verifyLegacyRestore(page: Page, origin: string, renamed: Item) {
     mimeType: "text/plain",
     buffer: Buffer.from("replacement content"),
   });
-  page.once("dialog", (dialog) => dialog.accept());
   await click("교체");
+  await decide(page);
   await expect(page.getByLabel("업로드 진행률")).toBeHidden();
   const replacement = await currentFile();
   expect(replacement.revision).toBeGreaterThan(renamed.revision);
   expect(replacement.version).not.toBe(renamed.version);
   await click("secret.txt");
   await page.getByText("이전 버전", { exact: true }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await click("버전 복원");
+  await decide(page);
   const restored = await currentFile();
   expect(restored.revision).toBeGreaterThan(replacement.revision);
   expect(restored.version).toBe(renamed.version);

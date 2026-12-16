@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
@@ -213,8 +214,8 @@ test("multi-selection, trash, keyboard, touch long-press, and native input menu"
   const threeRow = page.locator("article.row", { hasText: "three.txt" });
   await threeRow.click({ button: "right" });
   await expect(menuItem(page, "이름 변경")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await menuItem(page, "휴지통으로 이동").click();
+  await decide(page);
   await expect(threeRow).toHaveCount(0);
 
   const oneButton = page.locator(".filename", { hasText: "one.txt" });
@@ -239,7 +240,7 @@ test("multi-selection, trash, keyboard, touch long-press, and native input menu"
   await trashedThree.click({ button: "right" });
   await expect(menuItem(page, "복원")).toBeEnabled();
   await expect(menuItem(page, "영구 삭제")).toBeEnabled();
-  page.once("dialog", (dialog) => dialog.accept());
   await menuItem(page, "영구 삭제").click();
+  await decide(page);
   await expect(trashedThree).toHaveCount(0);
 });

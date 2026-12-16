@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { snapshotSchema } from "../src/api/schemas.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { disposableOrigin } from "./origin.ts";
@@ -76,8 +77,8 @@ test("mobile navigation and trash folders keep their names and keyboard focus", 
     "계약 문서",
   );
   await button(page, "폴더 관리").click();
-  page.once("dialog", (dialog) => dialog.accept());
   await button(page, "폴더를 휴지통으로 이동").click();
+  await decide(page);
   await button(page, "저장소 메뉴").click();
   await button(page, "휴지통").click();
   await expect(nav).toBeHidden();

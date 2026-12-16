@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { accountAction } from "./workspace.ts";
 import { verifyAccountFocus } from "./accountFocus.ts";
 import { verifyMemberLogout } from "./memberSession.ts";
@@ -90,8 +91,8 @@ async function prepareTrash(page: Page) {
   await page.fill("[name=title]", "Reports");
   await press("만들기");
   await press("폴더 관리");
-  page.once("dialog", (d) => d.accept());
   await press("폴더를 휴지통으로 이동");
+  await decide(page);
   await press("업로드");
   await page.locator("input[type=file]").setInputFiles(
     ["a.txt", "b.txt", "z.txt"].map((name) => ({
@@ -140,7 +141,6 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   expect([params.get("from"), params.get("to")]).toEqual([from, to]);
   await expect(page.locator("table tbody tr")).toHaveCount(30);
   await expect(page.locator("dd").nth(6)).toHaveText("1건");
-  page.on("dialog", (dialog) => dialog.accept());
   await page.route("**/api/admin/accounts/*", async (route) => {
     if (route.request().method() === "PATCH")
       await route.fulfill({ status: 409 });
@@ -148,14 +148,17 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   });
   await page.getByLabel("조치 사유").fill("test");
   await click(page, "정지");
+  await decide(page);
   await expect(page.locator("output")).toContainText("변경하지 못했습니다");
   await page.unroute("**/api/admin/accounts/*");
   await page.getByLabel("조치 사유").fill("test");
   await click(page, "정지");
+  await decide(page);
   await expect(page.getByText("재활성화", { exact: true })).toBeVisible();
   expect((await device.request.get(part)).status()).toBe(401);
   await page.getByLabel("조치 사유").fill("test");
   await click(page, "재활성화");
+  await decide(page);
   await expect(page.getByText("정지", { exact: true })).toBeVisible();
   await device.goto(origin);
   await login(device, name);
@@ -237,8 +240,8 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await failIndex();
   await press("선택");
   await page.getByLabel("전체 선택").check();
-  page.once("dialog", (d) => d.accept());
   await press("3개 휴지통 이동");
+  await decide(page);
   await expect(page.getByRole("alert")).toContainText("이전 검색 결과");
   await expect(page.locator(".filename").first()).toHaveText("z.txt");
   await page.getByRole("button", { name: "내림차순" }).click();
@@ -251,24 +254,19 @@ test("purge a selection and empty filtered trash", async ({ page }) => {
   await press("선택");
   await page.getByLabel("폴더 선택").check();
   await press("a.txt");
-  page.once("dialog", async (d) => {
-    expect(d.message()).toContain("2개 항목을 영구 삭제");
-    expect(d.message()).toContain("복구할 수 없습니다");
-    await d.dismiss();
-  });
   await press("영구 삭제");
+  expect(await decide(page, false)).toContain(
+    "2개 항목을 영구 삭제할까요? 복구할 수 없습니다",
+  );
   await expect(page.locator("article")).toHaveCount(3);
-  page.once("dialog", (d) => d.accept());
   await press("영구 삭제");
+  await decide(page);
   await expect(page.locator("article")).toHaveCount(2);
   await expect(page.getByText("Reports")).toHaveCount(0);
   await page.getByPlaceholder("휴지통 검색").fill("z.txt");
   await expect(page.locator("article")).toHaveCount(1);
-  page.once("dialog", async (d) => {
-    expect(d.message()).toContain("휴지통 전체 2개 항목을 영구 삭제");
-    await d.accept();
-  });
   await press("휴지통 비우기");
+  expect(await decide(page)).toContain("휴지통 전체 2개 항목을 영구 삭제");
   await expect(page.locator(".capacity strong")).toHaveText("0 B");
   await page.getByPlaceholder("휴지통 검색").clear();
   await expect(page.getByText("휴지통이 비어 있습니다.")).toBeVisible();

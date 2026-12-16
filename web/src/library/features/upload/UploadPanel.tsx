@@ -1,3 +1,4 @@
+import { confirmAction } from "../../../shared/decisionStore";
 import { FilePlus, FolderOpen, KeyRound, Upload, Plus } from "lucide-react";
 import { originalNameNotice, size } from "../../library";
 import { hasDuplicate } from "../../duplicates";
@@ -261,19 +262,19 @@ function UploadButton({
     <button
       disabled={busy || !data || (stream && !plans)}
       className="primary"
-      onClick={() => {
+      onClick={async () => {
         const [first] = state.uploads;
         if (!data || !first) return;
         if (
           item &&
-          !window.confirm(
+          !(await confirmAction(
             item.display +
               " 원본을 교체할까요?\n이전 원본은 24시간 보관됩니다." +
               originalNameNotice(
                 item.mode,
                 first.secure ? "ENCRYPTED" : "PLAIN",
               ),
-          )
+          ))
         )
           return;
         enqueue({

@@ -1,3 +1,4 @@
+import { confirmAction } from "../shared/decisionStore";
 import { useEffect, useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
@@ -74,9 +75,10 @@ function CopyList({ locked, item, busy, run, read }: Props) {
             key={id}
             disabled={busy}
             aria-label={label + "만 삭제"}
-            onClick={() =>
-              window.confirm("원본을 유지하고 " + label + "만 삭제할까요?") &&
-              run((signal) => removePlayback(id, { signal }))
+            onClick={async () =>
+              (await confirmAction(
+                "원본을 유지하고 " + label + "만 삭제할까요?",
+              )) && run((signal) => removePlayback(id, { signal }))
             }
           >
             <Trash2 />
@@ -87,8 +89,10 @@ function CopyList({ locked, item, busy, run, read }: Props) {
       {copies.length > 1 && (
         <button
           disabled={busy}
-          onClick={() =>
-            window.confirm("원본을 유지하고 모든 재생용 사본을 삭제할까요?") &&
+          onClick={async () =>
+            (await confirmAction(
+              "원본을 유지하고 모든 재생용 사본을 삭제할까요?",
+            )) &&
             run(async (signal) => {
               for (const copy of copies)
                 await removePlayback(copy.id, { signal });

@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { fixture } from "./rollbackFixture.ts";
 import { disposableOrigin } from "./origin.ts";
@@ -61,8 +62,8 @@ test("verified display survives forward changes and restore and blocks stale tab
   await chooseKey(page);
   await click("second.txt");
   await page.getByText("이전 버전", { exact: true }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await click("버전 복원");
+  await decide(page);
   await expect(button(page, "second.txt")).toBeVisible();
   expect(server.file.version).toBe(version);
   expect(server.file.revision).toBe(4);

@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { manageCopies } from "./workspace.ts";
 import { position, resumed, holdRead } from "./renditionRecovery.ts";
 import { test, expect } from "@playwright/test";
@@ -130,8 +131,8 @@ test("a failed first encode leaves the second copy playable and removable", asyn
   await page.keyboard.press("Escape");
   await click("short.mp4");
   await manageCopies(page);
-  page.once("dialog", (d) => d.accept());
   await click("720p 재생 사본만 삭제");
+  await decide(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(
     (

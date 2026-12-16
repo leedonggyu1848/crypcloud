@@ -1,3 +1,4 @@
+import { confirmAction } from "../shared/decisionStore";
 import * as api from "../api/generated/client";
 import type { Folder } from "../api/schemas";
 import { restoreDirectory } from "./folderNames";
@@ -69,23 +70,25 @@ export function openFolderManage(
   state.show("folder", section);
 }
 
-export function trashFile(
+export async function trashFile(
   file: View,
   state: Pick<WorkspaceState, "busy" | "run">,
 ) {
   if (state.busy) return;
-  if (!window.confirm("파일을 휴지통으로 이동할까요?")) return;
+  if (!(await confirmAction("파일을 휴지통으로 이동할까요?"))) return;
   void state.run(() => api.trash(file.id, { revision: file.revision }), false, [
     file,
   ]);
 }
 
-export function trashFolder(
+export async function trashFolder(
   folder: Folder,
   state: Pick<WorkspaceState, "busy" | "run">,
 ) {
   if (state.busy) return;
-  if (!window.confirm("이 폴더와 하위 항목을 모두 휴지통으로 이동할까요?"))
+  if (
+    !(await confirmAction("이 폴더와 하위 항목을 모두 휴지통으로 이동할까요?"))
+  )
     return;
   void state.run(() =>
     api.deleteFolder(folder.id, { revision: folder.revision }),
@@ -120,7 +123,7 @@ export function canTrashOrRestoreSelection(
   return !busy && batch.length > 0 && count === batch.length;
 }
 
-export function trashOrRestoreSelection(
+export async function trashOrRestoreSelection(
   batch: View[],
   count: number,
   state: Pick<
@@ -132,7 +135,7 @@ export function trashOrRestoreSelection(
   if (!canTrashOrRestoreSelection(batch, count, busy)) return;
   if (
     !trash &&
-    !window.confirm(batch.length + "개 파일을 휴지통으로 이동할까요?")
+    !(await confirmAction(batch.length + "개 파일을 휴지통으로 이동할까요?"))
   )
     return;
   void run(

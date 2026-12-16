@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { accountAction, manageCopies } from "./workspace.ts";
 import { mockIndex } from "./indexFixture.ts";
 import { verifyResumedUpload } from "./vaultUpload.ts";
@@ -154,8 +155,8 @@ async function verifyStreaming(page: Page, video: string) {
     page.getByText("video.mp4", { exact: true }).first().click();
   await openInfo();
   await manageCopies(page);
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "재생용 사본만 삭제" }).click();
+  await decide(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await openInfo();
   await page.getByRole("button", { name: "재생" }).click();

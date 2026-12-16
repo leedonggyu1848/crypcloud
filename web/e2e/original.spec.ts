@@ -1,3 +1,4 @@
+import { decide } from "./decision.ts";
 import { accountAction, manageCopies } from "./workspace.ts";
 import {
   test,
@@ -216,8 +217,8 @@ test("upload preferences, per-file overrides, later transcode and bulk removal",
   await page.keyboard.press("Escape");
   await click("one.mp4");
   await manageCopies(page);
-  page.once("dialog", (d) => d.accept());
   await click("모든 사본 삭제");
+  await decide(page);
   await closed();
   await click("one.mp4");
   await click("재생");

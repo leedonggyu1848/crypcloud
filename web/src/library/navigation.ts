@@ -94,17 +94,21 @@ export class Visits {
       history.go(index - this.at);
     }
   }
-  pop(id: unknown, mayLeave: () => boolean): Visit | undefined {
+  private restart() {
+    // A previous document or login owns this id. Start a new local chain
+    // here, otherwise the next close would wait forever for an unknown id.
+    const active = this.closing?.visit ?? this.current?.visit;
+    this.closing = undefined;
+    this.at = -1;
+    if (active) this.add(active);
+    return undefined;
+  }
+  async pop(
+    id: unknown,
+    mayLeave: () => boolean | Promise<boolean>,
+  ): Promise<Visit | undefined> {
     const index = this.entries.findIndex((entry) => entry.id === id);
-    if (index < 0) {
-      // A previous document or login owns this id. Start a new local chain
-      // here, otherwise the next close would wait forever for an unknown id.
-      const active = this.closing?.visit ?? this.current?.visit;
-      this.closing = undefined;
-      this.at = -1;
-      if (active) this.add(active);
-      return undefined;
-    }
+    if (index < 0) return this.restart();
     if (index === this.at) return undefined;
     const pending = this.closing;
     this.closing = undefined;
@@ -113,7 +117,10 @@ export class Visits {
       this.record(pending.visit);
       return undefined;
     }
-    if (!mayLeave()) {
+    const allowed = await mayLeave();
+    // Another traversal can supersede the one awaiting a decision.
+    if (history.state && history.state.view !== id) return undefined;
+    if (!allowed) {
       history.go(this.at - index);
       return undefined;
     }

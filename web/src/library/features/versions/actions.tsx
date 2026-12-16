@@ -1,3 +1,4 @@
+import { confirmAction } from "../../../shared/decisionStore";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +25,7 @@ function describe(v: View | z.infer<typeof schema>[number]) {
 const date = (time: string) => new Date(time).toLocaleString("ko");
 
 function confirmRestore(file: View, v: z.infer<typeof schema>[number]) {
-  return window.confirm(
+  return confirmAction(
     `${date(v.replaced)} 버전으로 복원할까요?\n현재 원본은 24시간 보관됩니다.` +
       originalNameNotice(file.mode, v.mode),
   );
@@ -48,8 +49,8 @@ export const Details = fileAction(
       enabled: expanded,
       refetchInterval: 60000,
     });
-    function restore(v: z.infer<typeof schema>[number]) {
-      if (!confirmRestore(file, v)) return;
+    async function restore(v: z.infer<typeof schema>[number]) {
+      if (!(await confirmRestore(file, v))) return;
       void state.run(async (signal) => {
         try {
           await restoreVersion(

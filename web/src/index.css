@@ -2206,3 +2206,45 @@ output.upload-status {
   background: #3a1f22;
   color: #ffd0cc;
 }
+
+.decision-veil {
+  z-index: 100;
+}
+
+.modal.decision {
+  z-index: 101;
+  gap: 12px;
+}
+
+.decision h2 {
+  font-size: 18px;
+}
+
+.decision h2 svg {
+  color: var(--mint);
+}
+
+.decision form {
+  display: grid;
+  gap: 16px;
+}
+
+.decision p {
+  white-space: pre-line;
+  color: var(--text);
+}
+
+.decision .flex {
+  justify-content: end;
+}
+
+.decision button {
+  min-width: 80px;
+}
+
+.notice[role="alert"] {
+  border: 1px solid #f6a29b50;
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #302125;
+}

@@ -1,0 +1,77 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { CircleHelp } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { useDecision, answer } from "./decisionStore";
+export function DecisionDialog() {
+  const pending = useDecision();
+  const opener = useRef<Element | null>(null);
+  useEffect(() => {
+    const cancel = () => answer(null);
+    window.addEventListener("session-reset", cancel);
+    return () => {
+      window.removeEventListener("session-reset", cancel);
+    };
+  }, []);
+  if (!pending) return null;
+  const { message, initial } = pending;
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) answer(null);
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="veil decision-veil" />
+        <Dialog.Content
+          className="box modal decision"
+          role="alertdialog"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target = opener.current;
+            if (target instanceof HTMLElement && target.isConnected)
+              target.focus({ preventScroll: true });
+          }}
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onOpenAutoFocus={(event) => {
+            opener.current = document.activeElement;
+            if (initial === undefined) return;
+            event.preventDefault();
+            document
+              .querySelector<HTMLInputElement>(".decision input")
+              ?.select();
+          }}
+        >
+          <Dialog.Title>
+            <CircleHelp />
+            {initial === undefined ? "작업 확인" : "다른 이름으로 저장"}
+          </Dialog.Title>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              answer(event.currentTarget.querySelector("input")?.value ?? "");
+            }}
+          >
+            <Dialog.Description>{message}</Dialog.Description>
+            {initial !== undefined && (
+              <input
+                name="name"
+                aria-label={message}
+                defaultValue={initial}
+                required
+              />
+            )}
+            <div className="flex">
+              <button type="button" onClick={() => answer(null)}>
+                취소
+              </button>
+              <button className="primary" type="submit">
+                확인
+              </button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

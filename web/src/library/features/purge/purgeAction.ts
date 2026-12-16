@@ -1,3 +1,4 @@
+import { confirmAction } from "../../../shared/decisionStore";
 import { purge, type Revision } from "../../../api/generated/client";
 import type { Folder, Item } from "../../../api/schemas";
 import type { Fields } from "../../featureProps";
@@ -50,7 +51,7 @@ export function canPurgeEntries(
   );
 }
 
-export function purgeEntries(
+export async function purgeEntries(
   files: Item[],
   folders: Folder[],
   all: boolean,
@@ -62,11 +63,11 @@ export function purgeEntries(
   if (!canPurgeEntries(files, folders, state, all)) return;
   const count = files.length + folders.length;
   if (
-    !window.confirm(
+    !(await confirmAction(
       (all ? "휴지통 전체 " : "") +
         count +
         "개 항목을 영구 삭제할까요? 복구할 수 없습니다.",
-    )
+    ))
   )
     return;
   void state.run(

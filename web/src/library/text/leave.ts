@@ -1,9 +1,34 @@
+import { confirmAction } from "../../shared/decisionStore";
 import { useLayoutEffect, useRef } from "react";
 
 export function mayLeave() {
-  return window.dispatchEvent(
-    new Event("workspace-leave", { cancelable: true }),
-  );
+  const decision: { dirty?: boolean } = {};
+  if (
+    !window.dispatchEvent(
+      new CustomEvent("workspace-leave", {
+        cancelable: true,
+        detail: decision,
+      }),
+    )
+  )
+    return false;
+  return decision.dirty
+    ? confirmAction("저장하지 않은 변경 사항을 버릴까요?")
+    : true;
+}
+
+export function guardLeave<Args extends unknown[]>(
+  action: (...args: Args) => void,
+) {
+  return (...args: Args) => {
+    const decision = mayLeave();
+    if (decision === true) action(...args);
+    else if (decision)
+      void decision.then((allowed) => {
+        if (allowed) action(...args);
+        return undefined;
+      });
+  };
 }
 
 export function useDirtyGuard(dirty: boolean) {
@@ -13,14 +38,9 @@ export function useDirtyGuard(dirty: boolean) {
     released.current = false;
     const guard = (event: Event) => {
       if (released.current || event.defaultPrevented) return;
-      if (!window.confirm("저장하지 않은 변경 사항을 버릴까요?"))
-        event.preventDefault();
-      else {
-        released.current = true;
-        queueMicrotask(() => {
-          released.current = false;
-        });
-      }
+      if (event instanceof CustomEvent && event.detail)
+        event.detail.dirty = true;
+      else event.preventDefault();
     };
     const warn = (event: BeforeUnloadEvent) => {
       if (!released.current) event.preventDefault();
