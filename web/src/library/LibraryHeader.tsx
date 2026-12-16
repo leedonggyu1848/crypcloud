@@ -72,7 +72,7 @@ function Capacity({
       <span>{formatUsage(ratio)}</span>
       <button
         className="key-state"
-        disabled={busy || !data}
+        disabled={busy || (!opened && !data)}
         title={action}
         aria-describedby="key-state"
         onClick={() => {
