@@ -56,4 +56,6 @@ java -jar backend/build/libs/crypcloud.jar
 TEST_DB_NAME=crypcloud TEST_DB_PORT=5432 DB_USER=crypcloud scripts/integration.sh
 ```
 
+인자 없이 실행하면 API 계약과 Chrome 테스트 전체를 검사한다. [CI에서 실패한 작업만 재현](docs/ci.md#chrome-통합-테스트)하려면 실행 로그에 표시된 그룹과 분할 번호를 넘긴다.
+
 스크립트는 127.0.0.1의 18084 포트를 사용한다. 실행마다 임의의 관리자 비밀번호와 새 스키마, 임시 저장 디렉터리를 만든다. 종료 시 서버를 중지하고 임시 파일을 지운다. 로컬 DB에는 `test_`로 시작하는 스키마가 남으므로 폐기 가능한 DB를 사용한다. API 재생성 결과가 Git 인덱스와 다르면 작업 트리에 차이를 남기고 실패한다.
