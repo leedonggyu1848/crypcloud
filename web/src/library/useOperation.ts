@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../shared/sessionEvents";
 import { discardOperation } from "./operationScope";
 import { create } from "zustand";
 import { useEffect, useRef, useState } from "react";
@@ -115,9 +116,9 @@ export function useOperation(
 function useSessionReset(control: React.RefObject<AbortController>) {
   useEffect(() => {
     const stop = () => discardOperation(control.current);
-    window.addEventListener("session-reset", stop);
+    window.addEventListener(SESSION_RESET_EVENT, stop);
     return () => {
-      window.removeEventListener("session-reset", stop);
+      window.removeEventListener(SESSION_RESET_EVENT, stop);
       stop();
       lock();
     };

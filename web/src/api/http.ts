@@ -1,3 +1,4 @@
+import { SESSION_EXPIRED_EVENT } from "../shared/sessionEvents";
 let account = "";
 let csrf = "";
 export function activeAccount() {
@@ -48,7 +49,7 @@ export async function send(url: string, options: RequestInit = {}) {
   });
   if (!res.ok) {
     if (res.status === 401 && url !== "/api/login" && url !== "/api/telemetry")
-      window.dispatchEvent(new Event("expired"));
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     throw new ApiError(
       res.status,
       Number(res.headers.get("Retry-After")),

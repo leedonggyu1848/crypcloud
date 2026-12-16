@@ -8,6 +8,8 @@ import {
 } from "./playback";
 import type { StreamFactory } from "./stream";
 
+const RETRY_COOLDOWN_MS = 4000;
+
 export interface View {
   error?: PlaybackError;
   copies: readonly Copy[];
@@ -46,7 +48,7 @@ function retryPolicy() {
       // failed switch with a working stream may be retried after cooldown.
       if (restart) attempted.add(copy.id);
       const first = !retryAt.has(copy.id);
-      retryAt.set(copy.id, performance.now() + 4000);
+      retryAt.set(copy.id, performance.now() + RETRY_COOLDOWN_MS);
       if (restart && first) {
         startupRetry = setTimeout(restart, 1000);
         return "retry";

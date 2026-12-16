@@ -1,3 +1,4 @@
+import { SESSION_EXPIRED_KEY } from "./shared/sessionEvents";
 import { useState } from "react";
 import { Eye, EyeOff, Layers, RefreshCw } from "lucide-react";
 import { signup, login as signIn } from "./api/generated/client";
@@ -56,7 +57,7 @@ type Props = {
 };
 function useAccess(refresh: Props["refresh"]) {
   const [message, set] = useState<Feedback | undefined>(() =>
-    sessionStorage.getItem("expired")
+    sessionStorage.getItem(SESSION_EXPIRED_KEY)
       ? { text: "세션이 만료되었습니다. 다시 로그인하세요." }
       : undefined,
   );
@@ -76,7 +77,7 @@ function useAccess(refresh: Props["refresh"]) {
       if (input instanceof HTMLInputElement) input.focus();
       return;
     }
-    sessionStorage.removeItem("expired");
+    sessionStorage.removeItem(SESSION_EXPIRED_KEY);
     pending(true);
     set(undefined);
     try {

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.DoubleConsumer;
 
 final class Ffmpeg {
+    static final long MIN_FREE_DISK_BYTES = 64L * 1024 * 1024;
     private static final int SEGMENT_SECONDS = 4;
     private static final List<String> INPUT =
             List.of(
@@ -195,7 +196,7 @@ final class Ffmpeg {
             while (!process.waitFor(300, TimeUnit.MILLISECONDS)) {
                 check.run();
                 require(Instant.now().isBefore(deadline));
-                require(Files.getFileStore(directory).getUsableSpace() > 67108864);
+                require(Files.getFileStore(directory).getUsableSpace() > MIN_FREE_DISK_BYTES);
             }
             require(process.exitValue() == 0);
         } finally {

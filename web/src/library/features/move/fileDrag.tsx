@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../../../shared/sessionEvents";
 import {
   useCallback,
   useEffect,
@@ -83,11 +84,11 @@ function useSession() {
     if (!active) return undefined;
     window.addEventListener("dragend", stop);
     window.addEventListener("drop", stop);
-    window.addEventListener("session-reset", stop);
+    window.addEventListener(SESSION_RESET_EVENT, stop);
     return () => {
       window.removeEventListener("dragend", stop);
       window.removeEventListener("drop", stop);
-      window.removeEventListener("session-reset", stop);
+      window.removeEventListener(SESSION_RESET_EVENT, stop);
       highlight(null);
     };
   }, [active, stop, highlight]);

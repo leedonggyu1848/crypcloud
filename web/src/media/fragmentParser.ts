@@ -1,6 +1,8 @@
 import { mark } from "../api/failureStep";
 
-const limit = 31 * 1024 * 1024;
+import { MAX_SEGMENT_BYTES } from "../api/playbackLimits";
+
+const limit = MAX_SEGMENT_BYTES;
 function invalid(): never {
   throw mark(Error("불완전한 영상 조각"), "FFMPEG_OUTPUT");
 }

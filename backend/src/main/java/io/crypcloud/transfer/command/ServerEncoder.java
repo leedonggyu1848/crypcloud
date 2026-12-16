@@ -77,7 +77,9 @@ public class ServerEncoder {
             throws IOException, InterruptedException {
         var source = access.active(job.source);
         require(source.mode() == Mode.PLAIN && source.sourceId() == null);
-        require(Files.getFileStore(dir).getUsableSpace() > source.sizeBytes() + 67108864);
+        require(
+                Files.getFileStore(dir).getUsableSpace()
+                        > source.sizeBytes() + Ffmpeg.MIN_FREE_DISK_BYTES);
         try (var output = Files.newOutputStream(dir.resolve("source"))) {
             for (int i = 0; i < source.count(); i++) {
                 job.update(0.1 * i / source.count());

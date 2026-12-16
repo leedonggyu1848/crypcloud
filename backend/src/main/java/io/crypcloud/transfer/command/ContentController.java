@@ -1,5 +1,6 @@
 package io.crypcloud.transfer.command;
 
+import io.crypcloud.transfer.domain.ContentRules;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -52,6 +53,6 @@ class ContentController {
             @RequestHeader("X-SHA256") String sha,
             HttpServletRequest request)
             throws IOException {
-        writer.thumbnail(id, bounded(request, 524288), sha);
+        writer.thumbnail(id, bounded(request, ContentRules.MAX_THUMBNAIL_BYTES), sha);
     }
 }

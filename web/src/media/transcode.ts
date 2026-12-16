@@ -2,9 +2,16 @@ import { ensureAac } from "./aac";
 import { encoded } from "./workerProgress";
 import { setupFailure, preparationStep } from "./conversionFailure";
 import { during, mark, type Step } from "../api/failureStep";
-import { MAX_PLAYBACK_SEGMENTS } from "../api/playbackLimits";
+import {
+  MAX_PLAYBACK_SEGMENTS,
+  MAX_SEGMENT_BYTES,
+} from "../api/playbackLimits";
 import { videoOptions } from "./copyProfile";
-import { fallbackProblem, type VideoInput } from "./videoInput";
+import {
+  fallbackProblem,
+  SOURCE_READ_BYTES,
+  type VideoInput,
+} from "./videoInput";
 import { keyframeIntervalUs, videoBitrateForHeight } from "./renditions";
 import {
   BlobSource,
@@ -58,7 +65,7 @@ export function open(file: VideoInput) {
               let pos = start;
               return new ReadableStream<Uint8Array>({
                 async pull(controller) {
-                  const next = Math.min(end, pos + 4194304);
+                  const next = Math.min(end, pos + SOURCE_READ_BYTES);
                   controller.enqueue(
                     new Uint8Array(await file.read(pos, next)),
                   );
@@ -121,7 +128,7 @@ export function fragmentedOutput(save: Save, last: number) {
   function finish(data: Uint8Array) {
     if (
       !header ||
-      header.byteLength + data.byteLength > 31 * 1024 * 1024 ||
+      header.byteLength + data.byteLength > MAX_SEGMENT_BYTES ||
       pending.length >= 3
     )
       throw mark(Error("재생 구간 크기 초과"), "SEGMENT_SIZE");
@@ -148,7 +155,7 @@ export function fragmentedOutput(save: Save, last: number) {
       throw mark(Error("재생 구간 누락"), "SEGMENT_TIME");
     if (
       pending.reduce((size, part) => size + part.byteLength, 0) >
-      31 * 1024 * 1024
+      MAX_SEGMENT_BYTES
     )
       throw mark(Error("재생 구간 크기 초과"), "SEGMENT_SIZE");
     const data =

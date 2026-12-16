@@ -20,6 +20,7 @@ export function streamingAvailable() {
 // Without isolated workers MEMFS holds the decrypted stored input and the complete MP4 output.
 // Local files are mounted read-only and do not occupy MEMFS.
 export const memoryBudget = 512 * 1024 * 1024;
+export const SOURCE_READ_BYTES = 4 * 1024 * 1024;
 export function fallbackProblem(file: VideoInput, bytes: number) {
   if (typeof WebAssembly === "undefined")
     return "이 브라우저에서는 WebAssembly 대체 변환을 사용할 수 없습니다.";

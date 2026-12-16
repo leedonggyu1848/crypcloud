@@ -103,7 +103,10 @@ class PartWriter {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void thumbnail(UUID id, byte[] data, String sha) {
         var o = reader.active(id);
-        require(o.allowsThumbnail() && data.length > 12 && data.length <= 524288);
+        require(
+                o.allowsThumbnail()
+                        && data.length > 12
+                        && data.length <= ContentRules.MAX_THUMBNAIL_BYTES);
         var header = java.nio.ByteBuffer.wrap(data);
         require(header.getInt(0) == 0x52494646 && header.getInt(8) == 0x57454250); // RIFF ... WEBP
         require(ContentRules.digest(data).equals(sha));

@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../shared/sessionEvents";
 import { displayFolders, openFolders } from "./folderNames";
 import { useEffect, useMemo, useState } from "react";
 import type { Library } from "../api/schemas";
@@ -44,7 +45,7 @@ function useResolved<T extends NameSource>(
     if (!ready || !data || current?.data === data) return undefined;
     const controller = new AbortController();
     const stop = () => controller.abort();
-    window.addEventListener("session-reset", stop);
+    window.addEventListener(SESSION_RESET_EVENT, stop);
     const { signal } = controller;
     const scope = { account, opened, vaultId: data.vaultId };
     void observeLibrary(
@@ -72,7 +73,7 @@ function useResolved<T extends NameSource>(
       });
     return () => {
       stop();
-      window.removeEventListener("session-reset", stop);
+      window.removeEventListener(SESSION_RESET_EVENT, stop);
     };
   }, [account, opened, data, current, ready]);
   return verifiedPrefix(current, data);
@@ -119,14 +120,14 @@ function useFolderDisplay(
     const stop = () => {
       active = false;
     };
-    window.addEventListener("session-reset", stop);
+    window.addEventListener(SESSION_RESET_EVENT, stop);
     void openFolders(folders, () => active, current?.names).then((names) => {
       if (active) return update({ account, vaultId, folders, names });
       return undefined;
     });
     return () => {
       stop();
-      window.removeEventListener("session-reset", stop);
+      window.removeEventListener(SESSION_RESET_EVENT, stop);
     };
   }, [account, vaultId, folders, opened, current]);
   const pending = opened && current?.folders !== folders;
@@ -207,8 +208,8 @@ export function useNameIndex(source: Source) {
       lock();
       clear();
     }
-    window.addEventListener("session-reset", clear);
-    return () => window.removeEventListener("session-reset", clear);
+    window.addEventListener(SESSION_RESET_EVENT, clear);
+    return () => window.removeEventListener(SESSION_RESET_EVENT, clear);
   }, [changed]);
   const current = useResolved(
     account,

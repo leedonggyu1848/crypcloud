@@ -1,3 +1,4 @@
+import { SESSION_RESET_EVENT } from "../shared/sessionEvents";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   useInfiniteQuery,
@@ -120,8 +121,8 @@ function useIndexQuery(
   useEffect(() => {
     const reset = () => setTarget(undefined);
     if (invalid) reset();
-    window.addEventListener("session-reset", reset);
-    return () => window.removeEventListener("session-reset", reset);
+    window.addEventListener(SESSION_RESET_EVENT, reset);
+    return () => window.removeEventListener(SESSION_RESET_EVENT, reset);
   }, [invalid]);
   const requestIndex = useCallback(
     (enable: boolean, purpose: "background" | "search" = "background") => {
