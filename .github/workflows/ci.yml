@@ -81,6 +81,9 @@ jobs:
       - *checkout
       - *node
       - *web-dependencies
+      - name: Check that each Chrome spec belongs to exactly one job
+        working-directory: web
+        run: node scripts/check-ci-suites.mjs
       - name: Check formatting, lint and test web
         working-directory: web
         run: npm run format:check && npm run lint && npm test
@@ -123,6 +126,7 @@ jobs:
           docker build --check .
 
   integration:
+    name: ${{ matrix.name }}
     # Provision PostgreSQL, npm and FFmpeg while the application is being built.
     permissions: &read-build
       contents: read
@@ -133,18 +137,42 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: browser, shard: 1/4 }
-          - { suite: browser, shard: 2/4 }
-          - { suite: browser, shard: 3/4 }
-          - { suite: browser, shard: 4/4 }
-          - { suite: media, shard: 1/8 }
-          - { suite: media, shard: 2/8 }
-          - { suite: media, shard: 3/8 }
-          - { suite: media, shard: 4/8 }
-          - { suite: media, shard: 5/8 }
-          - { suite: media, shard: 6/8 }
-          - { suite: media, shard: 7/8 }
-          - { suite: media, shard: 8/8 }
+          - name: 브라우저 · 계정과 키 관리, API 계약
+            suite: browser
+            specs: accounts concurrency keyLocation
+          - name: 브라우저 · 폴더 탐색과 파일 이동
+            suite: browser
+            specs: contextMenu dragMove folderNames navigation trash
+          - name: 브라우저 · 문서 미리보기와 편집
+            suite: browser
+            specs: jsonPreview textEditor textPreview
+          - name: 브라우저 · 업로드와 파일 변경 검증
+            suite: browser
+            specs: backgroundUpload privateMetadata rollback ux
+          - name: 영상 · 자동 화질 전환
+            suite: media
+            specs: adaptive
+          - name: 영상 · DASH 재생과 HLS 대체 재생
+            suite: media
+            specs: dash
+          - name: 영상 · 디코딩 오류와 원본 복귀
+            suite: media
+            specs: decode diagnostics
+          - name: 영상 · 원본 미리보기와 화질 설정
+            suite: media
+            specs: original preview
+          - name: 영상 · 수동 화질 전환과 재생 복구
+            suite: media
+            specs: renditions
+          - name: 영상 · 서버 FFmpeg 변환
+            suite: media
+            specs: serverEncoding
+          - name: 영상 · 브라우저 변환과 음성 동기화
+            suite: media
+            specs: transcode
+          - name: 저장소 · 암호화 업로드와 영상 미리보기
+            suite: media
+            specs: vault
     services:
       postgres:
         image: postgres:17
@@ -192,7 +220,7 @@ jobs:
       - name: Exercise Chrome against PostgreSQL
         env:
           DB_PASSWORD: disposable-ci-db
-        run: scripts/integration.sh "${{ matrix.suite }}" "${{ matrix.shard }}"
+        run: scripts/integration.sh "${{ matrix.suite }}" "${{ matrix.specs }}"
 
   postgres:
     needs: build
