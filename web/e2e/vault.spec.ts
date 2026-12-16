@@ -115,7 +115,9 @@ async function verifyStreaming(page: Page, video: string) {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "업로드", exact: true }).click();
   await page.locator("input[type=file]").setInputFiles(video);
-  await page.getByLabel(/추가 화질/).check();
+  await page
+    .getByLabel(process.env.E2E_CAPTURE ? /MP4 재생용 사본/ : /추가 화질/)
+    .check();
   await page.getByRole("button", { name: "1개 업로드" }).click();
   await page.getByText("video.mp4", { exact: true }).first().click();
   await expect(page.getByText("기본 MP4만 삭제")).toBeHidden();

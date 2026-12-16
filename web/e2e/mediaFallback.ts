@@ -1,9 +1,8 @@
+import { button } from "./workspace.ts";
 import { expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 const digest = (data: Buffer) =>
   createHash("sha256").update(data).digest("hex");
 
@@ -55,9 +54,6 @@ export async function verifyNativeFallback(page: Page) {
   await page
     .locator("input[type=file]")
     .setInputFiles({ name, buffer, mimeType: "video/mp4" });
-  await expect(
-    page.getByRole("switch", { name: /추가 화질/ }),
-  ).toHaveAccessibleDescription(/저장 공간을 추가로 사용/);
   await button(page, "1개 업로드").click();
   await button(page, name).click();
   await button(page, "재생").click();

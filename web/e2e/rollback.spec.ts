@@ -1,12 +1,10 @@
+import { button } from "./workspace.ts";
 import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { fixture } from "./rollbackFixture.ts";
 import { disposableOrigin } from "./origin.ts";
 
 test.use({ channel: "chrome" });
-
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 
 async function uploaded(page: Page) {
   const context = page.context();

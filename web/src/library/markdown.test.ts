@@ -163,7 +163,7 @@ test("avoids large Markdown trees and bounds the number of source lines", () => 
       truncated: false,
     }),
   );
-  expect(html).toContain("원문으로 표시");
+  expect(html).toContain('data-format="md"');
   expect(html).toContain('data-line="500"');
   expect(html).not.toContain('data-line="501"');
 });

@@ -1,49 +1,18 @@
 import { expect, test } from "vitest";
 import { fenceFormat, textFormat } from "./textFormat";
 
-test("detects canonical extensions for code, data, markdown, and other text files", () => {
-  const cases: [string, string, string][] = [
-    ["README.md", "text/plain", "md"],
-    ["DOCS.MARKDOWN", "", "md"],
-    ["app.js", "text/plain", "js"],
-    ["mod.mjs", "", "js"],
-    ["component.jsx", "", "jsx"],
-    ["main.ts", "text/plain", "ts"],
-    ["view.tsx", "", "tsx"],
-    ["script.py", "", "py"],
-    ["Main.java", "", "java"],
-    ["App.kt", "", "kt"],
-    ["server.go", "", "go"],
-    ["lib.rs", "", "rs"],
-    ["util.c", "", "c"],
-    ["engine.cpp", "", "cpp"],
-    ["deploy.sh", "", "sh"],
-    ["query.sql", "", "sql"],
-    ["index.html", "", "html"],
-    ["theme.css", "", "css"],
-    ["config.json", "application/json", "json"],
-    ["tsconfig.jsonc", "", "jsonc"],
-    ["settings.json5", "", "json5"],
-    ["events.jsonl", "", "jsonl"],
-    ["stream.ndjson", "", "jsonl"],
-    ["compose.yaml", "", "yaml"],
-    ["ci.yml", "", "yaml"],
-    ["Cargo.toml", "", "toml"],
-    ["php.ini", "", "ini"],
-    ["app.env", "", "env"],
-    ["pom.xml", "", "xml"],
-    ["report.csv", "text/plain", "csv"],
-    ["table.tsv", "", "tsv"],
-    ["changes.diff", "", "diff"],
-    ["fix.patch", "", "diff"],
-    ["server.log", "", "log"],
-    ["notes.txt", "", "txt"],
-  ];
-
-  for (const [name, mime, expected] of cases) {
-    expect(textFormat(name, mime), `${name} (${mime})`).toBe(expected);
-  }
-});
+test.each([
+  ["DOCS.MARKDOWN", "md"],
+  ["mod.mjs", "js"],
+  ["stream.ndjson", "jsonl"],
+  ["ci.yml", "yaml"],
+  ["fix.patch", "diff"],
+])(
+  "resolves extension alias %s before a generic MIME type",
+  (name, expected) => {
+    expect(textFormat(name, "text/plain")).toBe(expected);
+  },
+);
 
 test("detects dotfiles, paths, MIME fallbacks, and unknown binaries", () => {
   expect(textFormat(".bashrc", "")).toBe("sh");

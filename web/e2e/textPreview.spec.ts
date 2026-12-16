@@ -1,26 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { uploadAndPreview } from "./workspace.ts";
+import { expect, test } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 
 test.use({ channel: "chrome" });
-
-async function uploadAndPreview(
-  page: Page,
-  name: string,
-  mimeType: string,
-  content: string,
-) {
-  const click = (label: string) =>
-    page.getByRole("button", { name: label, exact: true }).click();
-  await click("업로드");
-  await page.locator("input[type=file]").setInputFiles({
-    name,
-    mimeType,
-    buffer: Buffer.from(content, "utf8"),
-  });
-  await click("1개 업로드");
-  await click(name);
-  await click("미리보기");
-}
 
 test("renders GFM Markdown, TOC, source toggle, XSS sanitization, and deferred external images", async ({
   page,

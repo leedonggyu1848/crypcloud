@@ -1,13 +1,12 @@
+import { button } from "./workspace.ts";
 import { decide } from "./decision.ts";
 import { snapshotSchema } from "../src/api/schemas.ts";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { disposableOrigin } from "./origin.ts";
 import { prepare } from "./prepare.ts";
 
 test.use({ channel: "chrome", viewport: { width: 320, height: 640 } });
 
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 const file = (name: string) => ({
   name,
   mimeType: "text/plain",

@@ -1,3 +1,5 @@
+import { uploadAndPreview } from "./workspace.ts";
+import { holdRequest } from "./holdRequest.ts";
 import { test, expect } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 import { snapshotSchema } from "../src/api/schemas.ts";
@@ -10,31 +12,13 @@ test("encrypted text preview needs no video discovery", async ({ page }) => {
     lookups++;
     return route.abort();
   });
-  const click = (name: string) =>
-    page.getByRole("button", { name, exact: true }).click();
-  await click("업로드");
-  await page.locator("input[type=file]").setInputFiles({
-    name: "note.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("private text"),
-  });
-  await click("1개 업로드");
-  await click("note.txt");
-  await click("미리보기");
+  await uploadAndPreview(page, "note.txt", "text/plain", "private text");
   await expect(page.locator("pre")).toContainText("private text");
   await page.goBack();
   await expect(page.getByRole("dialog")).toBeHidden();
-  const pending = page.waitForRequest("**/parts/0");
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/parts/0", async (route) => {
-    await gate;
-    await route.continue();
-  });
+  const pending = holdRequest(page, "**/parts/0");
   await page.goForward();
-  await pending;
+  const release = await pending;
   try {
     await expect(page.getByRole("dialog")).toHaveAccessibleName(/미리보기/);
     await expect(page.locator(".file-summary")).toHaveCount(0);

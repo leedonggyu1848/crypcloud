@@ -1,3 +1,4 @@
+import { click } from "./workspace.ts";
 import { verifyDigests } from "./verifyDigests.ts";
 import { observeUploads } from "./uploadBodies.ts";
 import { sample, encodeOpusFixture } from "./transcodeFixtures.ts";
@@ -11,8 +12,6 @@ import { snapshotSchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 test.describe.configure({ timeout: 60000 });
 const origin = process.env.E2E_ORIGIN!;
-const click = (p: Page, name: string) =>
-  p.getByRole("button", { name, exact: true }).click();
 
 async function library(p: Page) {
   return snapshotSchema.parse(
@@ -159,6 +158,7 @@ test("MPEG-4 Visual uses FFmpeg and compatible AVC/AAC skips re-encoding", async
     p.locator(".copy-details").getByTitle(/H\.264 변환 · FFmpeg/),
   ).toBeVisible();
   await p.locator("input[type=file]").setInputFiles(good);
+  await click(p, "unsupported.mp4 목록에서 제외");
   await expect(p.getByTitle(/재인코딩 없음/)).toBeVisible();
   await click(p, "1개 업로드");
   await expect(p.getByLabel("업로드 진행률")).toBeHidden({ timeout: 90000 });

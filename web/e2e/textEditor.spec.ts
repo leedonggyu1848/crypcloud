@@ -1,3 +1,4 @@
+import { button, uploadAndPreview } from "./workspace.ts";
 import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -9,24 +10,19 @@ import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 const api = process.env.E2E_ORIGIN + "/api";
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 async function original(page: Page) {
   const result = await page.request.get(api + "/library");
   return snapshotSchema.parse(await result.json()).files[0]!;
 }
 async function open(page: Page, buffer: Buffer, plain = false) {
   await prepare(page);
-  await button(page, "업로드").click();
-  await page.locator("input[type=file]").setInputFiles({
-    name: "note.txt",
-    mimeType: "application/octet-stream",
+  await uploadAndPreview(
+    page,
+    "note.txt",
+    "application/octet-stream",
     buffer,
-  });
-  if (plain) await page.getByLabel("note.txt 보호 방식").selectOption("plain");
-  await button(page, "1개 업로드").click();
-  await button(page, "note.txt").click();
-  await button(page, "미리보기").click();
+    plain,
+  );
 }
 async function edit(page: Page) {
   await button(page, "편집").click();

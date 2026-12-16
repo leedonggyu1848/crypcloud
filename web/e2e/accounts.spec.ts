@@ -1,5 +1,5 @@
 import { decide } from "./decision.ts";
-import { accountAction } from "./workspace.ts";
+import { accountAction, click } from "./workspace.ts";
 import { verifyAccountFocus } from "./accountFocus.ts";
 import { verifyMemberLogout } from "./memberSession.ts";
 import { verifyMoves } from "./move.ts";
@@ -14,8 +14,6 @@ test.beforeEach(() => {
   origin = disposableOrigin();
 });
 const password = randomBytes(16).toString("hex");
-const click = (p: Page, name: string) =>
-  p.getByRole("button", { name, exact: true }).click();
 async function login(p: Page, name: string) {
   await p.fill("[name=username]", name);
   await p.fill(

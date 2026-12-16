@@ -1,4 +1,4 @@
-import { holdRead } from "./renditionRecovery.ts";
+import { holdRequest } from "./holdRequest.ts";
 import { accountAction } from "./workspace.ts";
 import { expectUnloadWarning } from "./unload.ts";
 import { expect, type Page } from "@playwright/test";
@@ -74,7 +74,7 @@ async function verifyConsoleUpload(
   page: Page,
   click: (name: string) => Promise<void>,
 ) {
-  const held = holdRead(page, "**/uploads/*/parts/0");
+  const held = holdRequest(page, "**/uploads/*/parts/0");
   await click("2개 업로드");
   const resume = await held;
   try {

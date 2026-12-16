@@ -1,3 +1,4 @@
+import { click } from "./workspace.ts";
 import { decide } from "./decision.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
@@ -5,8 +6,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { directorySchema } from "../src/api/schemas.ts";
 test.use({ channel: "chrome" });
 const origin = process.env.E2E_ORIGIN!;
-const click = (p: Page, name: string) =>
-  p.getByRole("button", { name, exact: true }).click();
 
 async function create(p: Page, name: string, protect = false) {
   await click(p, "새 폴더");

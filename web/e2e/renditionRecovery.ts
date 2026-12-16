@@ -1,21 +1,4 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-export function holdRead(page: Page, url: string) {
-  // Seeking cancels the initial read. Hold its replacement behind the same
-  // gate so a real request still reaches the server after deletion.
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return new Promise<() => void>((resolve, reject) => {
-    page
-      .route(url, async (route) => {
-        resolve(release);
-        await gate;
-        await route.continue();
-      })
-      .catch(reject);
-  });
-}
 
 export async function position(player: Locator, page: Page, paused: boolean) {
   await player.evaluate((v: HTMLVideoElement) => {

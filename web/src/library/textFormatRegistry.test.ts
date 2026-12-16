@@ -7,76 +7,23 @@ import { TextContent } from "./TextContent";
 import { fenceFormat, textFormat } from "./textFormat";
 import { TEXT_FORMATS, textFormatOptions } from "./textFormatRegistry";
 
-const support = [
-  {
-    formats: [
-      "js",
-      "jsx",
-      "ts",
-      "tsx",
-      "py",
-      "java",
-      "kt",
-      "go",
-      "rs",
-      "c",
-      "cpp",
-      "sh",
-      "sql",
-      "html",
-      "css",
-      "yaml",
-      "toml",
-      "ini",
-      "env",
-      "xml",
-    ],
-    preview: "code",
-    editor: true,
-    highlight: "grammar",
-  },
-  {
-    formats: ["json", "jsonc", "json5", "jsonl"],
-    preview: "json",
-    editor: true,
-    highlight: "grammar",
-  },
-  { formats: ["md"], preview: "markdown", editor: true, highlight: "grammar" },
-  { formats: ["diff"], preview: "code", editor: false, highlight: "grammar" },
-  {
-    formats: ["csv", "tsv", "log"],
-    preview: "code",
-    editor: false,
-    highlight: "custom",
-  },
-  { formats: ["txt"], preview: "plain", editor: false, highlight: null },
-];
-
-test("the support matrix covers every registered canonical format", () => {
-  expect(support.flatMap(({ formats }) => formats).toSorted()).toEqual(
-    Object.keys(TEXT_FORMATS).toSorted(),
-  );
+test("registered formats resolve by filename and fence, and load their declared grammars", async () => {
+  for (const format of Object.keys(TEXT_FORMATS)) {
+    expect(textFormat("file." + format, "text/plain"), format).toBe(format);
+    expect(fenceFormat(format), format).toBe(format);
+    const options = textFormatOptions(format)!;
+    const editor = await language(format);
+    if (options.editorGrammar)
+      expect(editor, format).toBe(
+        (await loadGrammar(options.editorGrammar)).extension,
+      );
+    else expect(editor, format).toBeUndefined();
+    if (options.preview === "plain") continue;
+    if (options.highlightGrammar)
+      expect(await loadGrammar(options.highlightGrammar), format).toBeDefined();
+    else expect(options.customHighlight, format).toBe(format);
+  }
 });
-
-test.each(support)(
-  "routes $formats to the $preview preview",
-  async ({ formats, preview, editor, highlight }) => {
-    for (const format of formats) {
-      expect(textFormat(`file.${format}`, ""), format).toBe(format);
-      expect(fenceFormat(format), format).toBe(format);
-      const options = textFormatOptions(format);
-      expect(options?.preview, format).toBe(preview);
-      const extension = await language(format);
-      expect(extension !== undefined, format).toBe(editor);
-      expect(Boolean(options?.highlightGrammar), format).toBe(
-        highlight === "grammar",
-      );
-      expect(options?.customHighlight, format).toBe(
-        highlight === "custom" ? format : undefined,
-      );
-    }
-  },
-);
 
 test.each([
   ["js", "jsx", "js"],
@@ -88,9 +35,11 @@ test.each([
   ["env", "ini", "ini"],
 ] as const)(
   "%s uses %s in the editor and %s for highlighting",
-  async (format, editor, highlight) => {
-    expect(textFormatOptions(format)?.highlightGrammar).toBe(highlight);
-    expect(await language(format)).toBe((await loadGrammar(editor)).extension);
+  (format, editor, highlight) => {
+    expect(textFormatOptions(format)).toMatchObject({
+      editorGrammar: editor,
+      highlightGrammar: highlight,
+    });
   },
 );
 

@@ -1,3 +1,4 @@
+import { click, uploadAndPreview } from "./workspace.ts";
 import { test, expect, type Page } from "@playwright/test";
 import { prepare } from "./prepare.ts";
 
@@ -5,18 +6,7 @@ test.use({ channel: "chrome" });
 
 async function preview(page: Page, name: string, text: string) {
   await prepare(page);
-  const click = (label: string) =>
-    page.getByRole("button", { name: label, exact: true }).click();
-  await click("업로드");
-  await page.locator("input[type=file]").setInputFiles({
-    name,
-    mimeType: "application/json",
-    buffer: Buffer.from(text),
-  });
-  await click("1개 업로드");
-  await click(name);
-  await click("미리보기");
-  return click;
+  await uploadAndPreview(page, name, "application/json", text);
 }
 
 test("JSON tree preserves literals, exposes duplicate keys and copies paths and values", async ({
@@ -25,7 +15,7 @@ test("JSON tree preserves literals, exposes duplicate keys and copies paths and 
 }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const click = await preview(
+  await preview(
     page,
     "items.json",
     '{"items":[{"id":9007199254740993,"id":1.0}],"html":"<img src=x onerror=alert(1)>"}',
@@ -35,23 +25,23 @@ test("JSON tree preserves literals, exposes duplicate keys and copies paths and 
   await expect(tree).toContainText("<img src=x");
   await expect(tree.locator("img")).toHaveCount(0);
   await tree.getByText("9007199254740993").click();
-  await click("경로 복사");
+  await click(page, "경로 복사");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("$.items[0].id");
-  await click("값 복사");
+  await click(page, "값 복사");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("9007199254740993");
-  await click("모두 접기");
+  await click(page, "모두 접기");
   await expect(tree).toContainText("{…} 2개");
-  await click("펼치기");
+  await click(page, "펼치기");
   await expect(tree).toContainText("[…] 1개");
-  await click("모두 펼치기");
+  await click(page, "모두 펼치기");
   await expect(tree).toContainText("1.0");
-  await click("원문 보기");
+  await click(page, "원문 보기");
   await expect(page.locator(".json-preview")).toContainText("9007199254740993");
-  await click("정렬 보기");
+  await click(page, "정렬 보기");
   await expect(tree).toBeVisible();
 });
 

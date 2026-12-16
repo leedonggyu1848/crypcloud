@@ -1,6 +1,7 @@
+import { holdRequest } from "./holdRequest.ts";
 import { decide } from "./decision.ts";
 import { manageCopies } from "./workspace.ts";
-import { position, resumed, holdRead } from "./renditionRecovery.ts";
+import { position, resumed } from "./renditionRecovery.ts";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
@@ -176,7 +177,7 @@ test("lost active copy resumes a verified alternate and security failures stop p
   };
   await open();
   await position(player, page, false);
-  const init = holdRead(page, "**/versions/" + copies[1]!.id + "/parts/0");
+  const init = holdRequest(page, "**/versions/" + copies[1]!.id + "/parts/0");
   await page.route(listing, (route) => route.fulfill({ json: [copies[1]] }));
   const release = await init;
   await expect(page.getByText("추가 화질 확인 중…")).toBeVisible();
@@ -229,7 +230,7 @@ for (const which of ["alternate", "paused", "playing"]) {
       const read =
         origin + "/api/versions/" + removed + (alternate ? "" : "/parts/2");
       // Hold this real request so deletion wins before the visibility timer.
-      const pending = holdRead(page, read);
+      const pending = holdRequest(page, read);
       await click("delete.mp4");
       await click("재생");
       const player = page.locator(".video-player > video");

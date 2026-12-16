@@ -1,3 +1,4 @@
+import { holdRequest } from "./holdRequest.ts";
 import { decide } from "./decision.ts";
 import { accountAction, manageCopies } from "./workspace.ts";
 import {
@@ -10,12 +11,11 @@ import {
 import { execFileSync } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { setup, encodeFixture } from "./renditionFixtures.ts";
-import { holdRead } from "./renditionRecovery.ts";
 import { expectUnloadWarning } from "./unload.ts";
 
 test.use({ channel: "chrome" });
 async function generateSelected(page: Page) {
-  const copy = holdRead(page, "**/uploads/*/parts/0");
+  const copy = holdRequest(page, "**/uploads/*/parts/0");
   await page.getByRole("button", { name: "선택한 1개 화질 생성" }).click();
   await page.getByTitle("닫기", { exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();

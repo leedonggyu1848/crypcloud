@@ -1,3 +1,4 @@
+import { button } from "./workspace.ts";
 import { decide } from "./decision.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -5,8 +6,6 @@ import { prepare } from "./prepare.ts";
 
 test.use({ channel: "chrome" });
 
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true });
 const menuItem = (page: Page, name: string) =>
   page.getByRole("menuitem", { name, exact: true });
 
