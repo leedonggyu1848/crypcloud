@@ -1,4 +1,5 @@
 import { accountAction } from "./workspace.ts";
+import { verifyAccountFocus } from "./accountFocus.ts";
 import { verifyMemberLogout } from "./memberSession.ts";
 import { verifyMoves } from "./move.ts";
 import { test, expect, type Page } from "@playwright/test";
@@ -160,9 +161,7 @@ test("signup, isolation, suspension and usage", async ({ page, browser }) => {
   await login(device, name);
   expect((await device.request.get(part)).status()).toBe(200);
   await device.close();
-  await click(page, "계정 목록");
-  await expect(page.getByLabel("아이디 검색")).toHaveValue(name);
-  await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+  await verifyAccountFocus(page, name);
   await click(page, "관리 이력");
   // Other accounts can write to the shared audit log at the same time.
   await expect(

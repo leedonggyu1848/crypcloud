@@ -30,6 +30,12 @@ const sorts = [
   ["LOGIN", "아이디"],
 ] as const;
 
+function focusAccount(id: string, fallback: HTMLInputElement | null) {
+  // A delayed list must not override a focus move made while it was loading.
+  if (document.activeElement !== document.body) return;
+  (document.getElementById("account-" + id) ?? fallback)?.focus();
+}
+
 export default function Accounts({ range, id, self, open, overview }: Props) {
   const [search, find] = useState("");
   const [status, filter] = useState<AccountsStatus>();
@@ -41,19 +47,18 @@ export default function Accounts({ range, id, self, open, overview }: Props) {
     queryFn: ({ signal }) => accounts(params, { signal }),
     enabled: !id && !rangeProblem(range),
   });
-  const last = useRef("");
+  const returnTo = useRef("");
   const searchInput = useRef<HTMLInputElement>(null);
+  function backToList() {
+    returnTo.current = id;
+    open("");
+  }
   useLayoutEffect(() => {
-    if (id) last.current = id;
-    else if (last.current && (data || isError)) {
-      (
-        document.getElementById("account-" + last.current) ??
-        searchInput.current
-      )?.focus();
-      last.current = "";
-    }
+    if (id || !returnTo.current || (!data && !isError)) return;
+    focusAccount(returnTo.current, searchInput.current);
+    returnTo.current = "";
   }, [id, data, isError]);
-  if (id) return <Detail id={id} self={self} close={() => open("")} />;
+  if (id) return <Detail id={id} self={self} close={backToList} />;
   if (rangeProblem(range)) return null;
   return (
     <section>
