@@ -39,7 +39,7 @@ async function uploadPlainFile(page: Page, name: string, body: string) {
     mimeType: "text/plain",
     buffer: Buffer.from(body),
   });
-  await page.getByLabel(name + " 보호 방식").selectOption("plain");
+  await page.getByLabel(name + " 암호화 여부").selectOption("plain");
   await button(page, "1개 업로드").click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.locator(".filename", { hasText: name })).toBeVisible();

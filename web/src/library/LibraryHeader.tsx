@@ -1,3 +1,4 @@
+import { OpenLock } from "./OpenLock";
 import type { headerProps } from "./viewProps";
 import { ActionSlot } from "./ActionSlot";
 import { useDisclosure } from "./useDisclosure";
@@ -13,13 +14,13 @@ import {
   LayoutGrid,
   FolderPlus,
   Lock,
-  LockOpen,
+  KeyRound,
   SquareCheck,
   X,
   Trash2,
   RotateCcw,
 } from "lucide-react";
-import { size } from "./library";
+import { keyAction, size } from "./library";
 import {
   canTrashOrRestoreSelection,
   clearEntrySelection,
@@ -37,6 +38,17 @@ function formatUsage(ratio?: number) {
   return `${+(ratio * 100).toFixed(1)}%`;
 }
 
+function keyControl(opened: boolean, data: HeaderState["data"]) {
+  if (opened)
+    return { action: "키 잠금", icon: <OpenLock />, status: "잠금 해제됨" };
+  if (!data) return { action: "키 확인 중", icon: <KeyRound />, status: "" };
+  return {
+    action: keyAction(data),
+    icon: data.keyCheck ? <Lock /> : <KeyRound />,
+    status: data.keyCheck ? "잠김" : "미설정",
+  };
+}
+
 function Capacity({
   data,
   opened,
@@ -48,6 +60,7 @@ function Capacity({
   close,
   show,
 }: HeaderState) {
+  const { action, icon, status } = keyControl(opened, data);
   const ratio = data?.limit ? data.used / data.limit : undefined;
   return (
     <div className="capacity">
@@ -59,8 +72,8 @@ function Capacity({
       <span>{formatUsage(ratio)}</span>
       <button
         className="key-state"
-        disabled={busy}
-        title={opened ? "키 잠금" : "키 관리"}
+        disabled={busy || (!opened && !data)}
+        title={action}
         aria-describedby="key-state"
         onClick={() => {
           if (!opened) return show("keys");
@@ -71,11 +84,11 @@ function Capacity({
           close();
         }}
       >
-        {opened ? <LockOpen /> : <Lock />}
-        {opened ? "키 잠금" : "키 관리"}
+        {icon}
+        {action}
       </button>
       <span className="sr-only" id="key-state">
-        {opened ? "키 열림" : "키 잠김"}
+        {status}
       </span>
     </div>
   );

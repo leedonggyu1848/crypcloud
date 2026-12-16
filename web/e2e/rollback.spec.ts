@@ -12,7 +12,7 @@ async function uploaded(page: Page) {
   const { server, original, version } = await fixture(context);
   await page.goto(origin);
   const click = (name: string) => button(page, name).click();
-  await click("키 관리");
+  await click("키 설정");
   const download = page.waitForEvent("download");
   await click("키 생성");
   const key = await (await download).path();
@@ -56,7 +56,7 @@ test("verified display survives forward changes and restore and blocks stale tab
   const renamed = server.file!;
   server.file = { ...renamed, revision: 3, version: crypto.randomUUID() };
   await page.reload();
-  await click("키 관리");
+  await click("키 잠금 해제");
   await chooseKey(page);
   await click("second.txt");
   await page.getByText("이전 버전", { exact: true }).click();
@@ -87,7 +87,7 @@ test("an invalid name blocks writes after locking and does not advance the verif
     name: "invalid",
   };
   await page.reload();
-  await click("키 관리");
+  await click("키 잠금 해제");
   await chooseKey(page);
   await expect(page.getByRole("alert")).toContainText("파일명 인증 실패");
   await click("키 잠금");
@@ -110,7 +110,7 @@ test("an invalid name blocks writes after locking and does not advance the verif
   expect(server.favorites).toBe(0);
   server.file = verified;
   await page.reload();
-  await click("키 관리");
+  await click("키 잠금 해제");
   await chooseKey(page);
   await expect(button(page, "second.txt")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -124,7 +124,7 @@ for (const action of ["return", "lock", "unlock"] as const) {
     const other = await openOther();
     const press = (name: string) => button(other, name).click();
     if (action !== "unlock") {
-      await press("키 관리");
+      await press("키 잠금 해제");
       await chooseKey(other);
       await expect(button(other, "first.txt")).toBeVisible();
     } else await expect(button(other, "암호화된 파일")).toBeVisible();
@@ -147,7 +147,7 @@ for (const action of ["return", "lock", "unlock"] as const) {
         await press("키 잠금");
         await expect(button(other, "암호화된 파일")).toBeVisible();
       }
-      await press("키 관리");
+      await press("키 잠금 해제");
       await chooseKey(other);
     }
     await expect(button(other, "second.txt")).toBeVisible();

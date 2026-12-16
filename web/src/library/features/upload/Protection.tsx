@@ -1,6 +1,7 @@
+import { OpenLock } from "../../OpenLock";
 import type { VideoSelection } from "./videoSelection";
 import { displayName, type UploadRow } from "./uploads";
-import { Lock, LockOpen, X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
 import { isVideo } from "./useVideoPlans";
@@ -34,9 +35,9 @@ function ProtectionRow(props: ProtectionProps) {
           {size(f.size)} · {status}
         </small>
       </span>
-      {secure ? <Lock /> : <LockOpen />}
+      {secure ? <Lock /> : <OpenLock />}
       <select
-        aria-label={f.name + " 보호 방식"}
+        aria-label={f.name + " 암호화 여부"}
         disabled={busy || status === "저장 완료"}
         value={secure ? "secure" : "plain"}
         onChange={(e) =>

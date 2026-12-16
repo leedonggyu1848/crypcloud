@@ -141,7 +141,7 @@ export function FileList(state: ListState) {
           <span>이름</span>
           <span>크기</span>
           <span className="date">수정일</span>
-          <span>보호</span>
+          <span>암호화</span>
         </div>
       )}
       <section ref={ref} style={style} className={grid ? "cards" : "rows"}>

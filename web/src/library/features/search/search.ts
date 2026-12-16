@@ -25,7 +25,7 @@ export const criteria = [
   },
   {
     id: "mode",
-    label: "보호",
+    label: "암호화",
     input: [
       { id: "ENCRYPTED", label: "암호화" },
       { id: "PLAIN", label: "비암호화" },

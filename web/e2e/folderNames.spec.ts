@@ -61,7 +61,7 @@ test("folder protection, mixed siblings, paths, local and global search", async 
   await p.getByLabel("검색 범위").selectOption("vault");
   await p.locator(".search input").fill("private");
   await expect(p.locator(".dirs")).toBeEmpty();
-  await p.click('[title="키 관리"]');
+  await p.click('[title="키 잠금 해제"]');
   await unlock();
   await expect(p.locator(".dirs")).toContainText("private-import");
   await p.locator(".path").getByText("내 저장소").click();

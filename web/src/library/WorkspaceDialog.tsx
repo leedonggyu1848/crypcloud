@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import KeyPanel from "../vault/KeyPanel";
 
-import { fileSize } from "./library";
+import { fileSize, keyAction } from "./library";
 import { category } from "./sections";
 import { trashFile } from "./libraryActions";
 
@@ -117,7 +117,9 @@ function dialogTitle({
   panel,
   item,
   preview,
-}: Pick<WorkspaceState, "panel" | "item" | "preview">) {
+  data,
+}: Pick<WorkspaceState, "panel" | "item" | "preview" | "data">) {
+  if (panel === "keys") return keyAction(data);
   if (panel !== "preview") return panel && panelTitle(panel, !!item);
   if (preview?.edit) return "문서 편집";
   return preview?.mime === "stream" || preview?.mime.startsWith("video/")

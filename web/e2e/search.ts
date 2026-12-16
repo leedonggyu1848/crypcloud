@@ -94,7 +94,9 @@ export async function verifyVaultSearch(
   const path = page.locator("article .location");
   await expect(path).toHaveText("내 저장소 / Trips / Photos");
   await page.getByRole("combobox", { name: "유형" }).selectOption("document");
-  await page.getByRole("combobox", { name: "보호" }).selectOption("ENCRYPTED");
+  await page
+    .getByRole("combobox", { name: "암호화" })
+    .selectOption("ENCRYPTED");
   await page.getByLabel("최소 크기 (B)").fill(String(originalBytes));
   await page.getByLabel("최대 크기 (B)").fill(String(originalBytes));
   await page.getByLabel("수정 시작일").fill("2000-01-01");

@@ -64,7 +64,9 @@ async function unlock(page, seed) {
   await page.goto(origin);
   await page.fill("[name=password]", process.env.ADMIN_PASSWORD);
   await choose(page, "로그인");
-  await page.click('[title="키 관리"]');
+  await page
+    .getByTitle(seed ? "키 설정" : "키 잠금 해제", { exact: true })
+    .click();
   const input = dialog(page).locator("input[type=password]");
   if (seed) {
     await input.fill(pass);

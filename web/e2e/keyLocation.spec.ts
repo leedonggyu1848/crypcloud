@@ -1,3 +1,4 @@
+import { holdRequest } from "./holdRequest.ts";
 import { accountAction } from "./workspace.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
@@ -77,26 +78,50 @@ async function register(page: Page) {
   await page.fill("[name=confirm]", pass);
   await press(page, "가입하기");
   await expect(page.locator("[name=confirm]")).toHaveCount(0);
-  async function login() {
+  async function login(setup = false) {
     await page.fill("[name=username]", user);
     await page.fill("[name=password]", pass);
     await press(page, "로그인");
-    await page.getByTitle("키 관리").click();
+    await page.getByTitle(setup ? "키 설정" : "키 잠금 해제").click();
   }
-  await login();
+  await login(true);
   return login;
 }
+
+test("key registration closes the dialog without flashing progress during refresh", async ({
+  page,
+}) => {
+  await register(page);
+  await expect(page.getByRole("dialog", { name: "키 설정" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await press(page, "키 생성");
+  const path = await (await download).path();
+  const refresh = holdRequest(page, "**/api/library*");
+  await page.locator("input[type=file]").setInputFiles(path);
+  const release = await refresh;
+  try {
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByLabel("작업 진행률")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await press(page, "키 잠금");
+  await press(page, "키 잠금 해제");
+  await expect(
+    page.getByRole("dialog", { name: "키 잠금 해제" }),
+  ).toBeVisible();
+});
 
 async function prepareRememberedKey(page: Page) {
   const vault = await prepareVault(
     page,
     "loc-" + randomBytes(5).toString("hex"),
   );
-  await page.getByTitle("키 잠금").click();
-  await page.getByTitle("키 관리").click();
+  await page.getByTitle("키 잠금", { exact: true }).click();
+  await page.getByTitle("키 잠금 해제").click();
   await choose(page, "file.key", vault.buffer.toString());
   await saveLocation(page);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  await expect(page.getByTitle("키 잠금", { exact: true })).toBeVisible();
   return vault;
 }
 
@@ -104,7 +129,7 @@ test("a slow key location lookup allows one-time selection and still restores th
   page,
 }) => {
   await prepareRememberedKey(page);
-  await page.getByTitle("키 잠금").click();
+  await page.getByTitle("키 잠금", { exact: true }).click();
   await page.clock.install();
   await page.evaluate(() => {
     const open = indexedDB.open.bind(indexedDB);
@@ -123,7 +148,7 @@ test("a slow key location lookup allows one-time selection and still restores th
       return request;
     };
   });
-  await page.getByTitle("키 관리").click();
+  await page.getByTitle("키 잠금 해제").click();
   await expect(page.getByLabel("키 위치 확인 중")).toBeVisible();
   await page.clock.fastForward(3100);
   await expect(page.getByText("키 파일 선택", { exact: true })).toBeVisible();
@@ -133,7 +158,7 @@ test("a slow key location lookup allows one-time selection and still restores th
   await expect(page.getByLabel(remember)).toBeVisible();
   await expect(page.getByLabel(remember)).toBeChecked();
   await press(page, useSaved);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  await expect(page.getByTitle("키 잠금", { exact: true })).toBeVisible();
 });
 
 test("remember only the verified file location and ask again for the key password", async ({
@@ -150,7 +175,7 @@ test("remember only the verified file location and ask again for the key passwor
   await choose(page, "first.key", text);
   await password(page).fill(pass);
   await saveLocation(page);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  await expect(page.getByTitle("키 잠금", { exact: true })).toBeVisible();
   const { vault } = keySchema.parse(JSON.parse(text));
   const { accountId } = z
     .object({ accountId: z.string() })
@@ -173,12 +198,12 @@ test("remember only the verified file location and ask again for the key passwor
   await expect(page.getByRole("alert")).toContainText("비밀번호");
   await password(page).fill(pass);
   await press(page, useSaved);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  await expect(page.getByTitle("키 잠금", { exact: true })).toBeVisible();
 
   await expect(page.locator(".dirs")).toContainText("private-name");
   const tab = await context.newPage();
   await tab.goto(disposableOrigin());
-  await tab.getByTitle("키 관리").click();
+  await tab.getByTitle("키 잠금 해제").click();
   await password(tab).fill(pass);
   await choose(
     tab,
@@ -194,24 +219,24 @@ test("remember only the verified file location and ask again for the key passwor
   await press(tab, "키 위치 변경");
   await expect(tab.getByRole("alert")).toContainText("키를 확인할 수 없습니다");
   expect(await locations(tab)).toEqual([{ key, handle: "first.key" }]);
-  await page.getByTitle("키 잠금").click();
-  await page.getByTitle("키 관리").click();
+  await page.getByTitle("키 잠금", { exact: true }).click();
+  await page.getByTitle("키 잠금 해제").click();
   await manage(page);
   await page.getByLabel(remember).check();
   await choose(tab, "second.key", text);
   await press(tab, "키 위치 변경");
-  await expect(tab.getByTitle("키 잠금")).toBeVisible();
+  await expect(tab.getByTitle("키 잠금", { exact: true })).toBeVisible();
   expect(await locations(tab)).toEqual([{ key, handle: "second.key" }]);
   await tab.reload();
-  await tab.getByTitle("키 관리").click();
+  await tab.getByTitle("키 잠금 해제").click();
   await manage(tab);
   await expect(page.getByLabel(remember)).toBeVisible();
   await expect(page.getByLabel(remember)).toBeChecked();
   await password(page).fill(pass);
   await press(page, useSaved);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  await expect(page.getByTitle("키 잠금", { exact: true })).toBeVisible();
   await press(tab, "위치 기억 해제");
-  await expect(page.getByTitle("키 관리")).toBeVisible();
+  await expect(page.getByTitle("키 잠금 해제")).toBeVisible();
   await expect(page.locator(".dirs")).not.toContainText("private-name");
   await expect(tab.getByRole("button", { name: useSaved })).toHaveCount(0);
   expect(await locations(tab)).toEqual([]);
@@ -222,7 +247,7 @@ test("a changed key at the remembered location fails keyCheck and falls back to 
 }) => {
   const { buffer, unlock } = await prepareRememberedKey(page);
   await page.reload();
-  await page.getByTitle("키 관리").click();
+  await page.getByTitle("키 잠금 해제").click();
   await choose(
     page,
     "file.key",
@@ -240,7 +265,7 @@ test("a changed key at the remembered location fails keyCheck and falls back to 
     Reflect.deleteProperty(window, "showOpenFilePicker"),
   );
   await page.reload();
-  await page.getByTitle("키 관리").click();
+  await page.getByTitle("키 잠금 해제").click();
   await expect(page.getByLabel(remember)).toHaveCount(0);
   await unlock();
 });
@@ -256,7 +281,7 @@ test("forgetting a key location in another tab locks the vault without discardin
     mimeType: "text/plain",
     buffer: Buffer.from("original"),
   });
-  await page.getByLabel("note.txt 보호 방식").selectOption("plain");
+  await page.getByLabel("note.txt 암호화 여부").selectOption("plain");
   await press(page, "1개 업로드");
   await press(page, "note.txt");
   await press(page, "미리보기");
@@ -267,10 +292,10 @@ test("forgetting a key location in another tab locks the vault without discardin
 
   const tab = await context.newPage();
   await tab.goto(disposableOrigin());
-  await tab.getByTitle("키 관리").click();
+  await tab.getByTitle("키 잠금 해제").click();
   await manage(tab);
   await press(tab, "위치 기억 해제");
-  await expect(page.getByTitle("키 관리")).toBeVisible();
+  await expect(page.getByTitle("키 잠금 해제")).toBeVisible();
   await expect(page.getByLabel("파일 내용")).toContainText("original unsaved");
   await expect(page.locator(".filename")).toHaveText("note.txt");
   await press(page, "저장");
