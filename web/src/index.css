@@ -945,9 +945,21 @@ label.entry-button {
   width: min(92vw, 960px);
 }
 
-.preview-pending {
+.preview-pending,
+.key-pending {
   display: grid;
   place-items: center;
+}
+
+.key-pending {
+  min-height: 104px;
+}
+
+.key-pending progress {
+  animation: fade-in 120ms 120ms backwards;
+}
+
+.preview-pending {
   min-height: min(40dvh, 320px);
 }
 

@@ -76,10 +76,15 @@ function mismatched(error: unknown) {
   return error instanceof Error && error.name === "KeyMismatchError";
 }
 
-function KeyPicker({
+type PickerProps = Props & {
+  created: string;
+  password: string;
+  clear: () => void;
+};
+
+function useKeyPicker({
   account,
   data,
-  busy,
   read,
   run,
   resume,
@@ -88,7 +93,7 @@ function KeyPicker({
   clear,
   onUnlock,
   notify,
-}: Props & { created: string; password: string; clear: () => void }) {
+}: PickerProps) {
   const location = useKeyLocation(account, data.vaultId);
   const saved = data.keyCheck && location.saved;
   function open(source: File | FileSystemFileHandle | "pick") {
@@ -126,6 +131,12 @@ function KeyPicker({
       clear();
     }, true);
   }
+  return { saved, location, open, remove };
+}
+
+function KeyPicker(props: PickerProps) {
+  const { data, busy, created } = props;
+  const { saved, location, open, remove } = useKeyPicker(props);
   const picker = (
     <KeySelection
       busy={busy}
@@ -135,6 +146,12 @@ function KeyPicker({
       open={open}
     />
   );
+  if (data.keyCheck && location.pending)
+    return (
+      <div className="key-pending">
+        <progress aria-label="키 위치 확인 중" />
+      </div>
+    );
   if (!saved) return picker;
   return (
     <>
