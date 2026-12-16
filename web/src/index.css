@@ -1539,8 +1539,7 @@ label.entry-button {
   background: var(--mint);
 }
 
-.badge,
-.steps [aria-current] {
+.badge {
   background: var(--active);
   color: var(--mint);
   padding: 5px 10px;
@@ -1575,7 +1574,6 @@ label.entry-button {
 }
 
 .box .picker,
-.steps,
 summary,
 .file-tools {
   display: flex;
@@ -1674,8 +1672,7 @@ label:focus-within .picker,
 
 .drop > span,
 .location,
-details,
-.steps {
+details {
   color: var(--muted);
   font-size: 13px;
 }
