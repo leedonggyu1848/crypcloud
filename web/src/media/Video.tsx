@@ -50,7 +50,11 @@ function useStream(
       }
     }
     return () => {
-      if (video.readyState > 0)
+      // A failed first decode can pause the element before the saved seek completes.
+      if (
+        video.readyState > 0 &&
+        !(previous && video.error && video.readyState < 2)
+      )
         resume.current = {
           time: video.currentTime,
           playing: !video.paused,

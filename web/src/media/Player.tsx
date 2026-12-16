@@ -56,8 +56,8 @@ export default function Player({
   const state = usePlayback(file, initial, dash, createStream);
   const { view, problem, failed } = state;
   useEffect(() => {
-    if (failed) reportFailure(view?.error, "PLAYBACK");
-  }, [failed, view?.error]);
+    if (failed || state.fallback) reportFailure(view?.error, "PLAYBACK");
+  }, [failed, state.fallback, view?.error]);
   const quality = canSelect(state) && <Quality {...state} dash={dash} />;
   const status = (
     <div className="flex playback-info">
@@ -116,7 +116,7 @@ function usePlayback(
     () => (dash ? withDash(supportedHls, setTransport) : createStream),
     [dash, createStream],
   );
-  const original = selection === "original";
+  const { original, failed, fallback } = playbackMode(view, selection);
   const fail = useCallback((error?: PlaybackError) => {
     reportFailure(error, "PLAYBACK");
     setProblem(
@@ -156,9 +156,9 @@ function usePlayback(
     setProblem("");
     select(id);
   }
-  const failed = unavailable(view);
   return {
     view,
+    fallback,
     selection,
     choose,
     copies,
@@ -173,6 +173,7 @@ function usePlayback(
 }
 type State = ReturnType<typeof usePlayback>;
 function Quality({
+  original,
   view,
   selection,
   choose,
@@ -180,7 +181,7 @@ function Quality({
   transport,
   dash,
 }: State & { dash: boolean }) {
-  const value = view?.preference ?? selection;
+  const value = original ? "original" : (view?.preference ?? selection);
   const selected = copies.find((copy) => copy.id === value);
   return (
     <div
@@ -226,6 +227,8 @@ function canSelect({ copies, view }: State) {
 function Status(state: State) {
   const { original, originalSource, view, failed } = state;
   if (original) {
+    if (state.fallback && originalSource && !state.problem)
+      return <output>추가 화질 재생 실패 · 원본으로 전환됨</output>;
     if (originalSource && canSelect(state)) return null;
     return <output>{originalSource ? "원본" : "원본 준비 중…"}</output>;
   }
@@ -255,6 +258,12 @@ function CopyStatus({ view, failed }: Pick<State, "view" | "failed">) {
   );
 }
 
-function unavailable(view?: View) {
-  return !!view && !view.active && !view.pending;
+function playbackMode(view: View | undefined, selection: string) {
+  const unavailable = !!view && !view.active && !view.pending;
+  const fallback = unavailable && view.error?.kind === "media";
+  return {
+    original: selection === "original" || fallback,
+    failed: unavailable && !fallback,
+    fallback,
+  };
 }

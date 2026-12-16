@@ -1,3 +1,4 @@
+import { verifyFrame } from "./verifyFrame";
 import { ensureAac } from "./aac";
 import { encoded } from "./workerProgress";
 import { setupFailure, preparationStep } from "./conversionFailure";
@@ -105,6 +106,8 @@ async function verifyCut(init: Blob, data: ArrayBuffer, index: number) {
       Math.abs(packet.timestamp - (index - 1) * interval) > 0.001
     )
       throw Error("재생 구간 시간 불일치");
+    if (index === 1)
+      await during("CONVERSION_RUN", () => verifyFrame(video, packet));
   } finally {
     input.dispose();
   }
