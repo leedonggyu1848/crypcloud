@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { motion } from "motion/react";
 import {
   CircleUserRound,
   ChevronUp,
@@ -59,13 +58,6 @@ export function Sidebar(state: SidebarProps) {
                 if (expanded) collapse();
               }}
             >
-              {current && (
-                <motion.i
-                  layoutId="active-section"
-                  aria-hidden="true"
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                />
-              )}
               <Icon />
               <span>{title}</span>
             </button>

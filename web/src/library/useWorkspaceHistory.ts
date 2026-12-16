@@ -43,7 +43,7 @@ function restoreDialog(state: WorkspaceState, visit: Visit) {
   state.pick(item);
   state.edit(visit.editingId);
   if (visit.panel === "preview" && item) {
-    state.show("file");
+    state.show("preview");
     state.open(item, visit.dash);
   } else state.show(visit.panel);
 }

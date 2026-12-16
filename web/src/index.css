@@ -210,7 +210,6 @@ svg {
 .workspace {
   display: grid;
   grid-template-columns: 218px minmax(0, 1fr);
-  transition: grid-template-columns 0.18s;
   min-height: 100dvh;
 }
 
@@ -225,6 +224,7 @@ aside {
   top: 0;
   height: 100dvh;
   overflow-y: auto;
+  overflow-x: clip;
 }
 
 aside h1 {
@@ -293,8 +293,6 @@ aside nav {
 }
 
 aside nav button {
-  position: relative;
-  isolation: isolate;
   justify-content: start;
   padding: 12px;
   gap: 14px;
@@ -311,14 +309,7 @@ aside h1 button,
 
 aside nav button.active {
   color: var(--mint);
-}
-
-aside nav button i {
-  position: absolute;
-  inset: 0;
   background: var(--active);
-  border-radius: inherit;
-  z-index: -1;
 }
 
 button[aria-pressed="true"] {
@@ -927,7 +918,10 @@ label.entry-button {
   inset: 0;
   background: #030712aa;
   backdrop-filter: blur(5px);
-  animation: fade-in 150ms ease-out;
+}
+
+.veil[data-state="open"] {
+  animation: fade-in 120ms ease-out;
 }
 
 .modal {
@@ -941,8 +935,21 @@ label.entry-button {
   overscroll-behavior: contain;
   grid-template-columns: minmax(0, 1fr);
   scroll-padding-block: 68px 16px;
-  animation: enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   box-shadow: 0 24px 80px #0006;
+}
+
+.modal[data-state="open"] {
+  animation: enter 140ms ease-out;
+}
+
+.modal:has(.preview-pending) {
+  width: min(92vw, 960px);
+}
+
+.preview-pending {
+  display: grid;
+  place-items: center;
+  min-height: min(40dvh, 320px);
 }
 
 .modal:has(img) {

@@ -290,15 +290,17 @@ function PanelActions(state: DialogState) {
       {panel === "file" ? (
         <FileActions key={fileActionKey(state)} {...state} />
       ) : (
-        <Editor
-          key={JSON.stringify([
-            dir?.id,
-            dir?.revision,
-            dir?.sealedName,
-            dir?.nameState,
-          ])}
-          {...state}
-        />
+        (panel === "folder" || panel === "newFolder") && (
+          <Editor
+            key={JSON.stringify([
+              dir?.id,
+              dir?.revision,
+              dir?.sealedName,
+              dir?.nameState,
+            ])}
+            {...state}
+          />
+        )
       )}{" "}
     </>
   );

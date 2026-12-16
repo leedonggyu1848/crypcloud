@@ -77,9 +77,8 @@ function readSession(signal: AbortSignal) {
     ? navigator.locks.request("crypcloud:session", { signal }, read)
     : read();
 }
-export default function App() {
+function useSession() {
   const client = useQueryClient();
-  const { adminRoute, visited } = usePageNavigation();
   const identity = useRef("");
   const session = useQuery<Session>({
     queryKey: ["session"],
@@ -122,28 +121,39 @@ export default function App() {
     };
   }, [client]);
   useIdleLogout(session.data?.username);
+  return session;
+}
+
+export default function App() {
+  const { adminRoute, visited } = usePageNavigation();
+  const session = useSession();
+  if (session.isPending) return <Loading />;
   if (session.data?.username) {
     const admin = session.data.admin;
     return (
-      <Suspense fallback="불러오는 중…">
+      <>
         {visited && (
           <div hidden={adminRoute}>
-            <Workspace active={!adminRoute} admin={admin} logout={logout} />
+            <Suspense fallback={<Loading />}>
+              <Workspace active={!adminRoute} admin={admin} logout={logout} />
+            </Suspense>
           </div>
         )}
         {adminRoute &&
           (admin ? (
-            <Admin
-              logout={logout}
-              self={session.data.accountId}
-              returnToWorkspace={visited}
-            />
+            <Suspense fallback={<Loading />}>
+              <Admin
+                logout={logout}
+                self={session.data.accountId}
+                returnToWorkspace={visited}
+              />
+            </Suspense>
           ) : (
             <main className="login">
               <a href="/">관리 권한이 없습니다. 내 저장소로 이동</a>
             </main>
           ))}
-      </Suspense>
+      </>
     );
   }
   return (
@@ -156,6 +166,13 @@ export default function App() {
         await session.refetch();
       }}
     />
+  );
+}
+function Loading() {
+  return (
+    <main className="login">
+      <progress aria-label="불러오는 중" />
+    </main>
   );
 }
 async function logout() {

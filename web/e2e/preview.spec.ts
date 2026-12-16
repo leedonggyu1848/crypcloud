@@ -22,6 +22,26 @@ test("encrypted text preview needs no video discovery", async ({ page }) => {
   await click("note.txt");
   await click("미리보기");
   await expect(page.locator("pre")).toContainText("private text");
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const pending = page.waitForRequest("**/parts/0");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/parts/0", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goForward();
+  await pending;
+  try {
+    await expect(page.getByRole("dialog")).toHaveAccessibleName(/미리보기/);
+    await expect(page.locator(".file-summary")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator("pre")).toContainText("private text");
   expect(lookups).toBe(0);
 });
 

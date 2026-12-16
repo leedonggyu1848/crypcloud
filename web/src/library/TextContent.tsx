@@ -47,7 +47,7 @@ export function TextContent({ text, format, truncated }: TextContentProps) {
   const Source = preview === "json" ? JsonPreview : CodePreview;
   return (
     <PreviewBoundary key={resetKey} fallback={plain}>
-      <Suspense fallback={plain}>
+      <Suspense fallback={<PreviewPending />}>
         {preview === "markdown" ? (
           <MarkdownPreview text={text} truncated={truncated} />
         ) : (
@@ -55,5 +55,13 @@ export function TextContent({ text, format, truncated }: TextContentProps) {
         )}
       </Suspense>
     </PreviewBoundary>
+  );
+}
+
+export function PreviewPending() {
+  return (
+    <div className="preview-pending">
+      <progress aria-label="미리보기 준비 중" />
+    </div>
   );
 }
