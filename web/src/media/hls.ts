@@ -264,6 +264,21 @@ export function hlsStream(playback: Playback, events?: StreamEvents): Stream {
         if (data.fatal) fatal(hlsError(data, video));
       });
       track(hls);
+      // A native decoder failure can precede HLS reporting a buffer error.
+      video.addEventListener(
+        "error",
+        () => {
+          const error = video.error;
+          if (error && error.code === MediaError.MEDIA_ERR_DECODE)
+            fatal(
+              mark(
+                new PlaybackError("media", error),
+                video.seeking ? "SEEK" : "PLAYBACK",
+              ),
+            );
+        },
+        { signal: checks.signal },
+      );
       hls.attachMedia(video);
       hls.loadSource(location.origin + "/local/stream.m3u8");
     } catch (error) {

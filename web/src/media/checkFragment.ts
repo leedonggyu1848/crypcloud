@@ -1,3 +1,4 @@
+import { verifyFrame } from "./verifyFrame";
 import {
   BlobSource,
   EncodedPacketSink,
@@ -15,6 +16,7 @@ async function checkVideo(video: InputVideoTrack, start: number, end: number) {
   const sink = new EncodedPacketSink(video);
   const first = await sink.getFirstPacket({ verifyKeyPackets: true });
   requireTime(first?.type === "key" && (await video.getCodec()) === "avc");
+  if (start === 0 && first) await verifyFrame(video, first);
   let count = 0;
   for await (const packet of sink.packets()) {
     requireTime(
