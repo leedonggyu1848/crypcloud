@@ -87,6 +87,52 @@ async function register(page: Page) {
   return login;
 }
 
+async function prepareRememberedKey(page: Page) {
+  const vault = await prepareVault(
+    page,
+    "loc-" + randomBytes(5).toString("hex"),
+  );
+  await page.getByTitle("키 잠금").click();
+  await page.getByTitle("키 관리").click();
+  await choose(page, "file.key", vault.buffer.toString());
+  await saveLocation(page);
+  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  return vault;
+}
+
+test("a slow key location lookup allows one-time selection and still restores the saved key", async ({
+  page,
+}) => {
+  await prepareRememberedKey(page);
+  await page.getByTitle("키 잠금").click();
+  await page.clock.install();
+  await page.evaluate(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name, version) => {
+      const request = open(name, version);
+      if (name !== "crypcloud-key-locations") return request;
+      indexedDB.open = open;
+      request.addEventListener(
+        "success",
+        (event) => {
+          event.stopImmediatePropagation();
+          setTimeout(() => request.dispatchEvent(new Event("success")), 4000);
+        },
+        { once: true },
+      );
+      return request;
+    };
+  });
+  await page.getByTitle("키 관리").click();
+  await expect(page.getByLabel("키 위치 확인 중")).toBeVisible();
+  await page.clock.fastForward(3100);
+  await expect(page.getByText("키 파일 선택", { exact: true })).toBeVisible();
+  await expect(page.getByLabel(remember)).toBeVisible();
+  await page.clock.fastForward(1100);
+  await press(page, useSaved);
+  await expect(page.getByTitle("키 잠금")).toBeVisible();
+});
+
 test("remember only the verified file location and ask again for the key password", async ({
   page,
   context,
@@ -162,15 +208,7 @@ test("remember only the verified file location and ask again for the key passwor
 test("a changed key at the remembered location fails keyCheck and falls back to one-time selection", async ({
   page,
 }) => {
-  const { buffer, unlock } = await prepareVault(
-    page,
-    "loc-" + randomBytes(5).toString("hex"),
-  );
-  await page.getByTitle("키 잠금").click();
-  await page.getByTitle("키 관리").click();
-  await choose(page, "file.key", buffer.toString());
-  await saveLocation(page);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  const { buffer, unlock } = await prepareRememberedKey(page);
   await page.reload();
   await page.getByTitle("키 관리").click();
   await choose(
@@ -199,15 +237,7 @@ test("forgetting a key location in another tab locks the vault without discardin
   page,
   context,
 }) => {
-  const { buffer } = await prepareVault(
-    page,
-    "loc-" + randomBytes(5).toString("hex"),
-  );
-  await page.getByTitle("키 잠금").click();
-  await page.getByTitle("키 관리").click();
-  await choose(page, "file.key", buffer.toString());
-  await saveLocation(page);
-  await expect(page.getByTitle("키 잠금")).toBeVisible();
+  await prepareRememberedKey(page);
   await press(page, "업로드");
   await page.locator("input[type=file]").setInputFiles({
     name: "note.txt",

@@ -16,9 +16,9 @@ export function useKeyLocation(account: string, vault: string) {
     function refresh() {
       const current = ++version;
       setSaved(undefined);
-      // A blocked IndexedDB request must not prevent one-time file selection.
+      // Allow manual selection while a slow lookup can still resolve.
       window.clearTimeout(timeout);
-      timeout = window.setTimeout(() => setUnavailable(true), 3000);
+      timeout = window.setTimeout(() => setSaved(null), 3000);
       void loadLocation(account, vault).then(
         (value) => {
           if (current !== version) return undefined;
