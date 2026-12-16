@@ -45,9 +45,12 @@
 JSON, JSONC, JSON5, JavaScript, JSX, TypeScript, TSX, HTML, CSS, Markdown, YAML에서는 ‘Prettier’로 초안의 서식을 정리한다. [형식 등록표](../web/src/library/textFormatRegistry.ts)의 `formatter`로 파서를 선택하고 [전용 워커](../web/src/library/text/format.worker.ts)에서 필요한 플러그인만 불러온다. 문서는 브라우저 안에서 처리하며 실행 취소 한 번으로 이전 초안으로 돌아간다. 오류나 취소 시 초안을 유지한다.
 
 저장 버튼과 Ctrl/Cmd+S는 [저장 함수](../web/src/library/text/save.ts)를 호출한다. 원래 BOM, 줄바꿈(LF 또는 CRLF), 마지막 줄바꿈 유무를 복원하고 CP949로 표현할 수 없는 글자는 UTF-8 변환 동의를 받는다. 인코딩 후에도 100,000바이트를 넘길 수 없다. 편집한 파일 한 개를 기존 업로드 대기열에 넣고 게시 결과를 기다린다. 오류가 나면 대기열의 재시도 목록에 평문 사본을 남기지 않고 편집기에서 다시 시도한다. 충돌 처리 기준은 [업무 규칙](domain.md)을 따른다.
+
 ## 컨텍스트 메뉴에 동작 추가
 
 파일 목록 컨텍스트 메뉴는 [contextMenu.ts](../web/src/library/contextMenu.ts)가 기본 동작과 각 기능의 `menu.ts`를 합쳐 `order` 오름차순으로 구성한다. 기본 버튼과 메뉴가 같은 실행 경로를 쓰도록 공통 동작은 기본 기능은 [libraryActions.ts](../web/src/library/libraryActions.ts)에, 확장 기능은 각 기능 디렉터리 안의 별도 모듈(예: `features/favorite/favoriteAction.ts`)에 둔다. `actions.tsx`는 [ActionSlot](../web/src/library/ActionSlot.tsx) 슬롯 이름만 내보내야 하므로 공유 함수는 `actions.tsx` 바깥에 둔다.
+
+확인이 필요한 동작에는 [공통 확인창](../web/src/shared/decisionStore.ts)의 `confirmAction`을 사용한다. 메뉴의 `run`은 비동기 동작의 Promise를 반환할 수 있다.
 
 새 기능에서 컨텍스트 메뉴 항목을 추가하려면 기능 디렉터리에 `menu.ts`를 만들고 [menuContributor](../web/src/library/menuContract.ts)를 기본 내보내기(`export default`)로 등록한다.
 
@@ -123,7 +126,8 @@ export default menuContributor(
 
 URL에는 관리자 화면을 나타내는 `#admin`만 사용한다. `history.state`에는 임의의 방문 ID만 넣고, 폴더 경로의 ID, 선택한 ID, 검색어, 스크롤 위치는 탭 메모리에서 관리한다. 키를 잠그면 기록의 검색어를 지운다. 앞으로가기로 미리보기를 다시 열면 현재 목록에서 파일을 찾아 내용을 새로 읽는다. 새로고침하면 파일 화면은 루트에서 시작하고, 로그아웃하면 이전 세션의 기록을 복원할 수 없다. 관리 콘솔을 열면 같은 탭에서 파일 화면을 숨기고 업로드 대기열과 영상 변환 작업을 유지한다. 콘솔의 ‘내 저장소’ 또는 브라우저 뒤로가기로 돌아오면 이전 위치에서 진행 상황과 결과를 확인할 수 있다.
 
-폴더로 돌아갈 때 디렉터리를 다시 조회한다. 경로가 달라졌으면 마지막으로 일치하는 상위 폴더에서 안내하고, 이름이 암호화된 폴더에서는 잠금 해제를 요청한다. 브라우저 이동 전에 `window`의 취소 가능한 `workspace-leave` 이벤트로 편집 중인 작업을 확인한다. 화면에 종속된 작업이 진행 중이면 이동을 되돌린다. 업로드와 영상 사본 생성은 탐색 중에도 계속하며 탭을 닫을 때는 `beforeunload`로 경고한다.
+폴더로 돌아갈 때 디렉터리를 다시 조회한다. 경로가 달라졌으면 마지막으로 일치하는 상위 폴더에서 안내하고, 이름이 암호화된 폴더에서는 잠금 해제를 요청한다. 브라우저 이동 전에 `window`의 취소 가능한 `workspace-leave` 이벤트로 편집 중인 작업을 확인한다. 화면에 종속된 작업이 진행 중이면 이동을 되돌린다. 업로드와 추가 화질 생성은 탐색 중에도 계속하며 탭을 닫을 때는 `beforeunload`로 경고한다.
+
 ## 텍스트 미리보기
 
 [형식 판별](../web/src/library/textFormat.ts)은 파일명·확장자·MIME 순으로 [등록표](../web/src/library/textFormatRegistry.ts)의 표준 형식을 찾는다. 등록표는 파일 미리보기 종류, 편집기 문법, 원문과 Markdown 코드 블록에 쓰는 강조 방식을 지정한다. 편집기와 강조 워커는 [문법 로더](../web/src/library/text/grammarLoaders.ts)에서 필요한 문법을 동적으로 가져온다. CSV·TSV·로그는 [전용 강조 함수](../web/src/library/highlightCustom.ts)를 사용한다. 줄 번호는 CSS로 표시해 복사에서 제외한다.
