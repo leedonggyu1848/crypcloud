@@ -1,5 +1,5 @@
 import { answer } from "../shared/decisionStore";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   Visits,
   knownTrail,
@@ -67,13 +67,16 @@ function restore(
   restoreDialog(state, visit);
 }
 
-function canLeave(state: WorkspaceState) {
+function canLeave(state: WorkspaceState, signal: AbortSignal) {
   answer(null);
   if (state.busy) {
     state.notify("진행 중인 작업이 끝난 후 이동하세요.");
     return false;
   }
-  return mayLeave();
+  const decision = mayLeave();
+  if (typeof decision !== "boolean")
+    signal.addEventListener("abort", () => answer(null), { once: true });
+  return decision;
 }
 
 export function useWorkspaceHistory(
@@ -84,6 +87,14 @@ export function useWorkspaceHistory(
   const [visits] = useState(() => new Visits());
   const pending = useRef<Visit | undefined>(undefined);
   const opened = useRef(state.opened);
+  const restoreLatest = useEffectEvent((visit: Visit, id: unknown) => {
+    const here = snapshot(state, settings);
+    restore(state, settings, visit, here);
+    state.setMenu(visit.menu);
+    pending.current = visit;
+    if (visit.folder && !sameLocation(here, visit))
+      void checkFolder(state, visit, id, visits);
+  });
   useLayoutEffect(() => {
     if (!active) return undefined;
     const original = history.scrollRestoration;
@@ -106,14 +117,12 @@ export function useWorkspaceHistory(
     const pop = (event: PopStateEvent) => void navigate(event);
     async function navigate(event: PopStateEvent) {
       const data: unknown = event.state;
-      if (!data || typeof data !== "object" || !("view" in data)) return;
-      const visit = await visits.pop(data.view, () => canLeave(state));
-      if (!visit) return;
-      restore(state, settings, visit, here);
-      state.setMenu(visit.menu);
-      pending.current = visit;
-      if (visit.folder && !sameLocation(here, visit))
-        void checkFolder(state, visit, data.view, visits);
+      if (!data || typeof data !== "object" || !("view" in data))
+        return visits.cancelDecision();
+      const visit = await visits.pop(data.view, (signal) =>
+        canLeave(state, signal),
+      );
+      if (visit) restoreLatest(visit, data.view);
     }
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);

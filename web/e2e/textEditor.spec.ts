@@ -154,6 +154,18 @@ test("discarding across several history entries asks once and clears the draft w
   await uploadAndPreview(page, "note.txt", "text/plain", "start");
   await edit(page);
   await expectUnloadWarning(page, true);
+  await page.goBack();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/library",
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("copy-job-finished")),
+  );
+  await refreshed;
+  await page.goForward();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(page.getByLabel("파일 내용")).toContainText("edited-start");
   await page.evaluate(() => history.go(-2));
   await decide(page);
   await expect(page.getByRole("alertdialog")).toBeHidden();

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Visits, knownTrail, resolveTrail, type Visit } from "./navigation";
 import { allFiles, trashSection } from "./sections";
 import { id, child, data } from "./libraryFixture";
@@ -28,7 +28,6 @@ function setup() {
   return { ids, visits, go };
 }
 describe("workspace history", () => {
-  beforeEach(() => vi.restoreAllMocks());
   it("keeps one entry per location and one per live search", async () => {
     const { ids, visits } = setup();
     visits.record(subfolder);
@@ -88,6 +87,9 @@ describe("workspace history", () => {
     visits.record(subfolder);
     expect(await visits.pop(ids[1], allow)).toEqual(list);
   });
+});
+
+describe("pending workspace navigation", () => {
   it("reverses a blocked back without losing forward history", async () => {
     const { ids, visits, go } = setup();
     visits.record(subfolder);
@@ -96,6 +98,35 @@ describe("workspace history", () => {
     expect(await visits.pop(ids[1], allow)).toBeUndefined();
     expect(await visits.pop(ids[0], allow)).toEqual(list);
     expect(await visits.pop(ids[1], allow)).toEqual(subfolder);
+  });
+  it("keeps the original entries and scroll while a leave decision is pending", async () => {
+    const { ids, visits, go } = setup();
+    const draft = { ...subfolder, panel: "preview" as const, scroll: 240 };
+    visits.record(draft);
+    const target = visits.pop(ids[0], async () => {
+      await Promise.resolve();
+      return true;
+    });
+    visits.scroll(0);
+    visits.record({ ...draft, multi: true });
+    visits.record(list);
+    expect(ids).toHaveLength(2);
+    expect(go).not.toHaveBeenCalled();
+    expect(await target).toEqual(list);
+    expect(await visits.pop(ids[1], allow)).toMatchObject({
+      panel: "preview",
+      multi: false,
+      scroll: 240,
+    });
+  });
+  it("ignores an outdated decision when the browser already returned to the draft", async () => {
+    const { ids, visits, go } = setup();
+    visits.record(subfolder);
+    const pending = visits.pop(ids[0], async () => true);
+    await visits.pop(ids[1], allow);
+    expect(await pending).toBeUndefined();
+    expect(go).not.toHaveBeenCalled();
+    expect(await visits.pop(ids[0], allow)).toEqual(list);
   });
 });
 it("stops at the last valid ancestor on deletion or move and detects locks", () => {

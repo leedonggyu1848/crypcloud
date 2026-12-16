@@ -37,6 +37,7 @@ export class Visits {
   private entries: Entry[] = [];
   private at = -1;
   private closing?: { index: number; visit: Visit };
+  private deciding?: AbortController;
   private get current() {
     return this.entries[this.at];
   }
@@ -54,9 +55,12 @@ export class Visits {
     }
   }
   scroll(top: number) {
-    if (this.current && !this.closing) this.current.visit.scroll = top;
+    if (this.current && !this.closing && !this.deciding)
+      this.current.visit.scroll = top;
   }
   record(visit: Visit) {
+    // The browser has moved but the workspace still shows the prior visit.
+    if (this.deciding) return;
     if (this.closing) {
       this.closing.visit = visit;
       return;
@@ -103,13 +107,17 @@ export class Visits {
     if (active) this.add(active);
     return undefined;
   }
+  cancelDecision() {
+    this.deciding?.abort();
+    this.deciding = undefined;
+  }
   async pop(
     id: unknown,
-    mayLeave: () => boolean | Promise<boolean>,
+    mayLeave: (signal: AbortSignal) => boolean | Promise<boolean>,
   ): Promise<Visit | undefined> {
+    this.cancelDecision();
     const index = this.entries.findIndex((entry) => entry.id === id);
     if (index < 0) return this.restart();
-    if (index === this.at) return undefined;
     const pending = this.closing;
     this.closing = undefined;
     if (index === pending?.index) {
@@ -117,15 +125,26 @@ export class Visits {
       this.record(pending.visit);
       return undefined;
     }
-    const allowed = await mayLeave();
-    // Another traversal can supersede the one awaiting a decision.
-    if (history.state && history.state.view !== id) return undefined;
-    if (!allowed) {
-      history.go(this.at - index);
-      return undefined;
+    if (index === this.at) return undefined;
+    const decision = new AbortController();
+    this.deciding = decision;
+    try {
+      const allowed = await mayLeave(decision.signal);
+      if (
+        decision.signal.aborted ||
+        (history.state && history.state.view !== id)
+      )
+        return undefined;
+      if (!allowed) {
+        this.closing = { index: this.at, visit: this.current!.visit };
+        history.go(this.at - index);
+        return undefined;
+      }
+      this.at = index;
+      return this.current!.visit;
+    } finally {
+      if (this.deciding === decision) this.deciding = undefined;
     }
-    this.at = index;
-    return this.current!.visit;
   }
 }
 
