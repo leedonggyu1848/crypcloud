@@ -12,13 +12,11 @@ export function useKeyLocation(account: string, vault: string) {
   useEffect(() => {
     if (!supported) return undefined;
     let version = 0;
-    let timeout: number;
+    // Only the initial lookup can delay manual selection. Keep the last
+    // result visible when another tab changes the remembered location.
+    const timeout = window.setTimeout(() => setSaved(null), 3000);
     function refresh() {
       const current = ++version;
-      setSaved(undefined);
-      // Allow manual selection while a slow lookup can still resolve.
-      window.clearTimeout(timeout);
-      timeout = window.setTimeout(() => setSaved(null), 3000);
       void loadLocation(account, vault).then(
         (value) => {
           if (current !== version) return undefined;
@@ -27,7 +25,9 @@ export function useKeyLocation(account: string, vault: string) {
           return undefined;
         },
         () => {
-          if (current === version) setUnavailable(true);
+          if (current !== version) return;
+          setSaved(null);
+          setUnavailable(true);
         },
       );
     }

@@ -137,21 +137,28 @@ function useKeyPicker({
 function KeyPicker(props: PickerProps) {
   const { data, busy, created } = props;
   const { saved, location, open, remove } = useKeyPicker(props);
-  const picker = (
-    <KeySelection
-      busy={busy}
-      created={!!created}
-      saved={!!saved}
-      supported={location.supported}
-      open={open}
-    />
-  );
+  const [rememberFile, setRememberFile] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   if (data.keyCheck && location.pending)
     return (
       <div className="key-pending">
         <progress aria-label="키 위치 확인 중" />
       </div>
     );
+  const picker = (
+    <KeySelection
+      busy={busy}
+      created={!!created}
+      saved={!!saved}
+      supported={location.supported}
+      rememberFile={location.supported && rememberFile}
+      onRemember={(checked) => {
+        setRememberFile(checked);
+        if (checked) setExpanded(true);
+      }}
+      open={open}
+    />
+  );
   if (!saved) return picker;
   return (
     <>
@@ -159,7 +166,11 @@ function KeyPicker(props: PickerProps) {
         <FileKey />
         기억한 키 파일 열기
       </button>
-      <details className="more">
+      <details
+        className="more"
+        open={expanded}
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
         <summary>
           다른 키 및 위치 관리 <ChevronDown />
         </summary>
@@ -177,15 +188,18 @@ function KeySelection({
   created,
   saved,
   supported,
+  rememberFile,
+  onRemember,
   open,
 }: {
   busy: boolean;
   created: boolean;
   saved: boolean;
   supported: boolean;
+  rememberFile: boolean;
+  onRemember: (checked: boolean) => void;
   open: (file: File | "pick") => void;
 }) {
-  const [rememberFile, setRememberFile] = useState(false);
   return (
     <>
       {supported && (
@@ -194,7 +208,7 @@ function KeySelection({
             type="checkbox"
             disabled={busy}
             checked={rememberFile}
-            onChange={(event) => setRememberFile(event.target.checked)}
+            onChange={(event) => onRemember(event.target.checked)}
           />
           이 브라우저에 키 위치 기억
         </label>

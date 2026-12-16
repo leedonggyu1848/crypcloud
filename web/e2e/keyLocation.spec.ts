@@ -127,8 +127,11 @@ test("a slow key location lookup allows one-time selection and still restores th
   await expect(page.getByLabel("키 위치 확인 중")).toBeVisible();
   await page.clock.fastForward(3100);
   await expect(page.getByText("키 파일 선택", { exact: true })).toBeVisible();
-  await expect(page.getByLabel(remember)).toBeVisible();
+  await page.getByLabel(remember).check();
   await page.clock.fastForward(1100);
+  await expect(page.getByRole("button", { name: useSaved })).toBeVisible();
+  await expect(page.getByLabel(remember)).toBeVisible();
+  await expect(page.getByLabel(remember)).toBeChecked();
   await press(page, useSaved);
   await expect(page.getByTitle("키 잠금")).toBeVisible();
 });
@@ -191,6 +194,10 @@ test("remember only the verified file location and ask again for the key passwor
   await press(tab, "키 위치 변경");
   await expect(tab.getByRole("alert")).toContainText("키를 확인할 수 없습니다");
   expect(await locations(tab)).toEqual([{ key, handle: "first.key" }]);
+  await page.getByTitle("키 잠금").click();
+  await page.getByTitle("키 관리").click();
+  await manage(page);
+  await page.getByLabel(remember).check();
   await choose(tab, "second.key", text);
   await press(tab, "키 위치 변경");
   await expect(tab.getByTitle("키 잠금")).toBeVisible();
@@ -198,6 +205,11 @@ test("remember only the verified file location and ask again for the key passwor
   await tab.reload();
   await tab.getByTitle("키 관리").click();
   await manage(tab);
+  await expect(page.getByLabel(remember)).toBeVisible();
+  await expect(page.getByLabel(remember)).toBeChecked();
+  await password(page).fill(pass);
+  await press(page, useSaved);
+  await expect(page.getByTitle("키 잠금")).toBeVisible();
   await press(tab, "위치 기억 해제");
   await expect(page.getByTitle("키 관리")).toBeVisible();
   await expect(page.locator(".dirs")).not.toContainText("private-name");
