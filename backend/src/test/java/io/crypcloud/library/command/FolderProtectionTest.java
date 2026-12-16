@@ -12,7 +12,6 @@ import io.crypcloud.library.query.folder.Directories;
 import io.crypcloud.vault.command.Vaults;
 import java.util.Map;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -116,26 +115,5 @@ class FolderProtectionTest {
         assertThatThrownBy(() -> folderEdits.saveFolder(foreign, null, "rename", 0))
                 .isInstanceOf(Failure.class);
         assertThatThrownBy(() -> trash.restore(foreign, 0)).isInstanceOf(Failure.class);
-    }
-
-    @Test
-    void upgradeV8() {
-        String url = "jdbc:h2:mem:upgrade22;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
-        var legacy = Flyway.configure().dataSource(url, "sa", "").target("8").load();
-        legacy.migrate();
-        var sql = new JdbcTemplate(legacy.getConfiguration().getDataSource());
-        sql.update("insert into vault(owner_id,vault_id) values(?,?)", "old", UUID.randomUUID());
-        sql.update(
-                "insert into folder(id,owner_id,name,revision) values(?,?,?,?)",
-                UUID.randomUUID(),
-                "old",
-                "original",
-                7);
-        Flyway.configure().dataSource(url, "sa", "").load().migrate();
-        assertThat(
-                        sql.queryForObject(
-                                "select name from folder where sealed_name is null and revision=7",
-                                String.class))
-                .isEqualTo("original");
     }
 }

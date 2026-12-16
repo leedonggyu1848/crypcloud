@@ -45,10 +45,7 @@ export async function verifyResumedUpload(
   });
   await click("1개 업로드");
   await expect(page.getByRole("alert")).toBeVisible();
-  const resumeHint = process.env.E2E_CAPTURE
-    ? "이어서 올릴 수 있습니다"
-    : "이어서 전송됩니다";
-  await expect(page.getByText(resumeHint)).toBeVisible();
+  await expect(page.getByText("이어서 전송됩니다")).toBeVisible();
   await page.unroute("**/parts/1");
   await page.reload();
   await page.click('[title="키 관리"]');
@@ -61,8 +58,7 @@ export async function verifyResumedUpload(
     { name: "picture.png", mimeType: "image/png", buffer: picture },
   ]);
   await page.locator("select").last().selectOption("plain");
-  if (process.env.E2E_CAPTURE) await click("2개 업로드");
-  else await verifyConsoleUpload(page, click);
+  await verifyConsoleUpload(page, click);
   await page.click('[title="격자 보기"]');
   await expect(page.locator(".tile img")).toHaveCount(1);
   expect(firstParts).toBe(2);

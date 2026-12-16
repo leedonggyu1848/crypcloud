@@ -99,21 +99,6 @@ H.264 설정에서 하드웨어 가속 우선 옵션을 지원하면 이를 요�
 
 [전환 정책](../web/src/media/adaptive.ts)은 낮은 단계에서 시작한다. 검증된 네트워크 전송 표본만 반영하고 캐시, 취소, 탐색 전 요청은 제외한다. 남은 버퍼가 4초 이하면 최저 단계로 내린다. 버퍼가 12초 이상이고 측정 전송률의 80%로 다음 단계가 가능한 상태가 세 번 연속 관찰되면 한 단계 올린다. 수동 선택 중에는 자동 조절을 멈춘다.
 
-## 재현과 한계
+## 검증
 
-저장소 루트에서 웹과 JAR을 빌드하고 백엔드 테스트로 H2 의존성을 준비한다. FFmpeg의 libx264와 AAC, Chrome 및 해당 Playwright 브라우저가 필요하다.
-
-```sh
-(cd web && node scripts/check-fallback.mjs)
-(cd web && node scripts/check-adaptive.mjs)
-(cd web && node scripts/check-dash.mjs)
-MEDIA_PROFILES=chrome,webkit scripts/media-check.sh > /tmp/crypcloud-media.jsonl
-```
-
-[FFmpeg 동기화 검사](../web/scripts/check-fallback.mjs)는 15분짜리 160×90 H.264/AAC 44.1kHz 영상을 만든다. 4초마다 조각 경계 200ms 뒤에 흰 화면과 880Hz 소리를 넣는다. Chrome에서 저장 원본의 범위 읽기를 모의하고 단일 스레드 FFmpeg.wasm으로 변환한다. 테스트용 FFmpeg로 결과를 다시 디코딩해 총 27,000프레임, 오디오 길이와 225개 신호의 차이가 한 프레임 미만인지 확인한다. 예상 출력은 806 MiB 이상이지만 검은 배경이 대부분이라 실제 데이터는 작다. 이 검사는 장시간 싱크와 예상치 제한 해제를 확인하며 고해상도 메모리 부하 측정에는 사용할 수 없다.
-
-2026-12-13 macOS 측정에서 새 H.264/AAC 일반·암호화 사본은 Chrome과 WebKit 및 두 모바일 프로필에서 HLS 재생과 앞뒤 탐색에 성공했다. 메모리 저장은 128 MiB까지 해시가 일치했고 한 바이트 초과 시 차단됐다. 당시 측정에는 이후의 DASH 변경이 포함되지 않았다.
-
-[원본 회귀 테스트](../web/e2e/original.spec.ts)는 격리된 로컬 서버에서 128 MiB를 넘는 일반·암호화 영상의 탐색과 사본 전환, 업로드 설정 및 사본 관리를 확인한다.
-
-[기기별 검증 절차와 측정 기록](device-validation.md)을 참고한다. 실제 iPhone과 Android에서는 소리, 탐색, 화면 잠금 후 복귀, 대용량 다운로드 및 원본 해시를 기기별로 확인해야 한다. 데스크톱 모바일 프로필 결과만으로는 기기별 저장 한도를 알 수 없다.
+[업로드와 영상 재생 검증](media-validation.md)에서 변환 성능 측정, 브라우저별 재생 검사와 실기기 검증 절차를 확인한다.

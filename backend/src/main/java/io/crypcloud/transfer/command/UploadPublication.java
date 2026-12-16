@@ -97,7 +97,7 @@ class UploadPublication {
     private boolean publishOriginal(Original o, String manifest, String encryptedName) {
         if (o.mode() == Mode.ENCRYPTED) validateEncrypted(o, manifest, encryptedName);
         if (o.mode() != Mode.ENCRYPTED || encryptedName == null) {
-            // V8 uploads may already have a sealed name from begin.
+            // The upload may already have a sealed name from begin.
             require(encryptedName == null && !o.name().isBlank());
         }
         var name = encryptedName == null ? o.name() : encryptedName;
