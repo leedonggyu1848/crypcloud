@@ -12,6 +12,7 @@ public final class ContentRules {
 
     public static final Duration RETENTION = Duration.ofDays(1);
     public static final int CHUNK = 4 * 1024 * 1024;
+    public static final int THUMBNAIL_INDEX = -1;
     public static final int MAX_THUMBNAIL_BYTES = 512 * 1024;
     public static final int MAX_MANIFEST_LENGTH = 512 * 1024;
 
