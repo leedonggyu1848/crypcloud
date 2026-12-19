@@ -7,16 +7,13 @@ import {
   type Input,
   type InputVideoTrack,
 } from "mediabunny";
-import { keyframeIntervalUs } from "./renditions";
-const interval = keyframeIntervalUs / 1_000_000;
-const fps = 30;
-const framesPerSegment = fps * interval;
+import { frameRate, framesPerSegment, segmentSeconds } from "./renditions";
 
 function sameTime(actual: number, expected: number) {
   return Math.abs(actual - expected) <= 0.000001;
 }
 
-// Copy only a complete 30 fps timeline. An average frame rate alone can
+// Copy only a complete constant frame rate timeline. An average frame rate alone can
 // hide variable timestamps or a missing access point in the middle.
 export async function matchesProfile(
   packets: AsyncIterable<{
@@ -37,15 +34,15 @@ export async function matchesProfile(
     // subsequent cuts off the shared timeline.
     if (
       bytes * 8 > bitrate * duration ||
-      !sameTime(packet.timestamp, frames / fps) ||
-      !sameTime(packet.duration, 1 / fps) ||
+      !sameTime(packet.timestamp, frames / frameRate) ||
+      !sameTime(packet.duration, 1 / frameRate) ||
       (offset === 0 && packet.type !== "key") ||
       (offset === framesPerSegment - 1 && packet.type === "key")
     )
       return false;
     frames++;
   }
-  return frames > 0 && sameTime(frames / fps, duration);
+  return frames > 0 && sameTime(frames / frameRate, duration);
 }
 
 // Baseline, Main and High fit the 8-bit 4:2:0 playback target. Reject
@@ -120,8 +117,8 @@ export async function videoOptions(
         height: targetHeight,
         fit: "contain",
         allowTransformationMetadata: false,
-        frameRate: fps,
-        keyFrameInterval: interval,
+        frameRate,
+        keyFrameInterval: segmentSeconds,
         bitrate: profile.bitrate,
       };
 }
@@ -148,7 +145,7 @@ export async function acceleration(
     width,
     height,
     bitrate,
-    frameRate: fps,
+    frameRate,
     hardwareAcceleration,
   }).catch(() => false);
   return supported ? hardwareAcceleration : undefined;

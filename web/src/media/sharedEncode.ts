@@ -15,7 +15,7 @@ import {
   type Profile,
   type Save,
 } from "./transcode";
-import { keyframeIntervalUs } from "./renditions";
+import { frameRate, segmentSeconds } from "./renditions";
 import type { VideoInput } from "./videoInput";
 
 async function encoder(
@@ -51,10 +51,10 @@ async function encoder(
     hardwareAcceleration: software
       ? "prefer-software"
       : await acceleration(size.width, size.height, profile.bitrate),
-    keyFrameInterval: keyframeIntervalUs / 1_000_000,
+    keyFrameInterval: segmentSeconds,
     transform: nativeScale
-      ? { frameRate: 30 }
-      : { ...size, fit: "contain", frameRate: 30 },
+      ? { frameRate }
+      : { ...size, fit: "contain", frameRate },
     onEncoderConfig(config) {
       if (nativeScale)
         Object.assign(config, size, {
@@ -105,7 +105,7 @@ export async function sharedEncode(
       profiles.map(async (profile, i) => {
         const output = fragmentedOutput(saves[i]!, durations.length);
         const video = await encoder(width, height, upright, profile, software);
-        output.addVideoTrack(video, { frameRate: 30 });
+        output.addVideoTrack(video, { frameRate });
         const sound = audio ? new EncodedAudioPacketSource("aac") : undefined;
         if (sound) output.addAudioTrack(sound);
         await output.start();

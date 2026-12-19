@@ -1,8 +1,9 @@
+import { standardProfile } from "./renditions";
 import { sharedEncode } from "./sharedEncode";
 import { during, stepOf } from "../api/failureStep";
 import { readBytes, type VideoInput, type StoredInput } from "./videoInput";
 import { openRemux } from "./mp4";
-import { inspect, transcode, standard, type Profile } from "./transcode";
+import { inspect, transcode, type Profile } from "./transcode";
 import { expose, transfer, releaseProxy } from "comlink";
 const lifetime = new AbortController().signal;
 function open(file: VideoInput) {
@@ -39,7 +40,7 @@ const worker = {
       try {
         await open(file);
       } catch {
-        return inspect(file, standard);
+        return inspect(file, standardProfile);
       }
     }
     return result;

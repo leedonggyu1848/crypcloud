@@ -12,7 +12,7 @@ import { inWorker } from "./segmentWorker";
 import { proxy, type Remote } from "comlink";
 
 import { copyHeight, qualityHeights } from "../shared/playbackQuality";
-import type { Quality } from "./renditions";
+import { segmentSeconds, type Quality } from "./renditions";
 import type { VideoPlan, Save } from "./transcode";
 export {
   inspectVideo,
@@ -192,7 +192,7 @@ async function writeCopy(
           (index) => {
             uploaded = (index + 1) / count;
             monitor?.upload(uploaded);
-            if (profile) advance(index * 4);
+            if (profile) advance(index * segmentSeconds);
             else progress(uploaded);
           },
           (index) => monitor?.encrypt((index + 1) / count),
