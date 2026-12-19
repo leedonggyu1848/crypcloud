@@ -15,6 +15,7 @@ import io.crypcloud.vault.StorageBytes;
 import io.crypcloud.vault.command.Vaults;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +55,7 @@ class PartWriter {
             require(old.get().digest().equals(sha));
             return false;
         }
-        if (index == -1) {
+        if (index == ContentRules.THUMBNAIL_INDEX) {
             vaults.reserve(new StorageBytes(length));
             o.attachThumbnail(length);
             events.collect(
@@ -84,20 +85,18 @@ class PartWriter {
                             source.sizeBytes() - (long) index * ContentRules.CHUNK);
             require(data.length == size + (source.mode() == Mode.ENCRYPTED ? 16 : 0));
         }
-        require(ContentRules.digest(data).equals(sha));
-        staging.write(
+        write(
                 data,
-                object ->
-                        Boolean.TRUE.equals(
-                                tx.execute(
-                                        status -> {
-                                            if (source.sourceId() != null) vaults.lock();
-                                            var o = reader.locked(id);
-                                            require(o.openAt(Instant.now()));
-                                            if (o.sourceId() != null) reader.active(o.sourceId());
-                                            o.renew(Instant.now());
-                                            return attach(o, index, data.length, sha, object);
-                                        })));
+                sha,
+                index,
+                () -> {
+                    if (source.sourceId() != null) vaults.lock();
+                    var original = reader.locked(id);
+                    require(original.openAt(Instant.now()));
+                    if (original.sourceId() != null) reader.active(original.sourceId());
+                    original.renew(Instant.now());
+                    return original;
+                });
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -109,20 +108,29 @@ class PartWriter {
                         && data.length <= ContentRules.MAX_THUMBNAIL_BYTES);
         var header = java.nio.ByteBuffer.wrap(data);
         require(header.getInt(0) == 0x52494646 && header.getInt(8) == 0x57454250); // RIFF ... WEBP
+        write(
+                data,
+                sha,
+                ContentRules.THUMBNAIL_INDEX,
+                () -> {
+                    vaults.lock();
+                    return reader.active(id);
+                });
+    }
+
+    private void write(byte[] data, String sha, int index, Supplier<Original> lockOriginal) {
         require(ContentRules.digest(data).equals(sha));
         staging.write(
                 data,
                 object ->
                         Boolean.TRUE.equals(
                                 tx.execute(
-                                        status -> {
-                                            vaults.lock();
-                                            return attach(
-                                                    reader.active(id),
-                                                    -1,
-                                                    data.length,
-                                                    sha,
-                                                    object);
-                                        })));
+                                        status ->
+                                                attach(
+                                                        lockOriginal.get(),
+                                                        index,
+                                                        data.length,
+                                                        sha,
+                                                        object))));
     }
 }

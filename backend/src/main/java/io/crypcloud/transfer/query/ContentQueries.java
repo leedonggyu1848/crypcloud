@@ -66,7 +66,7 @@ class ContentQueries {
                         .fetchOptional()
                         .orElseThrow(Failure::missing);
         if (index < 0
-                && (index != -1
+                && (index != ContentRules.THUMBNAIL_INDEX
                         || !ContentRules.allowsThumbnail(
                                 row.get(o.SOURCE_ID),
                                 Mode.valueOf(row.get(o.MODE)),

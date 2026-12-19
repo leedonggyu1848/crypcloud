@@ -1,5 +1,6 @@
 package io.crypcloud.transfer.query;
 
+import io.crypcloud.transfer.domain.ContentRules;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -40,6 +41,6 @@ class ContentQueryController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.parseMediaType("image/webp"))
-                .body(reader.read(id, -1));
+                .body(reader.read(id, ContentRules.THUMBNAIL_INDEX));
     }
 }
