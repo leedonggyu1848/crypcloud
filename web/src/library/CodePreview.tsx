@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useHighlightedLines } from "./useHighlightedLines";
+import { CodeTokens } from "./CodeTokens";
+import { useState, type ReactNode } from "react";
 import { WrapText } from "lucide-react";
-import {
-  splitPlainLines,
-  type HighlightedLine,
-  type HighlightResult,
-} from "./highlightCustom";
-import { highlightAsync } from "./highlightClient";
+import type { HighlightedLine } from "./highlightCustom";
 import "./textPreview.css";
 
 export type CodePreviewProps = {
@@ -13,11 +10,6 @@ export type CodePreviewProps = {
   format: string;
   tools?: ReactNode;
   jump?: { line: number };
-};
-
-type RenderState = {
-  key: string;
-  result: HighlightResult;
 };
 
 // Byte limits alone still allow 100,000 line breaks or one token per byte.
@@ -83,19 +75,7 @@ function CodeLines({
           data-line={offset + index + 1}
           key={offset + index}
         >
-          {tokens.length > 0 ? (
-            tokens.map((token, tokenIndex) =>
-              token.cls ? (
-                <span className={token.cls} key={tokenIndex}>
-                  {token.text}
-                </span>
-              ) : (
-                token.text
-              ),
-            )
-          ) : (
-            <br />
-          )}
+          <CodeTokens tokens={tokens} />
         </span>
       ))}
     </code>
@@ -118,27 +98,6 @@ function usePage(text: string, jump: CodePreviewProps["jump"]) {
   };
 }
 
-function useLines(text: string, format: string) {
-  const requestKey = `${format}\0${text}`;
-  const fallbackLines = useMemo(() => splitPlainLines(text), [text]);
-  const [rendered, setRendered] = useState<RenderState | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void highlightAsync(text, format).then((result) => {
-      if (!cancelled) setRendered({ key: requestKey, result });
-      return result;
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [text, format, requestKey]);
-
-  const active = rendered?.key === requestKey ? rendered.result : null;
-  const lines = active?.lines ?? fallbackLines;
-  return { lines, fallbackLines };
-}
-
 export default function CodePreview({
   text,
   format,
@@ -148,7 +107,7 @@ export default function CodePreview({
   const { offset, go } = usePage(text, jump);
 
   const [wrap, setWrap] = useState(false);
-  const { lines, fallbackLines } = useLines(text, format);
+  const { lines, fallbackLines } = useHighlightedLines(text, format);
   const digits = String(lines.length).length;
   const page = lines.slice(offset, offset + pageSize);
   const dense =
