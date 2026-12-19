@@ -17,6 +17,22 @@ export type CopyJob = {
   retry?: () => void;
 };
 
+const finishedEvent = "copy-job-finished";
+
+export function onCopyFinished(refresh: () => void, version?: string) {
+  function handle(event: Event) {
+    if (
+      version !== undefined &&
+      event instanceof CustomEvent &&
+      event.detail !== version
+    )
+      return;
+    refresh();
+  }
+  window.addEventListener(finishedEvent, handle);
+  return () => window.removeEventListener(finishedEvent, handle);
+}
+
 const controllers = new Map<string, AbortController>();
 export const useCopyJobs = create<{ jobs: CopyJob[] }>(() => ({ jobs: [] }));
 
@@ -66,18 +82,16 @@ export function startCopyJob(
         (activities) => update(id, { activities }),
       );
       controller.signal.throwIfAborted();
+      const complete = completed.length === heights.length;
       update(id, {
         completed,
         retry:
-          retry && completed.length !== heights.length
+          retry && !complete
             ? () => retry(heights.filter((h) => !completed.includes(h)))
             : undefined,
         progress: 1,
-        state: completed.length === heights.length ? "done" : "failed",
-        error:
-          completed.length === heights.length
-            ? undefined
-            : "일부 화질을 생성하지 못했습니다.",
+        state: complete ? "done" : "failed",
+        error: complete ? undefined : "일부 화질을 생성하지 못했습니다.",
       });
     } catch (error) {
       recordError(id, controller, error);
@@ -85,7 +99,7 @@ export function startCopyJob(
       controllers.delete(id);
       if (useCopyJobs.getState().jobs.some((job) => job.id === id))
         window.dispatchEvent(
-          new CustomEvent("copy-job-finished", { detail: item.version }),
+          new CustomEvent(finishedEvent, { detail: item.version }),
         );
     }
   })();
