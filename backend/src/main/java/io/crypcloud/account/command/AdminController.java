@@ -20,26 +20,12 @@ class AdminController {
         this.admin = admin;
     }
 
-    private Row response(Administration.AccountState state) {
-        return new Row(
-                state.id(),
-                state.loginId(),
-                state.status(),
-                state.createdAt(),
-                state.lastLoginAt(),
-                state.revision(),
-                state.used(),
-                state.capacity(),
-                state.quota(),
-                0);
-    }
-
     @PatchMapping("/accounts/{id}")
     Row updateAccount(
             @AuthenticationPrincipal Identity actor,
             @PathVariable UUID id,
             @RequestBody Administration.Change change) {
-        return response(admin.change(actor, id, change, Administration.Action.UPDATE));
+        return admin.change(actor, id, change, Administration.Action.UPDATE);
     }
 
     @PostMapping("/accounts/{id}/revoke-sessions")
@@ -47,6 +33,6 @@ class AdminController {
             @AuthenticationPrincipal Identity actor,
             @PathVariable UUID id,
             @RequestBody Administration.Change change) {
-        return response(admin.change(actor, id, change, Administration.Action.REVOKE));
+        return admin.change(actor, id, change, Administration.Action.REVOKE);
     }
 }
