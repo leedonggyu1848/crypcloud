@@ -42,7 +42,12 @@ export DATABASE_URL="jdbc:postgresql://127.0.0.1:$db_port/$db_name?currentSchema
 export ADMIN_PASSWORD
 ADMIN_PASSWORD=$(openssl rand -hex 24)
 # All browser fixtures create accounts from the same loopback address.
-export WEB_DIAGNOSTICS=true SIGNUP_ENABLED=true AUTH_SOURCE_LIMIT=80
+export WEB_DIAGNOSTICS=true SIGNUP_ENABLED=true
+if [[ $suite == all ]]; then
+  export AUTH_SOURCE_LIMIT=160
+else
+  export AUTH_SOURCE_LIMIT=80
+fi
 export SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18084 COOKIE_SECURE=false API_DOCS=true
 export STORAGE=local DATA_DIR="$work/data" E2E_VIDEO="$work/video.mp4"
 export API_ORIGIN="http://$SERVER_ADDRESS:$SERVER_PORT"
