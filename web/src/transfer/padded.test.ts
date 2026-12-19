@@ -54,14 +54,13 @@ async function roundTrip(size: number) {
   const mime = "image/png";
   const input = new Uint8Array(size).fill(71);
   const name = "이미지.png";
-  await upload(
-    new File([input], name, { type: mime }),
-    undefined,
-    true,
+  await upload({
+    file: new File([input], name, { type: mime }),
+    secure: true,
     signal,
-    vi.fn(),
-    vault,
-  );
+    progress: vi.fn(),
+    vaultId: vault,
+  });
   const { manifest, encryptedName } = vi.mocked(commit).mock.calls[0]![1];
   expect(await worker.openDisplay(id, 1, encryptedName!)).toBe(name);
   const item = {
@@ -186,7 +185,8 @@ test("retry reuses ciphertext, resuming a failed part changes its salt", async (
   });
   const file = new File([new Uint8Array(CHUNK + 1)], "resume");
   const encrypt = vi.spyOn(worker, "part");
-  const send = () => upload(file, undefined, true, signal, vi.fn(), vault);
+  const send = () =>
+    upload({ file, secure: true, signal, progress: vi.fn(), vaultId: vault });
   setCsrf("csrf", "member");
   try {
     await expect(send()).rejects.toThrow("offline");

@@ -50,14 +50,13 @@ export async function run({ mode, delay }: { mode: string; delay: number }) {
   };
   try {
     const start = performance.now();
-    const version = upload(
-      source,
-      undefined,
-      mode !== "plain",
+    const version = upload({
+      file: source,
+      secure: mode !== "plain",
       signal,
-      () => {},
+      progress: () => {},
       vaultId,
-    );
+    });
 
     const selections: Record<string, number[]> = {
       base: [0],

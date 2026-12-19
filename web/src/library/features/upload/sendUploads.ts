@@ -38,17 +38,17 @@ export async function sendUploads(
       signal.throwIfAborted();
       const parent = await resolve(f, signal);
       const send = (update: typeof report) =>
-        upload(
-          f,
-          parent,
+        upload({
+          file: f,
+          folderId: parent,
           secure,
           signal,
-          update,
-          state.vaultId,
-          item,
-          resumable,
-          item ? () => state.guard([item], signal) : undefined,
-        );
+          progress: update,
+          vaultId: state.vaultId,
+          replace: item,
+          onResumable: resumable,
+          beforeCommit: item ? () => state.guard([item], signal) : undefined,
+        });
       const { version, outcome } = await transfer(
         row,
         plans?.get(f),
