@@ -31,12 +31,7 @@ export async function generateCopies(
     );
   } catch (error) {
     if (secure) throw error;
-    return {
-      warning: true,
-      text: signal.aborted
-        ? "서버 인코딩 취소 요청"
-        : "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
-    };
+    return serverWarning(signal);
   }
   const messages = outcome.results.flatMap(({ height, success }) => {
     if (cancelled.has(height) && !success)
@@ -46,37 +41,36 @@ export async function generateCopies(
   });
   if (secure && signal.aborted)
     throw Error([...messages, "추가 화질 생성을 취소했습니다."].join(" · "));
-  await retryFailed(
-    observe,
-    row,
-    source,
-    selected,
-    signal,
-    outcome.results,
-    cancelled,
-  );
+  if (secure && observe) {
+    const missing = outcome.results
+      .filter((r) => !r.success && !cancelled.has(r.height))
+      .map((r) => r.height);
+    await offerMissing(file, source, selected, missing, signal);
+  }
   return {
     text: messages.join(" · "),
     warning: outcome.results.some((result) => !result.success),
   };
 }
-async function retryFailed(
-  observe: Observe | undefined,
-  { file, secure }: UploadRow,
+
+function serverWarning(signal: AbortSignal): UploadNotice {
+  return {
+    warning: true,
+    text: signal.aborted
+      ? "서버 인코딩 취소 요청"
+      : "서버 인코딩 상태를 확인할 수 없습니다. 파일 정보에서 추가 화질을 확인하세요.",
+  };
+}
+
+async function offerMissing(
+  file: File,
   source: string | Promise<string>,
   selected: CopyPlan[],
+  missing: number[],
   signal: AbortSignal,
-  results: { height: number; success: boolean }[],
-  cancelled: Set<number>,
 ) {
-  if (observe && secure && !signal.aborted) {
-    const missing = results
-      .filter((r) => !r.success && !cancelled.has(r.height))
-      .map((r) => r.height);
-    if (missing.length) {
-      const { offerRetry } = await import("../../retryCopies");
-      const version = await source;
-      if (!signal.aborted) offerRetry(file, version, selected, missing);
-    }
-  }
+  if (!missing.length || signal.aborted) return;
+  const { offerRetry } = await import("../../retryCopies");
+  const version = await source;
+  if (!signal.aborted) offerRetry(file, version, selected, missing);
 }

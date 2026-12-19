@@ -34,31 +34,26 @@ export function checkedProfile(plan: VideoPlan, height?: Quality) {
   return profile;
 }
 
-export async function packageVideo(
-  file: VideoInput,
-  source: string,
-  request: AbortSignal,
-  progress: (value: number) => void,
-  plan: VideoPlan,
-  height?: Quality,
-  monitor?: Monitor,
-) {
+type CopyRequest = {
+  file: VideoInput;
+  source: string;
+  signal: AbortSignal;
+  progress: (value: number) => void;
+  plan: VideoPlan;
+  height?: Quality;
+  monitor?: Monitor;
+};
+
+export async function packageVideo(copy: CopyRequest) {
+  const { file, signal, progress, plan } = copy;
   let first = plan.first;
   try {
     try {
-      await packageAttempt(
-        file,
-        source,
-        request,
-        progress,
-        plan,
-        height,
-        monitor,
-      );
+      await packageAttempt(copy);
     } catch (error) {
       if (!(error instanceof WebCodecsFailure)) throw error;
       first = error.step;
-      request.throwIfAborted();
+      signal.throwIfAborted();
       const problem = fallbackProblem(file, plan.bytes);
       if (problem)
         throw mark(
@@ -67,19 +62,11 @@ export async function packageVideo(
         );
       // Never reuse a ticket or encryption salt after sending partial results.
       progress(0);
-      await packageAttempt(
-        file,
-        source,
-        request,
-        progress,
-        { ...plan, ffmpeg: true, first },
-        height,
-        monitor,
-      );
+      await packageAttempt({ ...copy, plan: { ...plan, ffmpeg: true, first } });
     }
-    if (first && !request.aborted) recovered(first);
+    if (first && !signal.aborted) recovered(first);
   } catch (error) {
-    failed(error, "COPY", request, first);
+    failed(error, "COPY", signal, first);
     throw error;
   }
 }
@@ -96,9 +83,7 @@ async function reserve(
   worker: Remote<SegmentWorker>,
   input: File | null,
   incremental: boolean,
-  source: string,
-  plan: VideoPlan,
-  height: Quality | undefined,
+  { source, plan, height }: CopyRequest,
   signal: AbortSignal,
 ) {
   const remux = incremental
@@ -114,49 +99,24 @@ async function reserve(
   return { id, remux, count };
 }
 
-async function packageAttempt(
-  file: VideoInput,
-  source: string,
-  request: AbortSignal,
-  progress: (value: number) => void,
-  plan: VideoPlan,
-  height?: Quality,
-  monitor?: Monitor,
-) {
-  const threads = plan.ffmpeg && streamingAvailable() ? threadBudget() : 1;
+async function packageAttempt(copy: CopyRequest) {
+  const threads = copy.plan.ffmpeg && streamingAvailable() ? threadBudget() : 1;
   try {
-    await writeCopy(
-      file,
-      source,
-      request,
-      progress,
-      plan,
-      threads,
-      height,
-      monitor,
-    );
+    await writeCopy(copy, threads);
   } catch (error) {
     const step = retryStep(error);
-    if (threads === 1 || !step || request.aborted) throw error;
-    monitor?.fallback(step);
-    await writeCopy(file, source, request, progress, plan, 1, height, monitor);
+    if (threads === 1 || !step || copy.signal.aborted) throw error;
+    copy.monitor?.fallback(step);
+    await writeCopy(copy, 1);
   }
 }
-async function writeCopy(
-  file: VideoInput,
-  source: string,
-  request: AbortSignal,
-  progress: (value: number) => void,
-  plan: VideoPlan,
-  threads: number,
-  height?: Quality,
-  monitor?: Monitor,
-) {
+
+async function writeCopy(copy: CopyRequest, threads: number) {
+  const { file, source, progress, plan, height, monitor } = copy;
   const profile = checkedProfile(plan, height);
   const failure = new AbortController();
-  const streaming = profile && plan.ffmpeg && streamingAvailable();
-  const webCodecs = profile && !plan.ffmpeg;
-  const signal = AbortSignal.any([request, failure.signal]);
+  const incremental = !!profile && (!plan.ffmpeg || streamingAvailable());
+  const signal = AbortSignal.any([copy.signal, failure.signal]);
   monitor?.start(engine(plan, threads), plan.first);
   let encoded = 0,
     uploaded = 0;
@@ -176,10 +136,8 @@ async function writeCopy(
         const { id, remux, count } = await reserve(
           worker,
           input,
-          !!webCodecs || !!streaming,
-          source,
-          plan,
-          height,
+          incremental,
+          copy,
           signal,
         );
         ticket = id;
@@ -200,8 +158,7 @@ async function writeCopy(
         const durations = await produce(
           worker,
           input,
-          file,
-          plan,
+          copy,
           threads,
           save,
           failure,
@@ -224,8 +181,7 @@ async function writeCopy(
 async function produce(
   worker: Remote<SegmentWorker>,
   input: File | null,
-  file: VideoInput,
-  plan: VideoPlan,
+  { file, plan }: CopyRequest,
   threads: number,
   save: Save,
   failure: AbortController,
@@ -233,42 +189,31 @@ async function produce(
   signal: AbortSignal,
 ) {
   const profile = plan.profile;
-  let durations: number[] | Step;
-  if (profile && plan.ffmpeg && streamingAvailable()) {
-    durations = await runStream(
-      worker,
-      input,
-      file,
-      plan,
-      threads,
-      save,
-      failure,
-    );
-  } else if (profile && !plan.ffmpeg) {
-    durations = await worker.transcode(
-      input,
-      profile,
-      proxy(async (data: ArrayBuffer, index: number) => {
-        try {
-          await save(data, index);
-        } catch (error) {
-          failure.abort(error);
-          throw error;
-        }
-      }),
-    );
-  } else {
-    durations = remux!.durations;
-    await save(remux!.init, 0);
-    for (let i = 0; i < durations.length; i++) {
+  if (remux) {
+    await save(remux.init, 0);
+    for (let i = 0; i < remux.durations.length; i++) {
       signal.throwIfAborted();
       await save(
         await during(profile ? "FFMPEG_OUTPUT" : "REMUX", () => worker.next(i)),
         i + 1,
       );
     }
+    return remux.durations;
   }
-  return durations;
+  if (plan.ffmpeg)
+    return runStream(worker, input, file, plan, threads, save, failure);
+  return worker.transcode(
+    input,
+    profile!,
+    proxy(async (data: ArrayBuffer, index: number) => {
+      try {
+        await save(data, index);
+      } catch (error) {
+        failure.abort(error);
+        throw error;
+      }
+    }),
+  );
 }
 function engine(plan: VideoPlan, threads: number) {
   if (plan.ffmpeg) return "FFmpeg · " + threads + " 스레드";

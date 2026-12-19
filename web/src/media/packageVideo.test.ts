@@ -63,12 +63,12 @@ function stubWorker() {
 function setup(options = {}) {
   stubWorker();
   const controller = new AbortController();
-  const result = packageVideo(
-    new File([], "video"),
-    "original",
-    controller.signal,
-    vi.fn(),
-    {
+  const result = packageVideo({
+    file: new File([], "video"),
+    source: "original",
+    signal: controller.signal,
+    progress: vi.fn(),
+    plan: {
       duration: 8,
       bytes: 3,
       sourceHeight: 720,
@@ -76,7 +76,7 @@ function setup(options = {}) {
       audio: false,
       ...options,
     },
-  );
+  });
   return { controller, result };
 }
 
@@ -132,7 +132,8 @@ test("direct base creation omits height from the URL and manifest and uses the l
 
 test("direct creation accepts only profile heights or omission", () => {
   expectTypeOf(packageVideo)
-    .parameter(5)
+    .parameter(0)
+    .toHaveProperty("height")
     .toEqualTypeOf<360 | 720 | 1080 | undefined>();
   expect(qualityHeights).toEqual([360, 720, 1080]);
 });
@@ -142,12 +143,12 @@ test.each([360, 1080] as const)(
   async (height) => {
     stubWorker();
     await expect(
-      packageVideo(
-        new File([], "video"),
-        "original",
-        new AbortController().signal,
-        vi.fn(),
-        {
+      packageVideo({
+        file: new File([], "video"),
+        source: "original",
+        signal: new AbortController().signal,
+        progress: vi.fn(),
+        plan: {
           sourceHeight: 720,
           duration: 8,
           bytes: 3,
@@ -156,7 +157,7 @@ test.each([360, 1080] as const)(
           profile: { maxHeight: 1080, bitrate: 5_000_000 },
         },
         height,
-      ),
+      }),
     ).rejects.toThrow("화질 설정 오류");
     expect(beginPlayback).not.toHaveBeenCalled();
   },

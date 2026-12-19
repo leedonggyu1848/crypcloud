@@ -49,15 +49,15 @@ async function finishPlan(
   if (copy.monitor) signal = AbortSignal.any([signal, copy.monitor.signal]);
   if (signal.aborted) return false;
   try {
-    await packageVideo(
+    await packageVideo({
       file,
       source,
       signal,
       progress,
-      copy.plan,
-      copy.height,
-      copy.monitor,
-    );
+      plan: copy.plan,
+      height: copy.height,
+      monitor: copy.monitor,
+    });
     return true;
   } catch {
     return false;
