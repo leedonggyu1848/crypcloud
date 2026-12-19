@@ -39,6 +39,8 @@
 
 브라우저에서 기존 원본의 필요한 조각만 복호화하고 변환된 사본을 다시 암호화한다. 키와 복호화된 영상은 서버 인코더에 전달하지 않는다.
 
+[브라우저 변환 설정](../web/src/media/renditions.ts)에서 초당 프레임 수(`frameRate`)와 구간 길이(`segmentSeconds`)를 정한다. WebCodecs와 FFmpeg가 같은 시점에 키프레임을 만들도록 구간당 프레임 수를 두 값의 곱으로 계산한다. 원본 패킷 검사, 변환 결과 검증과 진행률 표시에도 같은 기준을 쓴다.
+
 1. [영상 검사](../web/src/media/inspectVideo.ts)에서 입력과 기기 지원 여부를 확인한다. 화질을 따로 선택하지 않은 호환 MP4는 [MP4Box 분할](../web/src/media/remux.ts)로 H.264와 AAC 트랙을 재인코딩 없이 재배치한다.
 2. 화질을 지정한 경우에도 [원본 패킷 검사](../web/src/media/copyProfile.ts)를 통과하면 H.264 영상을 그대로 재포장한다. MP4의 `avc1` Baseline·Main·High 프로필만 허용하며 레벨 상한은 360p에서 3.0, 720p에서 3.1, 1080p에서 4.0이다. 회전·반전·크기 조정이 필요 없는 영상에서 요청 높이, 평균 비트레이트 상한, 30fps 타임스탬프와 4초마다 시작하는 키프레임을 확인한다. 조건을 벗어나면 [WebCodecs 변환](../web/src/media/transcode.ts)을 사용한다. 선택 가능한 최대 높이는 원본 이하의 360p, 720p, 1080p다. 한 화질의 암호화나 업로드가 실패해도 다른 화질은 계속 처리한다.
 3. AAC 트랙은 가능한 한 복사한다. 다른 오디오를 AAC로 바꿀 때 브라우저의 AAC 인코더가 없으면 영상은 WebCodecs에 맡기고 오디오는 Wasm 인코더로 변환한다. WebCodecs 준비나 실행이 실패하면 [FFmpeg.wasm](../web/src/media/ffmpeg.ts)을 같은 출처에서 불러온다. 사용자 기기에 FFmpeg를 설치할 필요가 없다.

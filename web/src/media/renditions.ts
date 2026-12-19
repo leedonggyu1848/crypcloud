@@ -12,8 +12,18 @@ export function videoBitrateForHeight(height: number) {
   );
 }
 
+const standardHeight = 720;
+export const standardProfile = {
+  maxHeight: standardHeight,
+  bitrate: videoBitrateForHeight(standardHeight),
+};
+
 // All encodes must use the same source timestamps and keyframe grid.
-export const keyframeIntervalUs = 4_000_000;
+export const frameRate = 30;
+export const segmentSeconds = 4;
+export const framesPerSegment = frameRate * segmentSeconds;
+
+export const aacBitrate = 128_000;
 
 export function renditionProfiles(
   sourceHeight: number,
@@ -26,7 +36,7 @@ export function renditionProfiles(
     seconds <= 0
   )
     return [];
-  const audioBitrate = hasAudio ? 128_000 : 0;
+  const audioBitrate = hasAudio ? aacBitrate : 0;
   return qualityProfiles
     .filter((p) => p.height <= sourceHeight)
     .map((p) => ({

@@ -13,7 +13,12 @@ import {
   SOURCE_READ_BYTES,
   type VideoInput,
 } from "./videoInput";
-import { keyframeIntervalUs, videoBitrateForHeight } from "./renditions";
+import {
+  aacBitrate,
+  frameRate,
+  segmentSeconds,
+  standardProfile,
+} from "./renditions";
 import {
   BlobSource,
   CustomSource,
@@ -45,14 +50,6 @@ export type VideoPlan = {
   first?: Step;
 };
 export type Save = (data: ArrayBuffer, index: number) => Promise<void>;
-const interval = keyframeIntervalUs / 1_000_000;
-const audioRate = 128000;
-const standardHeight = 720;
-export const standard = {
-  maxHeight: standardHeight,
-  bitrate: videoBitrateForHeight(standardHeight),
-};
-
 export function open(file: VideoInput) {
   // Only self-contained files. Never resolve playlists or external resources.
   return new Input({
@@ -80,11 +77,11 @@ export function open(file: VideoInput) {
 }
 
 export function timeline(duration: number) {
-  const count = Math.ceil(duration / interval);
+  const count = Math.ceil(duration / segmentSeconds);
   if (!Number.isFinite(count) || count < 1 || count > MAX_PLAYBACK_SEGMENTS)
     throw mark(Error("재생 시간 범위 초과"), "SEGMENT_TIME");
   return Array.from({ length: count }, (_, i) =>
-    Math.min(interval, duration - i * interval),
+    Math.min(segmentSeconds, duration - i * segmentSeconds),
   );
 }
 
@@ -103,7 +100,7 @@ async function verifyCut(init: Blob, data: ArrayBuffer, index: number) {
     });
     if (
       packet?.type !== "key" ||
-      Math.abs(packet.timestamp - (index - 1) * interval) > 0.001
+      Math.abs(packet.timestamp - (index - 1) * segmentSeconds) > 0.001
     )
       throw Error("재생 구간 시간 불일치");
     if (index === 1)
@@ -171,7 +168,7 @@ export function fragmentedOutput(save: Save, last: number) {
   return new Output({
     format: new Mp4OutputFormat({
       fastStart: "fragmented",
-      minimumFragmentDuration: interval - 1 / 30,
+      minimumFragmentDuration: segmentSeconds - 1 / frameRate,
       onFtyp: start,
       onMoov: finish,
       onMoof: start,
@@ -194,8 +191,8 @@ async function conversion(
 ) {
   const audio = await input.getPrimaryAudioTrack();
   const copyAac = (await audio?.getCodec()) === "aac";
-  if (audio && !copyAac) await ensureAac(audioRate);
-  const output = fragmentedOutput(save, Math.ceil(duration / interval));
+  if (audio && !copyAac) await ensureAac(aacBitrate);
+  const output = fragmentedOutput(save, Math.ceil(duration / segmentSeconds));
   const job = await Conversion.init({
     input,
     output,
@@ -208,7 +205,7 @@ async function conversion(
       ? { codec: "aac" }
       : {
           codec: "aac",
-          bitrate: audioRate,
+          bitrate: aacBitrate,
           sampleRate: 48000,
           numberOfChannels: 2,
           forceTranscode: true,
@@ -220,7 +217,7 @@ async function conversion(
 }
 
 function validDuration(duration: number) {
-  return duration > 0 && duration <= MAX_PLAYBACK_SEGMENTS * interval;
+  return duration > 0 && duration <= MAX_PLAYBACK_SEGMENTS * segmentSeconds;
 }
 function describeCodecs(
   video: string | null,
@@ -248,8 +245,8 @@ async function metadata(input: ReturnType<typeof open>, size: number) {
       audioBitrate: !audio
         ? 0
         : a === "aac"
-          ? (await audio.getAverageBitrate()) || audioRate
-          : audioRate,
+          ? (await audio.getAverageBitrate()) || aacBitrate
+          : aacBitrate,
       duration,
       bytes: Math.ceil(size * 1.05) + 65536,
     },
@@ -267,7 +264,7 @@ export async function inspect(
     if (server) return plan;
     if (!profile && compatible && (await input.getFormat()) === MP4)
       return plan;
-    const target = profile ?? standard;
+    const target = profile ?? standardProfile;
     if (!validDuration(duration))
       return {
         ...plan,

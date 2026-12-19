@@ -6,7 +6,7 @@ import wasmURL from "@ffmpeg/core/wasm?url";
 import { MATROSKA, WEBM } from "mediabunny";
 import { targetSize } from "./copyProfile";
 import { openRemux } from "./mp4";
-import { keyframeIntervalUs } from "./renditions";
+import { aacBitrate, frameRate, framesPerSegment } from "./renditions";
 import { open, timeline, type Profile } from "./transcode";
 import { memoryBudget, SOURCE_READ_BYTES, type VideoInput } from "./videoInput";
 
@@ -58,7 +58,7 @@ async function settings(file: VideoInput, profile: Profile) {
       bitrate: profile.bitrate,
       demuxer: format === MATROSKA || format === WEBM ? "matroska" : "mov",
       video: "0:v:" + (video.number - 1),
-      filter: `scale=${width}:${height},setsar=1,fps=30:start_time=0:round=up`,
+      filter: `scale=${width}:${height},setsar=1,fps=${frameRate}:start_time=0:round=up`,
       audio: audio
         ? [
             "-map",
@@ -71,7 +71,7 @@ async function settings(file: VideoInput, profile: Profile) {
                   "-af",
                   "aresample=48000:first_pts=0",
                   "-b:a",
-                  "128k",
+                  String(aacBitrate),
                   "-ac",
                   "2",
                   "-ar",
@@ -121,13 +121,13 @@ function args(options: Options, path: string, threads: number) {
     "-b:v",
     String(options.bitrate),
     "-g",
-    String((30 * keyframeIntervalUs) / 1_000_000),
+    String(framesPerSegment),
     "-sc_threshold",
     "0",
     "-bf",
     "0",
     "-t",
-    String(Math.ceil(options.duration * 30) / 30),
+    String(Math.ceil(options.duration * frameRate) / frameRate),
   ];
 }
 
@@ -236,7 +236,7 @@ async function verifyOutput(
   if (
     plan.durations.length !== durations.length ||
     plan.durations.some(
-      (value, i) => Math.abs(value - durations[i]!) > 1 / 30 + 0.000001,
+      (value, i) => Math.abs(value - durations[i]!) > 1 / frameRate + 0.000001,
     )
   )
     throw mark(Error("FFmpeg 재생 구간 불일치"), "FFMPEG_OUTPUT");

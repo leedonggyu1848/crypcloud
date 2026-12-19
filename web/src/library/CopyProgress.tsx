@@ -1,5 +1,6 @@
 import "./copyProgress.css";
 import { ChevronDown, CircleCheck, Clock3, X } from "lucide-react";
+import { frameRate } from "../media/renditions";
 import { qualityLabel } from "../shared/playbackQuality";
 import { useEffect, useState } from "react";
 import { reason, type Activity } from "../media/copyActivity";
@@ -20,7 +21,7 @@ function details(row: Activity, now: number) {
     info.push("인코딩 " + Math.floor((row.encoded * 100) / row.duration) + "%");
     if (elapsed > 1 && row.encoded > 0 && remaining > 0) {
       info.push(
-        "약 " + Math.round((row.encoded * 30) / elapsed) + " fps",
+        "약 " + Math.round((row.encoded * frameRate) / elapsed) + " fps",
         "인코딩 약 " + Math.ceil(remaining) + "초 남음",
       );
     }

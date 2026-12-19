@@ -1,3 +1,4 @@
+import { standardProfile } from "./renditions";
 import { expect, test, vi } from "vitest";
 import { compatibleAvc, matchesProfile } from "./copyProfile";
 import {
@@ -8,7 +9,7 @@ import {
   Output,
   WebMOutputFormat,
 } from "mediabunny";
-import { inspect, standard, timeline } from "./transcode";
+import { inspect, timeline } from "./transcode";
 
 test("rendition timing is deterministic through the last fractional frame", () => {
   expect(timeline(4)).toEqual([4]);
@@ -86,7 +87,7 @@ test("a WebCodecs initialization error leaves a usable local FFmpeg plan", async
   expect(init).toHaveBeenCalledOnce();
   expect(plan).toMatchObject({
     ffmpeg: true,
-    profile: standard,
+    profile: standardProfile,
     segments: 2,
     audio: false,
   });

@@ -7,8 +7,7 @@ import {
   type InputAudioTrack,
   type InputVideoTrack,
 } from "mediabunny";
-import { keyframeIntervalUs } from "./renditions";
-const interval = keyframeIntervalUs / 1e6;
+import { frameRate, segmentSeconds } from "./renditions";
 function requireTime(condition: boolean) {
   if (!condition) throw Error("영상 또는 오디오 구간 불일치");
 }
@@ -21,11 +20,11 @@ async function checkVideo(video: InputVideoTrack, start: number, end: number) {
   for await (const packet of sink.packets()) {
     requireTime(
       packet.byteLength > 0 &&
-        Math.abs(packet.timestamp - (start + count / 30)) <= 0.001,
+        Math.abs(packet.timestamp - (start + count / frameRate)) <= 0.001,
     );
     count++;
   }
-  requireTime(count === Math.ceil((end - start) * 30 - 1e-6));
+  requireTime(count === Math.ceil((end - start) * frameRate - 1e-6));
 }
 async function checkAudio(
   audio: InputAudioTrack,
@@ -67,8 +66,8 @@ export function checkFragments(duration: number, hasAudio: boolean) {
       const video = await input.getPrimaryVideoTrack();
       const audio = await input.getPrimaryAudioTrack();
       if (!video || !!audio !== hasAudio) throw Error("영상 트랙 누락");
-      const start = (index - 1) * interval,
-        end = Math.min(index * interval, duration);
+      const start = (index - 1) * segmentSeconds,
+        end = Math.min(index * segmentSeconds, duration);
       await checkVideo(video, start, end);
       if (audio) audioEnd = await checkAudio(audio, audioEnd, end);
     } finally {
