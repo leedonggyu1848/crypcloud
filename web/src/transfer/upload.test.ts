@@ -56,16 +56,14 @@ test("part conflict resumes the same ticket, commit conflict discards it", async
   const hint = vi.fn();
   const file = new File(["abcd"], "file");
   const send = () =>
-    upload(
+    upload({
       file,
-      undefined,
-      false,
-      new AbortController().signal,
-      vi.fn(),
-      "vault",
-      undefined,
-      hint,
-    );
+      secure: false,
+      signal: new AbortController().signal,
+      progress: vi.fn(),
+      vaultId: "vault",
+      onResumable: hint,
+    });
   vi.mocked(put)
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new ApiError(409));
@@ -112,16 +110,14 @@ test.each([
     });
     const resume = vi.fn();
     await expect(
-      upload(
-        new File(["abcd"], "file"),
-        undefined,
-        false,
-        controller.signal,
-        vi.fn(),
-        "vault",
-        undefined,
-        resume,
-      ),
+      upload({
+        file: new File(["abcd"], "file"),
+        secure: false,
+        signal: controller.signal,
+        progress: vi.fn(),
+        vaultId: "vault",
+        onResumable: resume,
+      }),
     ).rejects.toThrow();
     expect(values()).toHaveLength(expected);
     expect(resume).toHaveBeenCalledTimes(expected);
@@ -135,17 +131,14 @@ test("checks the selected revision again before committing an upload", async () 
     throw Error("selection changed");
   });
   await expect(
-    upload(
-      new File(["ab"], "file"),
-      undefined,
-      false,
-      new AbortController().signal,
-      vi.fn(),
-      "vault",
-      undefined,
-      undefined,
-      confirm,
-    ),
+    upload({
+      file: new File(["ab"], "file"),
+      secure: false,
+      signal: new AbortController().signal,
+      progress: vi.fn(),
+      vaultId: "vault",
+      beforeCommit: confirm,
+    }),
   ).rejects.toThrow("selection changed");
   expect(confirm).toHaveBeenCalledOnce();
   expect(commit).not.toHaveBeenCalled();
@@ -161,14 +154,13 @@ test("plain retries send the same snapshot used for hashing, not a file-backed s
   vi.mocked(put)
     .mockRejectedValueOnce(TypeError("offline"))
     .mockResolvedValueOnce(undefined);
-  await upload(
+  await upload({
     file,
-    undefined,
-    false,
-    new AbortController().signal,
-    vi.fn(),
-    "vault",
-  );
+    secure: false,
+    signal: new AbortController().signal,
+    progress: vi.fn(),
+    vaultId: "vault",
+  });
   expect(read).toHaveBeenCalledOnce();
   const calls = vi.mocked(put).mock.calls;
   const [, body, , , digest] = calls[0]!;

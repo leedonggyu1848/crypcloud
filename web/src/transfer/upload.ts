@@ -12,17 +12,22 @@ import { keys } from "../vault/keys";
 import type { Item } from "../api/schemas";
 import { sha } from "../shared/binary";
 import { CHUNK } from "./parts";
-export async function upload(
-  file: File,
-  folderId: string | undefined,
-  secure: boolean,
-  signal: AbortSignal,
-  progress: (n: number) => void,
-  vaultId: string,
-  replace?: Item,
-  onResumable?: () => void,
-  beforeCommit?: () => Promise<void>,
-) {
+
+type UploadRequest = {
+  file: File;
+  folderId?: string;
+  secure: boolean;
+  signal: AbortSignal;
+  progress: (n: number) => void;
+  vaultId: string;
+  replace?: Item;
+  onResumable?: () => void;
+  beforeCommit?: () => Promise<void>;
+};
+
+export async function upload(request: UploadRequest) {
+  const { file, folderId, secure, signal, vaultId, replace, onResumable } =
+    request;
   if (secure) packName(file.name);
   return withCheckpoint(
     file,
@@ -32,17 +37,7 @@ export async function upload(
     sha,
     async (key) => {
       try {
-        return await sendFile(
-          file,
-          folderId,
-          secure,
-          signal,
-          progress,
-          vaultId,
-          replace,
-          key,
-          beforeCommit,
-        );
+        return await sendFile(request, key);
       } catch (error) {
         if (key && !signal.aborted && localStorage.getItem(key))
           onResumable?.();
@@ -110,15 +105,17 @@ function plan(
   return { salt, first, ranges, persist };
 }
 async function sendFile(
-  file: File,
-  folderId: string | undefined,
-  secure: boolean,
-  signal: AbortSignal,
-  progress: (n: number) => void,
-  vaultId: string,
-  replace?: Item,
+  {
+    file,
+    folderId,
+    secure,
+    signal,
+    progress,
+    vaultId,
+    replace,
+    beforeCommit,
+  }: UploadRequest,
   checkpoint?: string,
-  beforeCommit?: () => Promise<void>,
 ) {
   const mode = secure ? "ENCRYPTED" : "PLAIN";
   const { mime, size } = uploadInfo(file, secure);
