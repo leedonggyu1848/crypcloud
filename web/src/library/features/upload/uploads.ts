@@ -3,6 +3,17 @@ export type { UploadRow } from "../../uploadQueue";
 
 export type UploadNotice = { text: string; warning: boolean };
 
+export const uploadStatusLabel = {
+  pending: "대기",
+  saved: "저장 완료",
+  failed: "실패",
+  cancelled: "취소",
+} satisfies Record<UploadRow["status"], string>;
+
+export function needsUpload(row: UploadRow) {
+  return row.status !== "saved";
+}
+
 export function displayName(file: File) {
   return file.webkitRelativePath || file.name;
 }
@@ -23,7 +34,7 @@ export async function uploadBatch(
   const result = [...rows];
   const queue = rows
     .map((row, index) => ({ row, index }))
-    .filter(({ row }) => row.status !== "저장 완료");
+    .filter(({ row }) => needsUpload(row));
   // One worker owns playback jobs. The other two can keep uploading originals.
   const media: typeof queue = [],
     ordinary: typeof queue = [];
@@ -52,7 +63,7 @@ export async function uploadBatch(
           row,
           report,
           () => {
-            result[index] = { ...row, status: "저장 완료", resumable: false };
+            result[index] = { ...row, status: "saved", resumable: false };
           },
           () => {
             resumable = true;
@@ -60,10 +71,10 @@ export async function uploadBatch(
         );
         report(1);
       } catch (error) {
-        if (result[index]?.status !== "저장 완료")
+        if (needsUpload(result[index]!))
           result[index] = {
             ...row,
-            status: signal.aborted ? "취소" : "실패",
+            status: signal.aborted ? "cancelled" : "failed",
             resumable: resumable && !signal.aborted,
           };
         failures.push(error);

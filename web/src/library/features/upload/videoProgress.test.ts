@@ -5,7 +5,7 @@ it("interleaved video callbacks preserve both original and quality progress", ()
   const report = vi.fn();
   const observe = vi.fn();
   const video = trackVideo(
-    { file: new File([], "clip.mp4"), secure: true, status: "대기" },
+    { file: new File([], "clip.mp4"), secure: true, status: "pending" },
     [360, 720],
     report,
     observe,

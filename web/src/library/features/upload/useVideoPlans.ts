@@ -1,3 +1,4 @@
+import { needsUpload } from "./uploads";
 import { videoSelection } from "./videoSelection";
 import { useState, useEffect } from "react";
 import type { UploadState } from "./useUploadDraft";
@@ -14,10 +15,7 @@ export function useVideoPlans({
 }: Pick<UploadState, "uploads" | "stream">) {
   const pending = stream
     ? uploads
-        .filter(
-          (row) =>
-            !row.skipCopy && row.status !== "저장 완료" && isVideo(row.file),
-        )
+        .filter((row) => !row.skipCopy && needsUpload(row) && isVideo(row.file))
         .map(({ file, secure }) => ({ file, secure }))
     : [];
   const [files, setFiles] = useState(pending);

@@ -10,7 +10,12 @@ import { useWarnOnLeave } from "../../useWarnOnLeave";
 import type { VideoProgress } from "./videoProgress";
 import type { Job, Queue } from "./queue";
 import { size } from "../../library";
-import { displayName, type UploadRow } from "./uploads";
+import {
+  displayName,
+  needsUpload,
+  uploadStatusLabel,
+  type UploadRow,
+} from "./uploads";
 
 const labels = {
   queued: "업로드 대기",
@@ -76,7 +81,7 @@ export function UploadStatus({ queue }: { queue: Queue }) {
 function UploadJob({ job, queue }: { job: Job; queue: Queue }) {
   const { batch, state, progress, error, controller } = job;
   const files = useMemo(
-    () => batch.uploads.filter((r) => r.status !== "저장 완료"),
+    () => batch.uploads.filter(needsUpload),
     [batch.uploads],
   );
   return (
@@ -129,8 +134,8 @@ function UploadResult({ row }: { row: UploadRow }) {
     <li className="upload-row">
       {displayName(file)}
       <small>
-        <span className={status === "실패" ? "danger" : undefined}>
-          {status}
+        <span className={status === "failed" ? "danger" : undefined}>
+          {uploadStatusLabel[status]}
         </span>
         {" · "}
         {secure ? "암호화" : "비암호화"} · {size(file.size)}
@@ -182,7 +187,7 @@ function VideoStatus({
       <ProgressLine
         label="원본"
         value={video.original}
-        status={video.published ? "저장 완료" : "업로드"}
+        status={video.published ? uploadStatusLabel.saved : "업로드"}
       />
       {video.activities ? (
         <CopyProgress rows={video.activities} />

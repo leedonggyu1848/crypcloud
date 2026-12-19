@@ -1,6 +1,11 @@
 import { OpenLock } from "../../OpenLock";
 import type { VideoSelection } from "./videoSelection";
-import { displayName, type UploadRow } from "./uploads";
+import {
+  displayName,
+  needsUpload,
+  uploadStatusLabel,
+  type UploadRow,
+} from "./uploads";
 import { Lock, X } from "lucide-react";
 import type { UploadState } from "./useUploadDraft";
 import { size } from "../../library";
@@ -32,13 +37,13 @@ function ProtectionRow(props: ProtectionProps) {
       <span>
         {displayName(f)}
         <small>
-          {size(f.size)} · {status}
+          {size(f.size)} · {uploadStatusLabel[status]}
         </small>
       </span>
       {secure ? <Lock /> : <OpenLock />}
       <select
         aria-label={f.name + " 암호화 여부"}
-        disabled={busy || status === "저장 완료"}
+        disabled={busy || !needsUpload(row)}
         value={secure ? "secure" : "plain"}
         onChange={(e) =>
           change({
@@ -79,8 +84,8 @@ export function Protection({
   UploadState,
   "uploads" | "setUploads" | "remove" | "busy" | "stream" | "enableStream"
 > & { plans?: VideoSelection }) {
-  const offer = (file: File, status: string) =>
-    stream && status !== "저장 완료" && isVideo(file);
+  const offer = (row: UploadRow) =>
+    stream && needsUpload(row) && isVideo(row.file);
   const videos = uploads.some(({ file }) => isVideo(file));
   return (
     <>
@@ -93,7 +98,7 @@ export function Protection({
           row={row}
           busy={busy}
           options={plans?.options.get(row.file)}
-          offer={offer(row.file, row.status)}
+          offer={offer(row)}
           multiple={uploads.length > 1}
           remove={() => remove(i)}
           change={(patch) =>

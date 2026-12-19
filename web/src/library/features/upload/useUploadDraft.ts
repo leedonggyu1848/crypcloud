@@ -21,7 +21,7 @@ export const uploadFields = [
 export type UploadContext = Fields<(typeof uploadFields)[number]>;
 export type UploadState = UploadContext & ReturnType<typeof useUploadDraft>;
 function rows(batch: File[]): UploadRow[] {
-  return batch.map((file) => ({ file, secure: true, status: "대기" }));
+  return batch.map((file) => ({ file, secure: true, status: "pending" }));
 }
 function draft(uploads: UploadRow[], protectFolders: boolean) {
   return {

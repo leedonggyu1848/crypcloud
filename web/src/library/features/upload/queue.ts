@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { Folder } from "../../../api/schemas";
 import type { Batch, Environment } from "../../uploadQueue";
 import { sendUploads } from "./sendUploads";
-import type { UploadNotice } from "./uploads";
+import { needsUpload, type UploadNotice } from "./uploads";
 
 export type Job = {
   id: number;
@@ -100,11 +100,7 @@ function createJobs() {
     { rows, error, notice }: Awaited<ReturnType<typeof execute>>,
   ) {
     const { signal } = controller;
-    if (
-      error &&
-      !signal.aborted &&
-      rows.some((row) => row.status !== "저장 완료")
-    ) {
+    if (error && !signal.aborted && rows.some(needsUpload)) {
       update(controller, {
         batch: { ...batch, uploads: rows },
         state: "failed",
@@ -118,8 +114,7 @@ function createJobs() {
       if (notice) store.setState({ notice, completed: undefined });
       else
         store.setState({
-          completed: batch.uploads.filter((r) => r.status !== "저장 완료")
-            .length,
+          completed: batch.uploads.filter(needsUpload).length,
         });
     }
   }
