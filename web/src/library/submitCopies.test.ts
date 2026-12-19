@@ -43,7 +43,7 @@ test("stored copies share one reader and run in order through a middle failure",
     release = resolve;
   });
   vi.mocked(packageVideo)
-    .mockImplementationOnce(async (_file, _source, _signal, progress) => {
+    .mockImplementationOnce(async ({ progress }) => {
       progress(0.75);
       await base;
     })
@@ -59,7 +59,7 @@ test("stored copies share one reader and run in order through a middle failure",
   expect(
     vi
       .mocked(packageVideo)
-      .mock.calls.map(([file, version, , , , height]) => [
+      .mock.calls.map(([{ file, source: version, height }]) => [
         file,
         version,
         height,

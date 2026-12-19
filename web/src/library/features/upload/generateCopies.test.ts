@@ -59,7 +59,7 @@ test("only the chosen encodes run in profile order and a failed quality does not
   const report = vi.fn();
   encode
     .mockRejectedValueOnce(Error("quota"))
-    .mockImplementationOnce(async (_file, _source, _signal, progress) => {
+    .mockImplementationOnce(async ({ progress }) => {
       progress(1);
     });
   const results = await generate(
@@ -67,7 +67,7 @@ test("only the chosen encodes run in profile order and a failed quality does not
     new AbortController().signal,
     report,
   );
-  expect(encode.mock.calls.map((args) => args[5])).toEqual([360, 1080]);
+  expect(encode.mock.calls.map(([copy]) => copy.height)).toEqual([360, 1080]);
   expect(results).toEqual({ warning: true, text: "360p 실패 · 1080p 완료" });
   expect(report).toHaveBeenLastCalledWith(1);
 });
@@ -87,15 +87,17 @@ test("cancellation preserves the earlier result and stops later encodes", async 
 test("no explicit selection retains the single unlabelled copy", async () => {
   const signal = new AbortController().signal;
   await generate({ ...row, heights: [] }, signal);
-  expect(encode).toHaveBeenCalledExactlyOnceWith(
-    row.file,
+  expect(encode).toHaveBeenCalledOnce();
+  const [{ progress, ...copy }] = encode.mock.calls[0]!;
+  expect(progress).toBeTypeOf("function");
+  expect(copy).toEqual({
+    file: row.file,
     source,
     signal,
-    expect.any(Function),
-    base,
-    undefined,
-    undefined,
-  );
+    plan: base,
+    height: undefined,
+    monitor: undefined,
+  });
 });
 
 test("capacity includes exactly the selected qualities, excluding skipped files", () => {
@@ -140,7 +142,7 @@ test("encrypted uploads keep the base unlabelled and continue after a middle fai
   encode
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(Error("quota"))
-    .mockImplementationOnce(async (_file, _source, _signal, progress) => {
+    .mockImplementationOnce(async ({ progress }) => {
       progress(0.5);
     });
   const results = await generate(
@@ -148,7 +150,7 @@ test("encrypted uploads keep the base unlabelled and continue after a middle fai
     new AbortController().signal,
     report,
   );
-  expect(encode.mock.calls.map((args) => args[5])).toEqual([
+  expect(encode.mock.calls.map(([copy]) => copy.height)).toEqual([
     undefined,
     360,
     720,
@@ -177,7 +179,7 @@ test("cancelling immediately after publication keeps the original and skips late
     { ...row, status: "saved", resumable: false },
   ]);
   expect(encode).toHaveBeenCalledTimes(1);
-  expect(encode.mock.calls[0]?.[1]).toBe(source);
+  expect(encode.mock.calls[0]?.[0].source).toBe(source);
 });
 
 test("unknown server status shows the lookup hint without resubmitting", async () => {
@@ -211,8 +213,8 @@ test("retry only the failed quality against the already published source", async
     expect(useCopyJobs.getState().jobs.at(-1)?.state).toBe("done"),
   );
   expect(encode).toHaveBeenCalledOnce();
-  expect(encode.mock.calls[0]?.[1]).toBe(source);
-  expect(encode.mock.calls[0]?.[5]).toBe(720);
+  expect(encode.mock.calls[0]?.[0].source).toBe(source);
+  expect(encode.mock.calls[0]?.[0].height).toBe(720);
   clearEncryptedJobs();
   expect(useCopyJobs.getState().jobs).toHaveLength(0);
 });
