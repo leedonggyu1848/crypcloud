@@ -91,3 +91,25 @@ test("retrying a status check does not enqueue a second job", async () => {
     vi.useRealTimers();
   }
 });
+
+test("copy refresh filters versions, accepts a full refresh and detaches on cleanup", async () => {
+  vi.stubGlobal("window", new EventTarget());
+  const { onCopyFinished } = await import("./copyJobs");
+  const list = vi.fn();
+  const details = vi.fn();
+  const stopList = onCopyFinished(list);
+  const stopDetails = onCopyFinished(details, item.version);
+  window.dispatchEvent(
+    new CustomEvent("copy-job-finished", { detail: "another" }),
+  );
+  expect(details).not.toHaveBeenCalled();
+  window.dispatchEvent(
+    new CustomEvent("copy-job-finished", { detail: item.version }),
+  );
+  window.dispatchEvent(new Event("copy-job-finished"));
+  stopList();
+  stopDetails();
+  window.dispatchEvent(new Event("copy-job-finished"));
+  expect(list).toHaveBeenCalledTimes(3);
+  expect(details).toHaveBeenCalledTimes(2);
+});

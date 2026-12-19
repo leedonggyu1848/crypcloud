@@ -1,3 +1,4 @@
+import { onCopyFinished } from "./copyJobs";
 import { useWorkspaceHistory } from "./useWorkspaceHistory";
 import { useWarnOnLeave } from "./useWarnOnLeave";
 import { useFileDrag, isInternalFileDrag } from "./fileDrag";
@@ -89,13 +90,7 @@ export default function Workspace({
   useRemoteLock(state);
   const drag = useFileDrag(state);
   const { refetch } = state;
-  useEffect(() => {
-    const refresh = () => {
-      void refetch();
-    };
-    window.addEventListener("copy-job-finished", refresh);
-    return () => window.removeEventListener("copy-job-finished", refresh);
-  }, [refetch]);
+  useEffect(() => onCopyFinished(() => void refetch()), [refetch]);
   const prefs = usePreferences(state.account);
   useWorkspaceHistory(state, prefs, active);
   const { compact, busy, trash, openFiles, error, panel } = state;

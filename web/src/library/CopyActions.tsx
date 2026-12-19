@@ -2,7 +2,7 @@ import { confirmAction } from "../shared/decisionStore";
 import { useEffect, useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { removePlayback } from "../api/generated/client";
-import { useCopyJobs } from "./copyJobs";
+import { onCopyFinished, useCopyJobs } from "./copyJobs";
 import { submitSelected, withOriginal } from "./submitCopies";
 import { listRenditions, type Copy } from "../media/playback";
 import { copyHeight, qualityLabel } from "../shared/playbackQuality";
@@ -36,8 +36,7 @@ function CopyList({ locked, item, busy, run, read }: Props) {
   const jobs = useCopyJobs((state) => state.jobs);
   useEffect(() => {
     let controller: AbortController | undefined;
-    const refresh = (event?: Event) => {
-      if (event instanceof CustomEvent && event.detail !== item.version) return;
+    const refresh = () => {
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
@@ -54,9 +53,9 @@ function CopyList({ locked, item, busy, run, read }: Props) {
         });
     };
     refresh();
-    window.addEventListener("copy-job-finished", refresh);
+    const unsubscribe = onCopyFinished(refresh, item.version);
     return () => {
-      window.removeEventListener("copy-job-finished", refresh);
+      unsubscribe();
       controller?.abort();
     };
   }, [item]);
