@@ -62,13 +62,8 @@ class AccountsTest {
     }
 
     private String id(MockHttpSession session) throws Exception {
-        return json.readTree(
-                        mvc.perform(get("/api/session").session(session))
-                                .andReturn()
-                                .getResponse()
-                                .getContentAsString())
-                .get("accountId")
-                .asText();
+        var result = mvc.perform(get("/api/session").session(session)).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).get("accountId").asText();
     }
 
     @Test
@@ -133,6 +128,19 @@ class AccountsTest {
                                 + "}");
     }
 
+    private void verifyQuotaUpdate(MockHttpSession admin, String path) throws Exception {
+        var updated =
+                mvc.perform(change(admin, path, 0, ",\"quota\":5"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.capacity").value(5))
+                        .andExpect(jsonPath("$.revision").value(1))
+                        .andExpect(jsonPath("$.uploads").value(0))
+                        .andReturn();
+        var detail = mvc.perform(get(path).session(admin)).andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(updated.getResponse().getContentAsString()))
+                .isEqualTo(json.readTree(detail.getResponse().getContentAsString()));
+    }
+
     @Test
     void operations() throws Exception {
         mvc.perform(signup("Member", PASS)).andExpect(status().isCreated());
@@ -153,8 +161,7 @@ class AccountsTest {
         mvc.perform(change(admin, path, 0, "")).andExpect(status().isBadRequest());
         mvc.perform(change(admin, ROOT + "/" + id(admin), 0, ",\"status\":\"SUSPENDED\""))
                 .andExpect(status().isForbidden());
-        mvc.perform(change(admin, path, 0, ",\"quota\":5"))
-                .andExpect(jsonPath("$.capacity").value(5));
+        verifyQuotaUpdate(admin, path);
         mvc.perform(change(admin, path, 0, ",\"quota\":3")).andExpect(status().isConflict());
         String begin = "{\"mode\":\"PLAIN\",\"name\":\"file\",\"size\":5,\"mime\":\"text/plain\"}";
         var result =

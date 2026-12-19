@@ -5,8 +5,8 @@ import static io.crypdb.Tables.ACCOUNT_AUDIT;
 import static io.crypdb.Tables.VAULT;
 
 import io.crypcloud.account.AccountStatus;
-import io.crypcloud.account.command.Administration.AccountState;
-import java.util.Optional;
+import io.crypcloud.account.domain.Row;
+import io.crypcloud.domain.Failure;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Records;
@@ -22,7 +22,7 @@ class AdminRepository {
         this.db = db;
     }
 
-    Optional<AccountState> detail(UUID id, long fallback) {
+    Row detail(UUID id, long fallback) {
         var a = ACCOUNT;
         return db.select(
                         a.ACCOUNT_ID,
@@ -33,12 +33,14 @@ class AdminRepository {
                         a.REVISION,
                         VAULT.USED_BYTES,
                         DSL.coalesce(VAULT.QUOTA, fallback),
-                        VAULT.QUOTA)
+                        VAULT.QUOTA,
+                        DSL.inline(0L))
                 .from(a)
                 .join(VAULT)
                 .on(VAULT.OWNER_ID.eq(a.OWNER_ID))
                 .where(a.ACCOUNT_ID.eq(id))
-                .fetchOptional(Records.mapping(AccountState::new));
+                .fetchOptional(Records.mapping(Row::new))
+                .orElseThrow(() -> new Failure(Failure.Reason.MISSING));
     }
 
     void lock(UUID id) {
@@ -58,10 +60,18 @@ class AdminRepository {
                 .fetch();
     }
 
+    private static String snapshot(Row row) {
+        return row.status()
+                + " / "
+                + (row.quota() == null ? "default" : row.quota())
+                + " / v"
+                + row.revision();
+    }
+
     void log(
             String actor,
-            AccountState before,
-            AccountState after,
+            Row before,
+            Row after,
             Administration.Action action,
             String reason,
             Administration.Result result) {
@@ -81,8 +91,8 @@ class AdminRepository {
                         actor,
                         before.loginId(),
                         action.name(),
-                        before.snapshot(),
-                        after.snapshot(),
+                        snapshot(before),
+                        snapshot(after),
                         reason,
                         result.name())
                 .execute();

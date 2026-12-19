@@ -3,8 +3,8 @@ package io.crypcloud.account.command;
 import io.crypcloud.access.AdminAccess;
 import io.crypcloud.account.AccountStatus;
 import io.crypcloud.account.Identity;
+import io.crypcloud.account.domain.Row;
 import io.crypcloud.domain.Failure;
-import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -32,31 +32,6 @@ class Administration {
         REVOKE
     }
 
-    record AccountState(
-            UUID id,
-            String loginId,
-            AccountStatus status,
-            OffsetDateTime createdAt,
-            OffsetDateTime lastLoginAt,
-            long revision,
-            long used,
-            long capacity,
-            Long quota) {
-        String snapshot() {
-            return status + " / " + (quota == null ? "default" : quota) + " / v" + revision;
-        }
-
-        Result check(UUID actor, Change change, Action action, long fallback) {
-            if (actor.equals(id)
-                    && (action == Action.REVOKE
-                            || change.statusOr(status) == AccountStatus.SUSPENDED))
-                return Result.DENIED;
-            if (change.revision() != revision) return Result.CONFLICT;
-            if (change.changesQuota() && change.capacity(fallback) < used) return Result.CONFLICT;
-            return Result.OK;
-        }
-    }
-
     record Change(
             Long revision,
             String reason,
@@ -64,6 +39,16 @@ class Administration {
             AccountStatus status,
             Long quota,
             boolean resetQuota) {
+        Result check(UUID actor, Row current, Action action, long fallback) {
+            if (actor.equals(current.id())
+                    && (action == Action.REVOKE
+                            || statusOr(current.status()) == AccountStatus.SUSPENDED))
+                return Result.DENIED;
+            if (revision != current.revision()) return Result.CONFLICT;
+            if (changesQuota() && capacity(fallback) < current.used()) return Result.CONFLICT;
+            return Result.OK;
+        }
+
         boolean changesQuota() {
             return resetQuota || quota != null;
         }
@@ -90,17 +75,13 @@ class Administration {
         }
     }
 
-    private AccountState detail(UUID id) {
-        return records.detail(id, fallback).orElseThrow(() -> new Failure(Failure.Reason.MISSING));
-    }
-
     // Keep the audit entry for a denied or stale request.
     @Transactional(noRollbackFor = Failure.class)
-    public AccountState change(Identity actor, UUID id, Change change, Action action) {
+    public Row change(Identity actor, UUID id, Change change, Action action) {
         change.validate(action);
         records.lock(id);
-        var before = detail(id);
-        var result = before.check(actor.id, change, action, fallback);
+        var before = records.detail(id, fallback);
+        var result = change.check(actor.id, before, action, fallback);
         if (result == Result.OK) {
             var status = change.statusOr(before.status());
             records.persist(
@@ -109,7 +90,7 @@ class Administration {
                     status,
                     action == Action.REVOKE || status != before.status());
         }
-        var after = result == Result.OK ? detail(id) : before;
+        var after = result == Result.OK ? records.detail(id, fallback) : before;
         records.log(actor.login, before, after, action, change.reason(), result);
         return switch (result) {
             case DENIED -> throw new Failure(Failure.Reason.DENIED);
