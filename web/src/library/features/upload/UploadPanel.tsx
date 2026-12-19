@@ -1,3 +1,4 @@
+import { needsUpload } from "./uploads";
 import { confirmAction } from "../../../shared/decisionStore";
 import {
   FilePlus,
@@ -49,9 +50,7 @@ function useDuplicateNotice({
     if (blocked || item || !uploads.length) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
-    const files = uploads
-      .filter((row) => row.status !== "저장 완료")
-      .map((row) => row.file);
+    const files = uploads.filter(needsUpload).map((row) => row.file);
     async function checkNames() {
       try {
         const match = await hasDuplicate(
@@ -165,10 +164,7 @@ function FilePicker(props: PickerProps) {
 }
 function useImportCheck(state: UploadState) {
   const { opened, uploads, folder, folders } = state;
-  const pending = useMemo(
-    () => uploads.filter((row) => row.status !== "저장 완료"),
-    [uploads],
-  );
+  const pending = useMemo(() => uploads.filter(needsUpload), [uploads]);
   const protect = state.protectFolders;
   const problem = useMemo(
     () =>

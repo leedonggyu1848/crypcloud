@@ -9,7 +9,7 @@ vi.mock("./sendUploads", () => ({ sendUploads: vi.fn() }));
 function batch(secure: boolean): Batch {
   return {
     uploads: [
-      { file: new File(["contents"], "note.txt"), secure, status: "대기" },
+      { file: new File(["contents"], "note.txt"), secure, status: "pending" },
     ],
     folder: "",
     protectFolders: false,

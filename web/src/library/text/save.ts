@@ -71,7 +71,9 @@ export async function save(
   try {
     await new Promise<void>((resolve, reject) =>
       state.enqueue({
-        uploads: [{ file, secure: base.mode === "ENCRYPTED", status: "대기" }],
+        uploads: [
+          { file, secure: base.mode === "ENCRYPTED", status: "pending" },
+        ],
         folder: base.folderId ?? "",
         protectFolders: false,
         vaultId,

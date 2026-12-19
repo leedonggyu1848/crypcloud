@@ -8,7 +8,7 @@ export type UploadRow = {
   skipCopy?: boolean;
   includeBase?: boolean;
   heights?: Quality[];
-  status: "대기" | "저장 완료" | "실패" | "취소";
+  status: "pending" | "saved" | "failed" | "cancelled";
   resumable?: boolean;
 };
 

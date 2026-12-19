@@ -17,7 +17,7 @@ const row: UploadRow = {
   file: new File([], "movie.mp4"),
   secure: true,
   heights: [720, 360, 1080],
-  status: "대기",
+  status: "pending",
 };
 const base = {
   sourceHeight: 1080,
@@ -174,7 +174,7 @@ test("cancelling immediately after publication keeps the original and skips late
     sendUploads(batch, [], controller.signal, vi.fn(), update),
   ).rejects.toThrow("360p 완료 · 추가 화질 생성을 취소했습니다.");
   expect(update).toHaveBeenCalledWith([
-    { ...row, status: "저장 완료", resumable: false },
+    { ...row, status: "saved", resumable: false },
   ]);
   expect(encode).toHaveBeenCalledTimes(1);
   expect(encode.mock.calls[0]?.[1]).toBe(source);

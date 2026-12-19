@@ -53,7 +53,7 @@ test("replacement keeps original revision, version and protection", async () => 
     expect.objectContaining({
       item: base,
       folder: "parent",
-      uploads: [{ file, secure: true, status: "대기" }],
+      uploads: [{ file, secure: true, status: "pending" }],
     }),
   );
   await save(ctx, base, file, signal, true);
@@ -61,7 +61,7 @@ test("replacement keeps original revision, version and protection", async () => 
     expect.objectContaining({
       item: undefined,
       folder: "parent",
-      uploads: [{ file, secure: true, status: "대기" }],
+      uploads: [{ file, secure: true, status: "pending" }],
     }),
   );
 });

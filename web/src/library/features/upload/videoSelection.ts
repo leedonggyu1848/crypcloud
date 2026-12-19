@@ -1,6 +1,6 @@
 import type { VideoOptions } from "../../../media/packageVideo";
 import type { CopyPlan } from "../../../media/runCopyPlans";
-import type { UploadRow } from "./uploads";
+import { needsUpload, type UploadRow } from "./uploads";
 
 function selectedPlans(row: UploadRow, options: VideoOptions): CopyPlan[] {
   if (row.skipCopy) return [];
@@ -21,7 +21,7 @@ export function videoSelection(
   let bytes = 0;
   for (const row of rows) {
     const available = options.get(row.file);
-    if (!available || row.status === "저장 완료") continue;
+    if (!available || !needsUpload(row)) continue;
     const plans = selectedPlans(row, available);
     if (!plans.length) continue;
     selected.set(row.file, plans);
